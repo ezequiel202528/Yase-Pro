@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YaSe PRO - Administração do Proprietário</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background: #020617 url("img/fundo-yase-pro.jpg") center / cover fixed no-repeat;
+            color: #f8fafc;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            backdrop-filter: blur(14px);
+        }
+        .field {
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .field:focus {
+            border-color: #fbbf24;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.12);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <main class="mx-auto max-w-3xl">
+        <header class="mb-8 flex items-center justify-between gap-4">
+            <a href="login.html" class="flex items-center gap-3">
+                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
+                    <i class="fa-solid fa-building-shield"></i>
+                </span>
+                <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
+            </a>
+            <a href="login.html" class="text-xs font-bold text-slate-400 transition hover:text-white">
+                <i class="fa-solid fa-arrow-left mr-2"></i>Voltar ao login
+            </a>
+        </header>
+
+        <section id="loginPanel" class="glass rounded-3xl p-6 md:p-10">
+            <div class="mb-7">
+                <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Acesso restrito</p>
+                <h1 class="text-2xl font-black tracking-tight">Painel do proprietário</h1>
+                <p class="mt-2 text-sm text-slate-400">Entre com a conta administrativa cadastrada no Supabase.</p>
+            </div>
+            <form id="loginForm" class="space-y-4">
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">E-mail do proprietário</span>
+                    <input id="ownerEmail" type="email" required autocomplete="username" class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Senha</span>
+                    <input id="ownerPassword" type="password" required autocomplete="current-password" class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <button id="loginButton" type="submit" class="w-full rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">
+                    Entrar
+                </button>
+            </form>
+        </section>
+
+        <section id="companyPanel" class="glass hidden rounded-3xl p-6 md:p-10">
+            <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração</p>
+                    <h1 class="text-2xl font-black tracking-tight">Criar unidade e primeiro acesso</h1>
+                    <p class="mt-2 text-sm text-slate-400">A nova unidade e sua conta Gestor serão criadas juntas.</p>
+                </div>
+                <button id="logoutButton" type="button" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                    Sair
+                </button>
+            </div>
+
+            <form id="companyForm" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <label class="block md:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">CNPJ</span>
+                    <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block md:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome fantasia</span>
+                    <input id="companyName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block md:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome do primeiro Gestor</span>
+                    <input id="managerName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
+                    <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</span>
+                    <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block md:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar senha inicial</span>
+                    <input id="managerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <button id="createButton" type="submit" class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
+                    <i class="fa-solid fa-plus mr-2"></i>Criar unidade
+                </button>
+            </form>
+        </section>
+
+        <p id="statusMessage" role="status" aria-live="polite" class="mt-5 hidden rounded-xl border px-4 py-3 text-sm"></p>
+    </main>
+
+    <script>
+        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        const loginPanel = document.getElementById("loginPanel");
+        const companyPanel = document.getElementById("companyPanel");
+        const statusMessage = document.getElementById("statusMessage");
+        const loginButton = document.getElementById("loginButton");
+        const createButton = document.getElementById("createButton");
+
+        function showStatus(message, success) {
+            statusMessage.textContent = message;
+            statusMessage.className = success
+                ? "mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
+                : "mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300";
+        }
+
+        async function validateOwnerSession(accessToken) {
+            const response = await fetch("/api/provision-company", {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            });
+            const result = await response.json();
+            if (!response.ok || result.authorized !== true) {
+                throw new Error(result.error || "Esta conta não tem acesso ao painel.");
+            }
+        }
+
+        async function showOwnerPanel(session) {
+            await validateOwnerSession(session.access_token);
+            loginPanel.classList.add("hidden");
+            companyPanel.classList.remove("hidden");
+            statusMessage.classList.add("hidden");
+        }
+
+        document.getElementById("loginForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            loginButton.disabled = true;
+            loginButton.textContent = "VALIDANDO...";
+            statusMessage.classList.add("hidden");
+
+            try {
+                const { data, error } = await supabaseClient.auth.signInWithPassword({
+                    email: document.getElementById("ownerEmail").value.trim(),
+                    password: document.getElementById("ownerPassword").value,
+                });
+                if (error) throw error;
+                await showOwnerPanel(data.session);
+            } catch (error) {
+                await supabaseClient.auth.signOut();
+                showStatus(error.message || "Não foi possível validar o acesso.", false);
+            } finally {
+                loginButton.disabled = false;
+                loginButton.textContent = "Entrar";
+            }
+        });
+
+        document.getElementById("companyCnpj").addEventListener("input", (event) => {
+            const digits = event.target.value.replace(/\D/g, "").slice(0, 14);
+            event.target.value = digits
+                .replace(/^(\d{2})(\d)/, "$1.$2")
+                .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+                .replace(/\.(\d{3})(\d)/, ".$1/$2")
+                .replace(/(\d{4})(\d)/, "$1-$2");
+        });
+
+        document.getElementById("companyForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const password = document.getElementById("managerPassword").value;
+            if (password !== document.getElementById("managerPasswordConfirm").value) {
+                showStatus("As senhas não conferem.", false);
+                return;
+            }
+
+            const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+            if (sessionError || !sessionData.session) {
+                showStatus("Sua sessão expirou. Entre novamente.", false);
+                loginPanel.classList.remove("hidden");
+                companyPanel.classList.add("hidden");
+                return;
+            }
+
+            createButton.disabled = true;
+            createButton.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i>CRIANDO...';
+            statusMessage.classList.add("hidden");
+
+            try {
+                const response = await fetch("/api/provision-company", {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${sessionData.session.access_token}`,
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        cnpj: document.getElementById("companyCnpj").value,
+                        nomeFantasia: document.getElementById("companyName").value,
+                        nomeGestor: document.getElementById("managerName").value,
+                        codigoId: document.getElementById("managerCode").value,
+                        senha: password,
+                    }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Não foi possível criar a unidade.");
+
+                document.getElementById("companyForm").reset();
+                showStatus(`Unidade ${result.empresa.nomeFantasia} criada. O primeiro Gestor já pode entrar com o CNPJ, código e senha definidos.`, true);
+            } catch (error) {
+                showStatus(error.message || "Falha ao criar a unidade.", false);
+            } finally {
+                createButton.disabled = false;
+                createButton.innerHTML = '<i class="fa-solid fa-plus mr-2"></i>Criar unidade';
+            }
+        });
+
+        document.getElementById("logoutButton").addEventListener("click", async () => {
+            const { error } = await supabaseClient.auth.signOut();
+            if (error) showStatus("Não foi possível encerrar a sessão.", false);
+            companyPanel.classList.add("hidden");
+            loginPanel.classList.remove("hidden");
+        });
+
+        supabaseClient.auth.getSession().then(({ data, error }) => {
+            if (error || !data.session) return;
+            showOwnerPanel(data.session).catch(async (sessionError) => {
+                await supabaseClient.auth.signOut();
+                showStatus(sessionError.message, false);
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YaSe PRO - Acesso Institucional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <style>
+        body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background-color: #02050e;
+            color: #f8fafc;
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1fr 460px;
+            overflow: hidden;
+        }
+
+        /* COLUNA ESQUERDA - VITRINE INSTITUCIONAL */
+        .brand-showcase {
+            position: relative;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 32px 48px;
+            background: #02050e;
+            overflow: hidden;
+        }
+
+        /* IMAGEM YASE OCUPANDO TODA A ÁREA ESQUERDA */
+        .watermark-bg {
+            position: absolute;
+            inset: 0;
+            background: url('img/logo.png') center center / cover no-repeat;
+            opacity: 0.8; /* Ajuste fino: 0.08 (mais invisível) até 0.8 (mais visível) */
+            filter: saturate(0.85) contrast(1.05);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Suavização nas bordas para fundir perfeitamente com o fundo escuro e o painel direito */
+        .watermark-bg::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at center, transparent 35%, #02050e 95%),
+                linear-gradient(to right, transparent 70%, #060a14 100%);
+        }
+
+        /* COLUNA DIREITA - PAINEL DE ACESSO */
+        .access-panel {
+            height: 100vh;
+            background: #060a14;
+            border-left: 1px solid rgba(148, 163, 184, 0.12);
+            padding: 40px 48px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            box-shadow: -24px 0 60px rgba(0, 0, 0, 0.75);
+            position: relative;
+            z-index: 10;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 7px;
+            padding: 0 2px;
+        }
+
+        .input-label {
+            color: #94a3b8;
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 1.4px;
+            font-weight: 700;
+        }
+
+        .label-row i {
+            color: #fbbf24;
+            font-size: 0.82rem;
+        }
+
+        .input-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .login-input {
+            background: rgba(15, 23, 42, 0.65) !important;
+            border: 1px solid #1e293b !important;
+            border-radius: 10px !important;
+            color: #f8fafc !important;
+            padding: 12px 14px !important;
+            width: 100%;
+            text-align: center !important;
+            transition: all 0.25s ease;
+            font-size: 0.9rem;
+        }
+
+        .login-input:focus {
+            border-color: #38bdf8 !important;
+            outline: none;
+            background: rgba(15, 23, 42, 0.95) !important;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+        }
+
+        .toggle-pass-btn {
+            position: absolute;
+            right: 12px;
+            background: transparent;
+            border: none;
+            color: #64748b;
+            cursor: pointer;
+            padding: 4px;
+            transition: color 0.2s ease;
+        }
+
+        .toggle-pass-btn:hover {
+            color: #e2e8f0;
+        }
+
+        .btn-action {
+            background: linear-gradient(90deg, #1e293b 0%, #334155 100%);
+            color: #ffffff;
+            padding: 14px;
+            border-radius: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1.8px;
+            margin-top: 8px;
+            border: 1px solid #475569;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            width: 100%;
+            font-size: 0.76rem;
+        }
+
+        .btn-action:hover:not(:disabled) {
+            background: #fbbf24;
+            color: #020617;
+            border-color: #fbbf24;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 24px -10px rgba(251, 191, 36, 0.55);
+        }
+
+        .btn-action:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 980px) {
+            body {
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+            }
+
+            .brand-showcase {
+                height: auto;
+                min-height: 240px;
+                padding: 24px 20px;
+                overflow: visible;
+            }
+
+            .access-panel {
+                height: auto;
+                padding: 28px 24px 40px 24px;
+                border-left: none;
+                border-top: 1px solid rgba(148, 163, 184, 0.12);
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loader" class="fixed inset-0 z-50 flex items-center justify-center bg-[#02050e]">
+        <div class="w-11 h-11 border-4 border-[#fbbf24] border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+    <!-- VITRINE INSTITUCIONAL -->
+    <section class="brand-showcase" aria-label="Identidade Institucional YASE">
+        <!-- Fundo Marca d'Água Full Area -->
+        <div class="watermark-bg" aria-hidden="true"></div>
+
+        <!-- Cabeçalho Institucional Centralizado -->
+        <header class="relative z-20 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4">
+            <div class="flex items-center gap-2.5">
+                <span class="w-3 h-3 rounded-full bg-[#38bdf8] shadow-[0_0_12px_#38bdf8]"></span>
+                <span class="text-sm sm:text-base font-extrabold uppercase tracking-[3px] text-white">
+                    YASE
+                </span>
+            </div>
+
+          
+
+            <div class="inline-flex items-center gap-2 text-xs sm:text-[13px] font-semibold uppercase tracking-wider text-emerald-300 border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-1.5 rounded-full">
+                <i class="fas fa-shield-halved"></i>
+                <span>Ambiente Seguro</span>
+            </div>
+
+            <!-- Sino de Avisos e Treinamentos (Preparado para integração com a Gestão Geral) -->
+            <div class="relative">
+                <button
+                    type="button"
+                    id="btnAvisos"
+                    onclick="AvisosManager.toggle(event)"
+                    class="relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-slate-700/80 bg-slate-900/85 text-slate-200 hover:text-[#fbbf24] hover:border-[#fbbf24]/40 transition cursor-pointer"
+                    aria-label="Abrir avisos e treinamentos"
+                    title="Avisos e Treinamentos"
+                >
+                    <i class="fas fa-bell text-sm"></i>
+                    <span id="badgeAvisos" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#fbbf24] text-[#020617] text-[10px] font-black flex items-center justify-center shadow-[0_0_8px_#fbbf24]">
+                        0
+                    </span>
+                </button>
+
+                <div
+                    id="painelAvisos"
+                    class="hidden fixed sm:absolute left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 mt-3 sm:w-96 rounded-2xl bg-[#090f1d]/95 backdrop-blur-xl border border-slate-700/80 p-4 shadow-2xl z-40 text-left"
+                >
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
+                        <span class="text-xs font-extrabold uppercase tracking-widest text-white">
+                            <i class="fas fa-bullhorn text-[#fbbf24] mr-1.5"></i> Avisos &amp; Treinamentos
+                        </span>
+                        <button type="button" onclick="AvisosManager.toggle(event)" class="text-slate-400 hover:text-white text-xs cursor-pointer" aria-label="Fechar avisos">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div id="listaAvisos" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Rodapé Institucional Centralizado -->
+        <footer class="relative z-10 flex flex-col items-center justify-center text-center border-t border-slate-800/80 bg-[#02050e]/75 backdrop-blur-sm rounded-xl py-3 px-4">
+            <p class="text-xs sm:text-sm font-semibold text-slate-200">
+                Gestão Operacional, Rastreabilidade e Controle Multi-Unidade
+            </p>
+            <p class="text-[11px] sm:text-xs text-slate-400 mt-1">
+                © 2026 YASE. Todos os direitos reservados. Acesso restrito a colaboradores e gestores autorizados.
+            </p>
+        </footer>
+    </section>
+
+    <!-- PAINEL DE LOGIN -->
+    <main class="access-panel">
+        <div id="loginCard" class="fade-in hidden">
+            <div class="mb-8 flex flex-col items-center text-center">
+                <div class="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-md bg-sky-500/10 border border-sky-500/20 mb-3">
+                    <span class="text-[#38bdf8] text-[10px] font-extrabold uppercase tracking-[2.5px]">Portal de Acesso</span>
+                </div>
+                <h1 class="text-white text-2xl font-black tracking-tight">Autenticação de Unidade</h1>
+                <p class="text-slate-400 text-xs mt-1.5 leading-relaxed">
+                    Informe o CNPJ da unidade e suas credenciais corporativas para continuar.
+                </p>
+            </div>
+
+            <form id="loginForm">
+                <div class="input-group">
+                    <div class="label-row">
+                        <span class="input-label">CNPJ da Unidade</span>
+                        <i class="fas fa-building"></i>
+                    </div>
+                    <input type="text" id="cnpj_login" required class="login-input" placeholder="00.000.000/0001-00" />
+                </div>
+
+                <div class="input-group">
+                    <div class="label-row">
+                        <span class="input-label">ID de Usuário</span>
+                        <i class="fas fa-id-card"></i>
+                    </div>
+                    <input type="text" id="codigo_id" required class="login-input" placeholder="Seu código de acesso" />
+                </div>
+
+                <div class="input-group">
+                    <div class="label-row">
+                        <span class="input-label">Senha de Segurança</span>
+                        <i class="fas fa-lock"></i>
+                    </div>
+                    <div class="input-wrapper">
+                        <input type="password" id="senha" required class="login-input px-10" placeholder="••••••••" autocomplete="new-password" />
+                        <button type="button" onclick="togglePasswordVisibility()" class="toggle-pass-btn" aria-label="Mostrar ou ocultar senha">
+                            <i id="eyeIcon" class="fas fa-eye text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" id="btnLogin" class="btn-action">
+                    ENTRAR NO SISTEMA <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+            </form>
+
+            <div class="mt-8 text-center border-t border-slate-800/80 pt-5">
+                <p class="text-slate-500 text-[10px] uppercase tracking-widest font-semibold">
+                    Acesso exclusivo para unidades credenciadas
+                </p>
+                <a href="AdminEmpresas.html" class="mt-3 inline-block text-[10px] font-bold text-amber-400 hover:underline">
+                    Acesso do proprietário
+                </a>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL DE AVISOS -->
+    <div id="dialogOverlay" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden">
+        <div class="bg-[#0d1117] border border-[#fbbf24]/30 w-full max-w-sm rounded-[2rem] p-8 text-center shadow-2xl">
+            <div id="dialogIcon" class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto"></div>
+            <h3 id="dialogTitle" class="font-black uppercase tracking-tight text-white text-xl mb-2"></h3>
+            <p id="dialogMsg" class="text-slate-400 text-sm mb-8"></p>
+            <button type="button" onclick="Dialog.close()" class="btn-action">OK, ENTENDIDO</button>
+        </div>
+    </div>
+
+    <script>
+        // 1. Configuração Supabase
+        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // =========================================================================
+        // MÓDULO DO SINO DINÂMICO (Pronto para conectar com a Tela Admin Geral)
+        // =========================================================================
+        const AvisosManager = {
+            USAR_BANCO_DE_DADOS: false,
+            TABELA_SUPABASE: "avisos_globais",
+            STORAGE_LIDOS_KEY: "yase_avisos_lidos_ids",
+            itensAtivos: [],
+
+            categoriasConfig: {
+                TREINAMENTO: {
+                    badge: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+                    icone: "fa-graduation-cap text-sky-400"
+                },
+                MANUTENCAO: {
+                    badge: "text-rose-400 bg-rose-500/10 border-rose-500/20",
+                    icone: "fa-screwdriver-wrench text-rose-400"
+                },
+                SISTEMA: {
+                    badge: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+                    icone: "fa-microchip text-amber-400"
+                },
+                AVISO: {
+                    badge: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+                    icone: "fa-circle-info text-emerald-400"
+                }
+            },
+
+            async init() {
+                if (this.USAR_BANCO_DE_DADOS) {
+                    this.itensAtivos = await this.buscarDoBanco();
+                } else {
+                    this.itensAtivos = [];
+                }
+                this.render();
+                this.atualizarBadge();
+            },
+
+            async buscarDoBanco() {
+                try {
+                    const { data, error } = await sb
+                        .from(this.TABELA_SUPABASE)
+                        .select("id, categoria, titulo, descricao, criado_em")
+                        .eq("ativo", true)
+                        .order("criado_em", { ascending: false })
+                        .limit(10);
+
+                    if (error || !data) return [];
+
+                    return data.map(row => ({
+                        id: row.id,
+                        categoria: (row.categoria || "AVISO").toUpperCase(),
+                        titulo: row.titulo,
+                        descricao: row.descricao,
+                        data_exibicao: row.criado_em
+                            ? new Date(row.criado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+                            : "Recente"
+                    }));
+                } catch (_) {
+                    return [];
+                }
+            },
+
+            render() {
+                const container = document.getElementById("listaAvisos");
+                if (!container) return;
+
+                if (!this.itensAtivos.length) {
+                    container.innerHTML = `
+                        <div class="rounded-xl bg-slate-900/60 border border-slate-800/80 p-5 text-center">
+                            <i class="fas fa-calendar-check text-slate-600 text-lg mb-2"></i>
+                            <p class="text-xs font-semibold text-slate-300">Sem agendas no momento</p>
+                            <p class="text-[11px] text-slate-500 mt-1">Não há avisos ou treinamentos ativos em geral.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = this.itensAtivos.map(item => {
+                    const catKey = this.categoriasConfig[item.categoria] ? item.categoria : "AVISO";
+                    const estilo = this.categoriasConfig[catKey];
+                    return `
+                        <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-3 hover:border-slate-700 transition">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                                <span class="inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${estilo.badge}">
+                                    <i class="fas ${estilo.icone}"></i> ${catKey}
+                                </span>
+                                <span class="text-[10px] text-slate-500">${item.data_exibicao || ""}</span>
+                            </div>
+                            <p class="text-xs font-bold text-slate-100">${item.titulo}</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">${item.descricao}</p>
+                        </div>
+                    `;
+                }).join("");
+            },
+
+            atualizarBadge() {
+                const badge = document.getElementById("badgeAvisos");
+                if (!badge) return;
+
+                const lidos = JSON.parse(localStorage.getItem(this.STORAGE_LIDOS_KEY) || "[]");
+                const naoLidos = this.itensAtivos.filter(item => !lidos.includes(item.id));
+
+                if (naoLidos.length > 0) {
+                    badge.innerText = naoLidos.length;
+                    badge.classList.remove("hidden");
+                } else {
+                    badge.classList.add("hidden");
+                }
+            },
+
+            marcarTodosComoLidos() {
+                if (!this.itensAtivos.length) return;
+                const ids = this.itensAtivos.map(item => item.id);
+                localStorage.setItem(this.STORAGE_LIDOS_KEY, JSON.stringify(ids));
+                this.atualizarBadge();
+            },
+
+            toggle(event) {
+                if (event) event.stopPropagation();
+                const painel = document.getElementById("painelAvisos");
+                if (!painel) return;
+
+                painel.classList.toggle("hidden");
+                if (!painel.classList.contains("hidden")) {
+                    this.marcarTodosComoLidos();
+                }
+            }
+        };
+
+        document.addEventListener("click", (e) => {
+            const painel = document.getElementById("painelAvisos");
+            const btn = document.getElementById("btnAvisos");
+            if (!painel || painel.classList.contains("hidden")) return;
+            if (!painel.contains(e.target) && !btn.contains(e.target)) {
+                painel.classList.add("hidden");
+            }
+        });
+
+        // 2. Gestor de Diálogos e UI
+        const Dialog = {
+            show(title, msg, type = 'info') {
+                const overlay = document.getElementById('dialogOverlay');
+                const icon = document.getElementById('dialogIcon');
+                document.getElementById('dialogTitle').innerText = title;
+                document.getElementById('dialogMsg').innerText = msg;
+
+                if (type === 'success') {
+                    icon.className = "w-16 h-16 rounded-full bg-green-500/10 text-green-500 flex items-center justify-center mb-6 mx-auto";
+                    icon.innerHTML = '<i class="fas fa-check-circle text-3xl"></i>';
+                } else if (type === 'error') {
+                    icon.className = "w-16 h-16 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center mb-6 mx-auto";
+                    icon.innerHTML = '<i class="fas fa-exclamation-circle text-3xl"></i>';
+                } else {
+                    icon.className = "w-16 h-16 rounded-full bg-[#fbbf24]/10 text-[#fbbf24] flex items-center justify-center mb-6 mx-auto";
+                    icon.innerHTML = '<i class="fas fa-info-circle text-3xl"></i>';
+                }
+                overlay.classList.remove('hidden');
+            },
+            close() {
+                document.getElementById('dialogOverlay').classList.add('hidden');
+            }
+        };
+
+        function togglePasswordVisibility() {
+            const input = document.getElementById('senha');
+            const icon = document.getElementById('eyeIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('fa-eye', 'fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('fa-eye-slash', 'fa-eye');
+            }
+        }
+
+        function applyCnpjMask(id) {
+            const input = document.getElementById(id);
+            input.addEventListener('input', (e) => {
+                let value = e.target.value.replace(/\D/g, '');
+                if (value.length > 14) value = value.slice(0, 14);
+                value = value.replace(/^(\d{2})(\d)/, '$1.$2');
+                value = value.replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3');
+                value = value.replace(/\.(\d{3})(\d)/, '.$1/$2');
+                value = value.replace(/(\d{4})(\d)/, '$1-$2');
+                e.target.value = value;
+            });
+        }
+        applyCnpjMask('cnpj_login');
+
+        // 3. Lógica de Login Multi-Tenant
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnLogin');
+            const cnpjDigitado = document.getElementById('cnpj_login').value.trim();
+            const cnpjLimpo = cnpjDigitado.replace(/\D/g, '');
+            const cid = document.getElementById('codigo_id').value.trim();
+            const pass = document.getElementById('senha').value;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-2"></i> AUTENTICANDO...';
+
+            const avisosLidosBackup = localStorage.getItem(AvisosManager.STORAGE_LIDOS_KEY);
+
+            try {
+                await sb.auth.signOut({ scope: "local" });
+                localStorage.clear();
+                if (avisosLidosBackup) {
+                    localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
+                }
+
+                if (!navigator.onLine) {
+                    throw new Error("Sem conexão com a internet. Verifique sua rede.");
+                }
+
+                const response = await fetch("/api/auth-login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ cnpj: cnpjLimpo, codigoId: cid, senha: pass }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "CNPJ, código ou senha inválidos.");
+
+                const { error: sessionError } = await sb.auth.setSession(result.session);
+                if (sessionError) throw sessionError;
+
+                localStorage.setItem('yase_last_cnpj', cnpjDigitado);
+                localStorage.setItem('nome_operador', result.user.nome_completo);
+                localStorage.setItem('empresa_id', result.company.id);
+                localStorage.setItem('user_cnpj', cnpjDigitado);
+                localStorage.setItem('nome_empresa', result.company.nome_fantasia);
+
+                if (result.user.nivel_permissao === 'Gestor' || result.user.nivel_permissao === 'Gerente') {
+                    localStorage.setItem('yase_user', JSON.stringify(result.user));
+                    Dialog.show("Acesso Autorizado", "Bem-vindo ao painel administrativo.", "success");
+                    setTimeout(() => window.location.href = 'Dashboard.html', 1200);
+                } else {
+                    localStorage.setItem('yase_colab', JSON.stringify(result.user));
+                    Dialog.show("Acesso Autorizado", "Iniciando painel de rastreio...", "success");
+                    setTimeout(() => window.location.href = 'Rastreio_Full.html', 1200);
+                }
+            } catch (err) {
+                localStorage.clear();
+                if (avisosLidosBackup) {
+                    localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
+                }
+                const mensagemErro = err.message === 'Failed to fetch'
+                    ? "Erro de conexão com o servidor Supabase. Verifique sua internet ou se o projeto está ativo."
+                    : err.message;
+
+                Dialog.show("Falha de Login", mensagemErro, "error");
+                btn.disabled = false;
+                btn.innerHTML = 'ENTRAR NO SISTEMA <i class="fas fa-arrow-right ml-2"></i>';
+            }
+        });
+
+        window.onload = async () => {
+            await AvisosManager.init();
+            document.getElementById('loader').classList.add('hidden');
+            document.getElementById('loginCard').classList.remove('hidden');
+            const lastCnpj = localStorage.getItem('yase_last_cnpj');
+            if (lastCnpj) document.getElementById('cnpj_login').value = lastCnpj;
+        };
+    </script>
+</body>
+</html>

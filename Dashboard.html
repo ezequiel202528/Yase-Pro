@@ -9,25 +9,98 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     <style>
-       /* Troque o background #000 por este */
-    body { 
-        font-family: "Plus Jakarta Sans", sans-serif; 
-        background-color: #020617; /* Slate 950 */
-        color: white; 
-        min-height: 100vh; 
-    }
-    
-    .glass-card { 
-        background: rgba(15, 23, 42, 0.8); /* Slate 900 com transparência */
-        backdrop-filter: blur(12px); 
-        border: 1px solid rgba(51, 65, 85, 0.5); 
-    }
+        body { 
+            font-family: "Plus Jakarta Sans", sans-serif; 
+            background-color: #c0c3d08a;
+            background-image: 
+                linear-gradient(180deg, rgba(2, 6, 23, 0.72) 100%, rgba(2, 6, 23, 0.88) 5000%),
+                url('img/fundo-yase-pro.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            color: white; 
+            min-height: 100vh; 
+        }
+        
+        .glass-card { 
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(10px); 
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.16); 
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
 
-    .btn-menu:hover {
-        background: rgba(30, 41, 59, 0.8); /* Slate 800 */
-        border-color: #fbbf24;
-        transform: translateY(-5px);
-    }
+        .aside-glass {
+            background: rgba(11, 15, 25, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .nav-link-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.7rem 0.9rem;
+            border-radius: 0.85rem;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #cbd5e1;
+            transition: all 0.2s ease;
+            border: 1px solid transparent;
+        }
+
+        .nav-link-item:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.08);
+        }
+
+        .nav-link-active {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.35);
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        .icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #e2e8f0;
+            transition: all 0.25s ease;
+        }
+
+        .btn-menu:hover {
+            background: linear-gradient(145deg, rgba(45, 52, 64, 0.85), rgba(20, 26, 38, 0.9));
+            border-color: #fbbf24;
+            box-shadow: 0 0 28px rgba(251, 191, 36, 0.18), inset 0 0 18px rgba(251, 191, 36, 0.06);
+            transform: translateY(-4px);
+        }
+
+        .btn-menu:hover .icon-box {
+            background: rgba(251, 191, 36, 0.15);
+            border-color: rgba(251, 191, 36, 0.45);
+            color: #fbbf24;
+        }
+
+        .accent-text {
+            color: #fbbf24;
+        }
     </style>
 </head>
 <body class="p-6 md:p-12">
@@ -39,669 +112,1001 @@
         <div>
             <div class="flex items-center gap-3 mb-4">
                 <div class="w-12 h-12 bg-[#fbbf24] rounded-2xl flex items-center justify-center shadow-xl shadow-[#fbbf24]/20">
-                    <i class="fas fa-bolt text-black text-xl"></i>
+                    <!-- Logo Cérebro + Seta -->
+                    <svg class="w-7 h-7 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/>
+                        <path d="M12 12h9"/>
+                        <path d="m17 8 4 4-4 4"/>
+                    </svg>
                 </div>
                 <h1 class="text-3xl font-black tracking-tighter">YaSe <span class="accent-text">PRO</span></h1>
             </div>
-            <p class="text-neutral-500 font-medium">Bem-vindo ao centro de comando, <span id="userName" class="text-white font-bold italic">...</span></p>
+            <p class="text-neutral-400 font-medium">Bem-vindo ao centro de comando, <span id="userName" class="text-white font-bold italic">...</span></p>
         </div>
 
-        <!-- <div class="flex items-center gap-4 glass-card p-4 rounded-3xl">
-            <div class="text-right border-r border-white/10 pr-4">
-                <p id="unidadeNome" class="text-xs font-black uppercase tracking-widest text-[#fbbf24]">Carregando...</p>
-                <p id="userNivel" class="text-[10px] text-neutral-500 font-bold uppercase tracking-tighter italic">Nível de Acesso</p>
+        <div class="flex items-center gap-4 glass-card p-4 rounded-3xl">
+            <!-- Bloco Clicável para Abrir o Modal de Troca de Usuário -->
+            <div onclick="abrirModalTrocaUsuario()" class="text-right border-r border-white/10 pr-4 cursor-pointer group" title="Clique para trocar de usuário">
+                <div class="flex items-center justify-end gap-2">
+                    <p id="unidadeNome" class="text-xs font-black uppercase tracking-widest text-[#fbbf24] group-hover:underline">Carregando...</p>
+                    <i class="fa-solid fa-right-left text-[10px] text-slate-400 group-hover:text-[#fbbf24] transition-colors"></i>
+                </div>
+                <p id="userNivel" class="text-[10px] text-neutral-400 font-bold uppercase tracking-tighter italic">Nível de Acesso</p>
             </div>
-            <button onclick="logout()" class="w-10 h-10 rounded-xl flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-colors">
+
+            <!-- Botão de Sair (Logout) -->
+            <button onclick="logout()" class="w-10 h-10 rounded-xl flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-colors" title="Encerrar Sessão">
                 <i class="fas fa-power-off"></i>
             </button>
-        </div> -->
-<div class="flex items-center gap-4 glass-card p-4 rounded-3xl">
-    <!-- Bloco Clicável para Abrir o Modal de Troca de Usuário -->
-    <div onclick="abrirModalTrocaUsuario()" class="text-right border-r border-white/10 pr-4 cursor-pointer group" title="Clique para trocar de usuário">
-        <div class="flex items-center justify-end gap-2">
-            <p id="unidadeNome" class="text-xs font-black uppercase tracking-widest text-[#fbbf24] group-hover:underline">Carregando...</p>
-            <i class="fa-solid fa-right-left text-[10px] text-slate-400 group-hover:text-[#fbbf24] transition-colors"></i>
         </div>
-        <p id="userNivel" class="text-[10px] text-neutral-500 font-bold uppercase tracking-tighter italic">Nível de Acesso</p>
-    </div>
-
-    <!-- Botão de Sair (Logout) -->
-    <button onclick="logout()" class="w-10 h-10 rounded-xl flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-colors" title="Encerrar Sessão">
-        <i class="fas fa-power-off"></i>
-    </button>
-</div>
-
-
     </header>
 
     <!-- Menu de Blocos (Grid Dinâmico) -->
     <main class="max-w-7xl mx-auto">
-        <h2 class="text-[10px] font-black uppercase tracking-[0.3em] text-neutral-600 mb-8 border-b border-white/5 pb-4">
+        <h2 class="text-xs font-bold uppercase tracking-[0.28em] text-slate-300/90 mb-8 pb-2">
             Módulos Disponíveis para sua Unidade
         </h2>
         
-        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6" id="menuGrid">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" id="menuGrid">
             
             <!-- BLOCOS OPERACIONAIS (Sempre visíveis) -->
-            <button onclick="location.href='Remessa.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4">
-                <i class="fas fa-ticket-alt text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Remessas</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Gestão de Selos</p>
+            <button onclick="location.href='Remessa.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px]">
+                <div class="icon-box">
+                    <i class="fas fa-ticket-alt text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Remessas</p>
+                    <p class="text-xs text-slate-400 font-medium">Gestão de Selos</p>
                 </div>
             </button>
 
-            <button onclick="location.href='Vinculacao.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4">
-                <i class="fas fa-link text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Vinculação</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Atribuir Clientes</p>
+            <button onclick="location.href='Vinculacao.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px]">
+                <div class="icon-box">
+                    <i class="fas fa-link text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Vinculação</p>
+                    <p class="text-xs text-slate-400 font-medium">Atribuir Clientes</p>
                 </div>
             </button>
 
-   <button onclick="location.href='configuracoes.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-    <i class="fas fa-building-circle-gear text-3xl accent-text"></i>
-    
-    <div class="text-left">
-        <p class="font-black text-lg leading-none mb-1">Minha Empresa</p>
-        <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Identidade e Dados</p>
-    </div>
-</button>
+            <button onclick="location.href='configuracoes.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-cog text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Minha Empresa</p>
+                    <p class="text-xs text-slate-400 font-medium">Identidade e Dados</p>
+                </div>
+            </button>
 
             <!-- BLOCOS DE GESTÃO (Apenas Gestores/Gerentes) -->
-            <button onclick="location.href='GestaoOS.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-                <i class="fas fa-file-invoice text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Gestão OS</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Ordens de Serviço</p>
+            <button onclick="location.href='GestaoOS.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-file-invoice text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Gestão OS</p>
+                    <p class="text-xs text-slate-400 font-medium">Ordens de Serviço</p>
                 </div>
             </button>
 
-   
-
-            <button onclick="location.href='ControleDeCargas.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-                <i class="fas fa-truck-loading text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Cargas</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Logística e Saída</p>
+            <button onclick="location.href='ControleDeCargas.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-truck text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Cargas</p>
+                    <p class="text-xs text-slate-400 font-medium">Logística e Saída</p>
                 </div>
             </button>
 
-            <button onclick="location.href='AnexoOeP.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-                <i class="fas fa-copy text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Anexo O e P</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Relatórios Técnicos</p>
+            <button onclick="location.href='AnexoOeP.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-copy text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Anexo O e P</p>
+                    <p class="text-xs text-slate-400 font-medium">Relatórios Técnicos</p>
                 </div>
             </button>
 
-            
-
-            <button onclick="location.href='CadastroUsuario.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-                <i class="fas fa-user-shield text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Equipe</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Acessos e Níveis</p>
+            <button onclick="location.href='CadastroUsuario.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-user-shield text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Equipe</p>
+                    <p class="text-xs text-slate-400 font-medium">Acessos e Níveis</p>
                 </div>
             </button>
 
-                                <!-- NOVO CARD: VENDEDORES -->
-            <button onclick="location.href='Vendedores.html'" class="btn-menu glass-card p-8 rounded-[2.5rem] flex flex-col items-start gap-4 access-gestor">
-                <i class="fas fa-headset text-3xl accent-text"></i>
-                <div class="text-left">
-                    <p class="font-black text-lg leading-none mb-1">Vendedores</p>
-                    <p class="text-[10px] opacity-60 uppercase font-bold tracking-widest">Contatos e WhatsApp</p>
+            <!-- NOVO CARD: VENDEDORES -->
+            <button onclick="location.href='Vendedores.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-headset text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Vendedores</p>
+                    <p class="text-xs text-slate-400 font-medium">Contatos e WhatsApp</p>
+                </div>
+            </button>
+
+            <button
+                id="btnCardLaudosTecnicos"
+                type="button"
+                onclick="abrirTelaLaudosTecnicos()"
+                data-tela="LaudosTecnicos.html"
+                aria-haspopup="dialog"
+                aria-controls="telaLaudosTecnicos"
+                class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px]"
+            >
+                <div class="icon-box">
+                    <i class="fa-solid fa-file-circle-check text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Laudos Técnicos</p>
+                    <p class="text-xs text-slate-400 font-medium">Consultar OS e gerar laudos</p>
                 </div>
             </button>
 
         </div>
     </main>
 
-    
-<!-- MODAL DE TROCA DE USUÁRIO -->
-<div id="modalTrocaUsuario" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
-  <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90">
-    <div class="text-center mb-6">
-      <div class="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-amber-500/20">
-        <i class="fa-solid fa-user-lock text-amber-400 text-xl"></i>
-      </div>
-      <h3 class="text-xl font-black text-white tracking-tight">ALTERNAR OPERADOR</h3>
-      <p class="text-xs text-slate-400 mt-1">Selecione o seu utilizador e digite a senha</p>
-    </div>
-    
-    <div class="space-y-4">
-      <div>
-        <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Código (ID)</label>
-        <select id="troca_codigo" class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none bg-slate-950 border border-white/10 text-white">
-          <option value="">A carregar operadores...</option>
-        </select>
-      </div>
-      <div>
-        <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Senha de Acesso</label>
-        <input type="password" id="troca_senha" class="login-input w-full h-12 px-4 rounded-xl text-sm bg-slate-950 border border-white/10 text-white" placeholder="••••••" />
-      </div>
+    <section
+        id="telaLaudosTecnicos"
+        class="fixed inset-0 z-40 hidden overflow-hidden bg-slate-950/95"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tituloTelaLaudos"
+        aria-hidden="true"
+    >
+        <div
+            id="backdropAside"
+            onclick="alternarAside(false)"
+            class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"
+        ></div>
 
-      <div id="msgErroTroca" class="hidden text-center text-[11px] font-bold py-3 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20"></div>
+        <div class="flex h-full min-h-0">
+            <aside
+                id="menuAside"
+                class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-full w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+            >
+                <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+                    <div class="flex items-center justify-between pb-4 border-b border-white/10">
+                        <a href="Dashboard.html" class="flex items-center gap-3 group">
+                            <div class="w-10 h-10 bg-[#fbbf24] rounded-xl flex items-center justify-center shadow-lg shadow-[#fbbf24]/20">
+                                <i class="fa-solid fa-fire-extinguisher text-lg text-slate-950"></i>
+                            </div>
+                            <div>
+                                <span class="text-lg font-black tracking-tight text-white">YaSe <span class="text-amber-400">PRO</span></span>
+                                <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold">Navegação</span>
+                            </div>
+                        </a>
+                        <button
+                            type="button"
+                            onclick="alternarAside(false)"
+                            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+                            title="Fechar menu"
+                        >
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
 
-      <div class="flex gap-4 pt-2">
-        <button type="button" onclick="fecharModalTrocaUsuario()" class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all">CANCELAR</button>
-        <button type="button" id="btnConfirmarTroca" onclick="confirmarTrocaUsuario()" class="w-1/2 h-12 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all shadow-lg">CONFIRMAR</button>
-      </div>
-    </div>
-  </div>
-</div>
+                    <nav class="space-y-4">
+                        <div>
+                            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">Principal</p>
+                            <a href="Dashboard.html" class="nav-link-item">
+                                <i class="fa-solid fa-table-cells-large text-amber-400 w-4 text-center"></i>
+                                <span>Dashboard</span>
+                            </a>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">Módulos</p>
+                            <a href="ControleDeCargas.html" class="nav-link-item">
+                                <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
+                                <span>Controle de Cargas</span>
+                            </a>
+                            <a href="Remessa.html" class="nav-link-item">
+                                <i class="fa-solid fa-ticket text-slate-400 w-4 text-center"></i>
+                                <span>Remessas</span>
+                            </a>
+                            <a href="Vinculacao.html" class="nav-link-item">
+                                <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+                                <span>Vinculação</span>
+                            </a>
+                            <a href="GestaoOS.html" class="nav-link-item">
+                                <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+                                <span>Gestão OS</span>
+                            </a>
+                            <a href="AnexoOeP.html" class="nav-link-item">
+                                <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+                                <span>Anexo O e P</span>
+                            </a>
+                            <a href="CadastroUsuario.html" class="nav-link-item">
+                                <i class="fa-solid fa-user-shield text-slate-400 w-4 text-center"></i>
+                                <span>Equipe</span>
+                            </a>
+                            <a href="Vendedores.html" class="nav-link-item">
+                                <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+                                <span>Vendedores</span>
+                            </a>
+                            <a href="configuracoes.html" class="nav-link-item">
+                                <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
+                                <span>Minha Empresa</span>
+                            </a>
+                            <a href="#" onclick="alternarAside(false); return false;" aria-current="page" class="nav-link-item nav-link-active">
+                                <i class="fa-solid fa-file-circle-check w-4 text-center"></i>
+                                <span>Laudos Técnicos</span>
+                            </a>
+                        </div>
+                    </nav>
+                </div>
 
-<!-- 
-<script>
-    // Supabase Init
-    const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+                <div class="pt-4 border-t border-white/10">
+                    <div class="px-2 mb-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Operador Ativo</div>
+                    <div
+                        onclick="abrirModalTrocaUsuario()"
+                        class="bg-slate-900/90 p-3 rounded-2xl border border-white/10 cursor-pointer hover:border-amber-500/35 transition-all group shadow-lg"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></div>
+                                <div class="min-w-0">
+                                    <p id="nome-operador-laudos" class="text-xs font-bold text-white uppercase group-hover:text-amber-400 transition-colors truncate">OPERADOR</p>
+                                    <span id="nome-unidade-laudos" class="block text-[10px] text-slate-400 uppercase tracking-wide truncate">A carregar empresa...</span>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-right-left text-xs text-slate-500 group-hover:text-amber-400 transition-colors shrink-0"></i>
+                        </div>
+                    </div>
+                </div>
+            </aside>
 
-    async function checkSession() {
-        const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+            <main class="flex-1 min-w-0 h-full overflow-y-auto p-4 md:p-8">
+                <div class="max-w-7xl mx-auto">
+                    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-5 mb-8">
+                        <div class="flex items-center gap-4">
+                            <button
+                                type="button"
+                                onclick="alternarAside(true)"
+                                class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all shrink-0"
+                                title="Abrir menu"
+                            >
+                                <i class="fa-solid fa-bars text-base"></i>
+                            </button>
+                            <div class="icon-box text-emerald-400 border-emerald-500/20 bg-emerald-500/10">
+                                <i class="fa-solid fa-file-circle-check text-lg"></i>
+                            </div>
+                            <div>
+                                <h2 id="tituloTelaLaudos" class="text-xl md:text-2xl font-black text-white tracking-tight">Laudos Técnicos por OS</h2>
+                                <p class="text-xs text-slate-400 mt-1">Consulte as OS com itens registrados nesta empresa e gere o laudo da selecionada.</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onclick="fecharTelaLaudosTecnicos()"
+                            class="rounded-xl border border-white/10 bg-white/5 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-200 transition-colors hover:bg-white/10"
+                        >
+                            <i class="fa-solid fa-arrow-left mr-2"></i>Voltar ao Dashboard
+                        </button>
+                    </header>
+
+                    <div class="glass-card rounded-2xl p-5 md:p-7 mb-6">
+                <div class="grid grid-cols-1 lg:grid-cols-[minmax(220px,0.7fr)_minmax(300px,1.3fr)] gap-5 items-end">
+                    <div>
+                        <label for="filtroStatusLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filtrar ordens por status</label>
+                        <select
+                            id="filtroStatusLaudo"
+                            onchange="filtrarListaLaudos()"
+                            class="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none focus:border-emerald-500"
+                        >
+                            <option value="TODAS">Todas as OS</option>
+                            <option value="ABERTA">Abertas</option>
+                            <option value="ENCERRADA">Fechadas</option>
+                            <option value="CANCELADA">Canceladas</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="osLaudoNumero" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Número da OS para gerar o laudo</label>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input
+                                id="osLaudoNumero"
+                                type="search"
+                                autocomplete="off"
+                                placeholder="Digite o número da OS"
+                                oninput="limparBuscaLaudo()"
+                                onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarOSParaLaudo(); }"
+                                class="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
+                            />
+                            <button
+                                id="btnBuscarOSLaudo"
+                                type="button"
+                                onclick="buscarOSParaLaudo()"
+                                class="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                            >
+                                <i class="fa-solid fa-magnifying-glass mr-2"></i>Localizar OS
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <p id="statusBuscaLaudo" role="status" aria-live="polite" class="text-xs text-slate-400 mt-4">
+                    Selecione uma OS da lista ou digite o número para localizar os itens do laudo.
+                </p>
+                <button
+                    id="btnGerarLaudoOS"
+                    type="button"
+                    onclick="gerarLaudoOSSelecionada()"
+                    class="hidden w-full mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 text-xs font-black uppercase tracking-wide text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                >
+                    <i class="fa-solid fa-print mr-2"></i>Gerar laudo desta OS
+                </button>
+            </div>
+
+            <div class="glass-card rounded-2xl overflow-hidden">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 md:p-7 border-b border-white/10">
+                    <div>
+                        <h3 class="font-black text-white tracking-tight">Ordens de Serviço</h3>
+                        <p id="contadorOSLaudo" class="text-xs text-slate-400 mt-1">Carregando ordens...</p>
+                    </div>
+                    <button
+                        type="button"
+                        onclick="carregarListaOSLaudos(true)"
+                        class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-black uppercase tracking-wide text-slate-300 transition-colors hover:bg-white/10"
+                    >
+                        <i class="fa-solid fa-rotate mr-2"></i>Atualizar lista
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[720px] text-left">
+                        <thead class="bg-slate-950/40 text-[10px] uppercase tracking-widest text-slate-400">
+                            <tr>
+                                <th class="px-5 py-4">OS</th>
+                                <th class="px-5 py-4">Cliente</th>
+                                <th class="px-5 py-4">Referência</th>
+                                <th class="px-5 py-4">Abertura</th>
+                                <th class="px-5 py-4">Status</th>
+                                <th class="px-5 py-4 text-right">Laudo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="listaOSLaudos" class="divide-y divide-white/5">
+                            <tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400">Carregando ordens de serviço...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+                </div>
+            </main>
+        </div>
+    </section>
+
+    <!-- MODAL DE TROCA DE USUÁRIO -->
+    <div id="modalTrocaUsuario" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+      <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90">
+        <div class="text-center mb-6">
+          <div class="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-amber-500/20">
+            <i class="fa-solid fa-user-lock text-amber-400 text-xl"></i>
+          </div>
+          <h3 class="text-xl font-black text-white tracking-tight">ALTERNAR OPERADOR</h3>
+          <p class="text-xs text-slate-400 mt-1">Selecione o seu utilizador e digite a senha</p>
+        </div>
         
-        if (!userJson) {
-            window.location.href = 'index.html';
-            return;
+        <div class="space-y-4">
+          <div>
+            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Código (ID)</label>
+            <select id="troca_codigo" class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none bg-slate-950 border border-white/10 text-white">
+              <option value="">A carregar operadores...</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Senha de Acesso</label>
+            <input type="password" id="troca_senha" class="login-input w-full h-12 px-4 rounded-xl text-sm bg-slate-950 border border-white/10 text-white" placeholder="••••••" />
+          </div>
+
+          <div id="msgErroTroca" class="hidden text-center text-[11px] font-bold py-3 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20"></div>
+
+          <div class="flex gap-4 pt-2">
+            <button type="button" onclick="fecharModalTrocaUsuario()" class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all">CANCELAR</button>
+            <button type="button" id="btnConfirmarTroca" onclick="confirmarTrocaUsuario()" class="w-1/2 h-12 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all shadow-lg">CONFIRMAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+        // Supabase Init
+        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function checkSession() {
+            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+            
+            if (!userJson) {
+                window.location.href = 'index.html';
+                return;
+            }
+
+            const user = JSON.parse(userJson);
+            const nivel = user.nivel_permissao || '';
+
+            // Preencher UI
+            document.getElementById('userName').innerText = user.nome_completo;
+            document.getElementById('userNivel').innerText = nivel;
+            document.getElementById('nome-operador-laudos').innerText = user.nome_completo;
+            
+            // Buscar nome da Unidade
+            const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
+            if (emp) {
+                document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
+                document.getElementById('nome-unidade-laudos').innerText = emp.nome_fantasia;
+            }
+
+            // Buscar permissões de telas e status atualizados do banco de dados
+            const { data: usuarioAtual } = await sb.from('usu_arios').select('permissoes_telas, status, nivel_permissao').eq('id', user.id).single();
+
+            // 1. Validação de bloqueio geral
+            if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
+                alert("O seu acesso foi bloqueado pelo gestor.");
+                localStorage.clear();
+                window.location.href = 'index.html';
+                return;
+            }
+
+            // Se for Gestor, Gerente ou Admin, libera acesso total a todas as telas
+            const nivelNormalizado = (usuarioAtual?.nivel_permissao || nivel).toLowerCase();
+            const isGestorOuGerente = nivelNormalizado.includes('gestor') || nivelNormalizado.includes('gerente') || nivelNormalizado.includes('admin');
+
+            const botoesMenu = document.querySelectorAll('#menuGrid button.btn-menu');
+
+            if (isGestorOuGerente) {
+                botoesMenu.forEach(botao => botao.style.display = 'flex');
+            } else {
+                let telasPermitidas = [];
+                try {
+                    telasPermitidas = usuarioAtual?.permissoes_telas ? JSON.parse(usuarioAtual.permissoes_telas) : [];
+                } catch (e) {
+                    telasPermitidas = [];
+                }
+
+                botoesMenu.forEach(botao => {
+                    const onclickAttr = botao.getAttribute('onclick') || '';
+                    const match = onclickAttr.match(/'([^']+)'/);
+                    const arquivoDestino = botao.dataset.tela || (match ? match[1] : '');
+
+                    if (arquivoDestino) {
+                        const temPermissao = telasPermitidas.includes(arquivoDestino);
+                        if (!temPermissao) {
+                            botao.style.display = 'none';
+                        } else {
+                            botao.style.display = 'flex';
+                        }
+                    }
+                });
+            }
         }
 
-        const user = JSON.parse(userJson);
-        const nivel = user.nivel_permissao || '';
-
-        // Preencher UI
-        document.getElementById('userName').innerText = user.nome_completo;
-        document.getElementById('userNivel').innerText = nivel;
-        
-        // Buscar nome da Unidade
-        const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
-        if (emp) document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
-
-
-        // 🛑 Buscar permissões de telas e status atualizados do banco de dados
-        const { data: usuarioAtual } = await sb.from('usu_arios').select('permissoes_telas, status, nivel_permissao').eq('id', user.id).single();
-
-        // 1. Validação de bloqueio geral
-        if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
-            alert("O seu acesso foi bloqueado pelo gestor.");
+        function logout() {
             localStorage.clear();
             window.location.href = 'index.html';
-            return;
         }
 
-        // Se for Gestor ou Gerente, libera acesso total a todas as telas (incluindo Equipe)
-        const nivelNormalizado = (usuarioAtual?.nivel_permissao || nivel).toLowerCase();
-        const isGestorOuGerente = nivelNormalizado.includes('gestor') || nivelNormalizado.includes('gerente') || nivelNormalizado.includes('admin');
+        // ==========================================
+        // MÓDULO DE TROCA DE OPERADOR NO DASHBOARD
+        // ==========================================
+        function obterSupabase() {
+            return sb || null; 
+        }
 
-        if (isGestorOuGerente) {
-            // Gestores veem todos os botões/cards
-            const botoesMenu = document.querySelectorAll('#menuGrid button');
-            botoesMenu.forEach(botao => botao.style.display = 'flex');
-        } else {
-            // Operadores comuns seguem estritamente as permissões de telas gravadas
-            let telasPermitidas = [];
+        async function abrirModalTrocaUsuario() {
+            const modal = document.getElementById("modalTrocaUsuario");
+            if (modal) {
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+            }
+            
+            const msgErro = document.getElementById("msgErroTroca");
+            if (msgErro) msgErro.classList.add("hidden");
+            
+            const senhaInput = document.getElementById("troca_senha");
+            if (senhaInput) senhaInput.value = "";
+
+            const _supabaseClient = obterSupabase();
+            const selectEl = document.getElementById("troca_codigo");
+            if (!selectEl) return;
+
+            selectEl.innerHTML = '<option value="">A carregar operadores...</option>';
+
+            if (!_supabaseClient) {
+                selectEl.innerHTML = '<option value="">Erro de conexão com o Supabase</option>';
+                return;
+            }
+
+            let empresaIdLocal = null;
+            let usuarioLogadoId = null;
             try {
-                telasPermitidas = usuarioAtual?.permissoes_telas ? JSON.parse(usuarioAtual.permissoes_telas) : [];
-            } catch (e) {
-                telasPermitidas = [];
-            }
-
-            const botoesMenu = document.querySelectorAll('#menuGrid button');
-            botoesMenu.forEach(botao => {
-                const onclickAttr = botao.getAttribute('onclick') || '';
-                const match = onclickAttr.match(/'([^']+)'/);
-                const arquivoDestino = match ? match[1] : '';
-
-                if (arquivoDestino) {
-                    const temPermissao = telasPermitidas.includes(arquivoDestino);
-                    if (!temPermissao) {
-                        botao.style.display = 'none';
-                    } else {
-                        botao.style.display = 'flex';
-                    }
+                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+                if (userJson) {
+                    const parsedUser = JSON.parse(userJson);
+                    empresaIdLocal = parsedUser.empresa_id;
+                    usuarioLogadoId = parsedUser.id; 
                 }
-            });
-        }
-
-    }
-
-    function logout() {
-        localStorage.clear();
-        window.location.href = 'index.html';
-    }
-
-    // ==========================================
-    // MÓDULO DE TROCA DE OPERADOR NO DASHBOARD
-    // ==========================================
-    function obterSupabase() {
-        return sb || null; 
-    }
-
-    async function abrirModalTrocaUsuario() {
-        const modal = document.getElementById("modalTrocaUsuario");
-        if (modal) {
-            modal.classList.remove("hidden");
-            modal.classList.add("flex");
-        }
-        
-        const msgErro = document.getElementById("msgErroTroca");
-        if (msgErro) msgErro.classList.add("hidden");
-        
-        const senhaInput = document.getElementById("troca_senha");
-        if (senhaInput) senhaInput.value = "";
-
-        const _supabaseClient = obterSupabase();
-        const selectEl = document.getElementById("troca_codigo");
-        if (!selectEl) return;
-
-        selectEl.innerHTML = '<option value="">A carregar operadores...</option>';
-
-        if (!_supabaseClient) {
-            selectEl.innerHTML = '<option value="">Erro de conexão com o Supabase</option>';
-            return;
-        }
-
-        let empresaIdLocal = null;
-        let usuarioLogadoId = null;
-        try {
-            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-            if (userJson) {
-                const parsedUser = JSON.parse(userJson);
-                empresaIdLocal = parsedUser.empresa_id;
-                usuarioLogadoId = parsedUser.id; // Pega o ID do usuário atual para ocultá-lo da lista
+            } catch (e) {
+                console.error("Erro ao ler sessão:", e);
             }
-        } catch (e) {
-            console.error("Erro ao ler sessão:", e);
-        }
 
-        if (!empresaIdLocal) {
-            selectEl.innerHTML = '<option value="">Empresa não identificada</option>';
-            return;
-        }
-
-        // Busca operadores ativos da empresa, excluindo o usuário atualmente logado e os bloqueados
-        let query = _supabaseClient
-            .from("usu_arios")
-            .select("id, codigo_id, nome_completo, nivel_permissao, status")
-            .eq("empresa_id", empresaIdLocal)
-            .neq("status", "bloqueado");
-
-        if (usuarioLogadoId) {
-            query = query.neq("id", usuarioLogadoId); // Oculta o usuário atual
-        }
-
-        const { data: usuarios, error } = await query;
-
-        if (error) {
-            console.error("Erro ao buscar operadores:", error);
-            selectEl.innerHTML = '<option value="">Erro ao carregar operadores</option>';
-            return;
-        }
-
-        selectEl.innerHTML = '<option value="">Selecione o operador...</option>';
-        
-        if (usuarios && usuarios.length > 0) {
-            usuarios.forEach(u => {
-                const option = document.createElement("option");
-                option.value = u.codigo_id; 
-                // Texto formatado de forma limpa
-                option.textContent = `${u.nome_completo} (${u.nivel_permissao || 'Operador'} - ID: ${u.codigo_id})`;
-                selectEl.appendChild(option);
-            });
-        } else {
-            selectEl.innerHTML = '<option value="">Nenhum outro operador ativo disponível</option>';
-        }
-    }
-
-    function fecharModalTrocaUsuario() {
-        const modal = document.getElementById("modalTrocaUsuario");
-        if (modal) {
-            modal.classList.add("hidden");
-            modal.classList.remove("flex");
-        }
-        const codigoEl = document.getElementById("troca_codigo");
-        const senhaEl = document.getElementById("troca_senha");
-        if (codigoEl) codigoEl.value = "";
-        if (senhaEl) senhaEl.value = "";
-    }
-
-    async function confirmarTrocaUsuario() {
-        const _supabaseClient = obterSupabase();
-        if (!_supabaseClient) {
-            alert("Sistema não conectado. Aguarde um momento e tente novamente.");
-            return;
-        }
-
-        const codigo = document.getElementById("troca_codigo").value;
-        const senha = document.getElementById("troca_senha").value;
-        const btn = document.getElementById("btnConfirmarTroca");
-        const msg = document.getElementById("msgErroTroca");
-
-        if (!codigo || !senha) return;
-
-        let empresaIdLocal = null;
-        try {
-            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-            if (userJson) {
-                const parsedUser = JSON.parse(userJson);
-                empresaIdLocal = parsedUser.empresa_id;
+            if (!empresaIdLocal) {
+                selectEl.innerHTML = '<option value="">Empresa não identificada</option>';
+                return;
             }
-        } catch (e) {
-            console.error("Erro ao ler dados da sessão:", e);
-        }
 
-        if (!empresaIdLocal) {
-            alert("Sessão expirada. Faça login novamente.");
-            window.location.replace('index.html');
-            return;
-        }
-
-        btn.disabled = true;
-        btn.innerText = "VERIFICANDO...";
-        if (msg) msg.classList.add("hidden");
-
-        try {
-            const { data, error } = await _supabaseClient
+            let query = _supabaseClient
                 .from("usu_arios")
-                .select("*") 
-                .eq("empresa_id", empresaIdLocal) 
-                .eq("codigo_id", codigo)
-                .eq("senha", senha)
-                .single();
+                .select("id, codigo_id, nome_completo, nivel_permissao, status")
+                .eq("empresa_id", empresaIdLocal)
+                .neq("status", "bloqueado");
 
-            if (error || !data) {
-                throw new Error("Credenciais inválidas");
+            if (usuarioLogadoId) {
+                query = query.neq("id", usuarioLogadoId); 
             }
 
-            if (data.status === 'bloqueado') {
+            const { data: usuarios, error } = await query;
+
+            if (error) {
+                console.error("Erro ao buscar operadores:", error);
+                selectEl.innerHTML = '<option value="">Erro ao carregar operadores</option>';
+                return;
+            }
+
+            selectEl.innerHTML = '<option value="">Selecione o operador...</option>';
+            
+            if (usuarios && usuarios.length > 0) {
+                usuarios.forEach(u => {
+                    const option = document.createElement("option");
+                    option.value = u.codigo_id; 
+                    option.textContent = `${u.nome_completo} (${u.nivel_permissao || 'Operador'} - ID: ${u.codigo_id})`;
+                    selectEl.appendChild(option);
+                });
+            } else {
+                selectEl.innerHTML = '<option value="">Nenhum outro operador ativo disponível</option>';
+            }
+        }
+
+        function fecharModalTrocaUsuario() {
+            const modal = document.getElementById("modalTrocaUsuario");
+            if (modal) {
+                modal.classList.add("hidden");
+                modal.classList.remove("flex");
+            }
+            const codigoEl = document.getElementById("troca_codigo");
+            const senhaEl = document.getElementById("troca_senha");
+            if (codigoEl) codigoEl.value = "";
+            if (senhaEl) senhaEl.value = "";
+        }
+
+        async function confirmarTrocaUsuario() {
+            const _supabaseClient = obterSupabase();
+            if (!_supabaseClient) {
+                alert("Sistema não conectado. Aguarde um momento e tente novamente.");
+                return;
+            }
+
+            const codigo = document.getElementById("troca_codigo").value;
+            const senha = document.getElementById("troca_senha").value;
+            const btn = document.getElementById("btnConfirmarTroca");
+            const msg = document.getElementById("msgErroTroca");
+
+            if (!codigo || !senha) return;
+
+            let empresaIdLocal = null;
+            try {
+                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+                if (userJson) {
+                    const parsedUser = JSON.parse(userJson);
+                    empresaIdLocal = parsedUser.empresa_id;
+                }
+            } catch (e) {
+                console.error("Erro ao ler dados da sessão:", e);
+            }
+
+            if (!empresaIdLocal) {
+                alert("Sessão expirada. Faça login novamente.");
+                window.location.replace('index.html');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "VERIFICANDO...";
+            if (msg) msg.classList.add("hidden");
+
+            try {
+                const response = await fetch("/api/auth-login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ empresaId: empresaIdLocal, codigoId: codigo, senha }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Credenciais inválidas.");
+                const { error: sessionError } = await _supabaseClient.auth.setSession(result.session);
+                if (sessionError) throw sessionError;
+                const data = result.user;
+
+                if (data.status === 'bloqueado') {
+                    if (msg) {
+                        msg.innerText = "⚠️ Acesso Bloqueado: Este usuário está bloqueado pelo administrador.";
+                        msg.classList.remove("hidden");
+                    }
+                    btn.disabled = false;
+                    btn.innerText = "CONFIRMAR";
+                    return; 
+                }
+
+                localStorage.setItem("yase_user", JSON.stringify(data));
+                localStorage.setItem("yase_colab", JSON.stringify(data));
+                localStorage.setItem("nome_operador", data.nome_completo);
+
+                fecharModalTrocaUsuario();
+                location.reload(); 
+
+            } catch (err) {
+                console.error(err);
                 if (msg) {
-                    msg.innerText = "⚠️ Acesso Bloqueado: Este usuário está bloqueado pelo administrador.";
+                    msg.innerText = err?.message || "ID ou Senha incorretos!";
                     msg.classList.remove("hidden");
                 }
                 btn.disabled = false;
                 btn.innerText = "CONFIRMAR";
-                return; 
+            }
+        }
+
+        window.abrirModalTrocaUsuario = abrirModalTrocaUsuario;
+        window.fecharModalTrocaUsuario = fecharModalTrocaUsuario;
+        window.confirmarTrocaUsuario = confirmarTrocaUsuario;
+
+        let resultadoBuscaLaudo = null;
+        let listaOSLaudos = [];
+        let listaOSLaudosCarregada = false;
+        let carregandoListaOSLaudos = false;
+
+        function escaparTextoHTML(valor) {
+            return String(valor ?? "-").replace(/[&<>"']/g, (caractere) => {
+                const entidades = {
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;",
+                };
+                return entidades[caractere];
+            });
+        }
+
+        function exibirStatusLaudo(mensagem, tipo = "info") {
+            const status = document.getElementById("statusBuscaLaudo");
+            if (!status) return;
+
+            const classes = {
+                info: "text-xs text-slate-400 mt-4",
+                sucesso: "text-xs font-bold text-emerald-300 mt-4",
+                erro: "text-xs font-bold text-red-400 mt-4",
+            };
+            status.className = classes[tipo] || classes.info;
+            status.textContent = mensagem;
+        }
+
+        function alternarAside(abrir) {
+            const aside = document.getElementById("menuAside");
+            const backdrop = document.getElementById("backdropAside");
+            if (!aside || !backdrop) return;
+
+            if (abrir) {
+                aside.classList.remove("-translate-x-full");
+                backdrop.classList.remove("hidden");
+            } else {
+                aside.classList.add("-translate-x-full");
+                backdrop.classList.add("hidden");
+            }
+        }
+
+        function abrirTelaLaudosTecnicos() {
+            const tela = document.getElementById("telaLaudosTecnicos");
+            if (!tela) return;
+
+            alternarAside(false);
+            tela.classList.remove("hidden");
+            tela.setAttribute("aria-hidden", "false");
+            document.body.classList.add("overflow-hidden");
+            if (!listaOSLaudosCarregada) carregarListaOSLaudos();
+        }
+
+        function fecharTelaLaudosTecnicos() {
+            const tela = document.getElementById("telaLaudosTecnicos");
+            if (!tela) return;
+
+            alternarAside(false);
+            tela.classList.add("hidden");
+            tela.setAttribute("aria-hidden", "true");
+            document.body.classList.remove("overflow-hidden");
+            const campoOS = document.getElementById("osLaudoNumero");
+            if (campoOS) campoOS.value = "";
+            limparBuscaLaudo();
+        }
+
+        function exibirListaOSLaudos(ordens) {
+            const lista = document.getElementById("listaOSLaudos");
+            const contador = document.getElementById("contadorOSLaudo");
+            if (!lista || !contador) return;
+
+            const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
+            const ordensFiltradas = ordens.filter((os) => {
+                const status = String(os.status ?? "").trim().toUpperCase();
+                return statusFiltro === "TODAS" || status === statusFiltro;
+            });
+
+            contador.textContent = `${ordensFiltradas.length} de ${ordens.length} OS`;
+
+            if (ordensFiltradas.length === 0) {
+                lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma OS encontrada para este filtro.</td></tr>';
+                return;
             }
 
-            // Atualiza o localStorage com o novo usuário
-            localStorage.setItem("yase_user", JSON.stringify(data));
-            localStorage.setItem("yase_colab", JSON.stringify(data));
-            localStorage.setItem("nome_operador", data.nome_completo);
+            const apresentacaoStatus = {
+                ABERTA: { texto: "Aberta", classe: "border-indigo-500/30 bg-indigo-500/10 text-indigo-300" },
+                ENCERRADA: { texto: "Fechada", classe: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" },
+                CANCELADA: { texto: "Cancelada", classe: "border-red-500/30 bg-red-500/10 text-red-300" },
+            };
 
-            fecharModalTrocaUsuario();
-            location.reload(); 
+            lista.innerHTML = ordensFiltradas.map((os) => {
+                const numeroOS = String(os.numero_os ?? "").trim();
+                const status = String(os.status ?? "").trim().toUpperCase();
+                const statusExibicao = apresentacaoStatus[status] || {
+                    texto: "Sem status",
+                    classe: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+                };
+                const dataAbertura = os.data_abertura ? new Date(os.data_abertura) : null;
+                const dataFormatada = dataAbertura && !Number.isNaN(dataAbertura.getTime())
+                    ? dataAbertura.toLocaleDateString("pt-BR")
+                    : "—";
 
-        } catch (err) {
-            console.error(err);
-            if (msg) {
-                msg.innerText = "ID ou Senha incorretos!";
-                msg.classList.remove("hidden");
+                return `
+                    <tr class="transition-colors hover:bg-white/[0.03]">
+                        <td class="px-5 py-4 font-black text-white">#${escaparTextoHTML(numeroOS)}</td>
+                        <td class="px-5 py-4 text-sm text-slate-300">${escaparTextoHTML(os.cliente || "---")}</td>
+                        <td class="px-5 py-4 text-xs text-slate-400">${escaparTextoHTML(os.mes_referencia || "—")}</td>
+                        <td class="px-5 py-4 text-xs text-slate-400">${dataFormatada}</td>
+                        <td class="px-5 py-4">
+                            <span class="inline-flex rounded-lg border px-2.5 py-1 text-[9px] font-black uppercase tracking-wide ${statusExibicao.classe}">${statusExibicao.texto}</span>
+                        </td>
+                        <td class="px-5 py-4 text-right">
+                            <button
+                                type="button"
+                                data-numero-os="${escaparTextoHTML(numeroOS)}"
+                                onclick="selecionarOSLaudo(this.dataset.numeroOs)"
+                                class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-[10px] font-black uppercase tracking-wide text-emerald-300 transition-colors hover:bg-emerald-500/20"
+                            >
+                                <i class="fa-solid fa-file-circle-check mr-1"></i>Usar OS
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        function filtrarListaLaudos() {
+            exibirListaOSLaudos(listaOSLaudos);
+        }
+
+        async function carregarListaOSLaudos(forcarAtualizacao = false) {
+            if (carregandoListaOSLaudos) return;
+            if (listaOSLaudosCarregada && !forcarAtualizacao) {
+                exibirListaOSLaudos(listaOSLaudos);
+                return;
             }
-            btn.disabled = false;
-            btn.innerText = "CONFIRMAR";
-        }
-    }
 
-    // Vincula ao escopo global
-    window.abrirModalTrocaUsuario = abrirModalTrocaUsuario;
-    window.fecharModalTrocaUsuario = fecharModalTrocaUsuario;
-    window.confirmarTrocaUsuario = confirmarTrocaUsuario;
-    window.onload = checkSession;
-</script> -->
+            const lista = document.getElementById("listaOSLaudos");
+            const contador = document.getElementById("contadorOSLaudo");
+            if (!lista || !contador) return;
 
-<script>
-    // Supabase Init
-    const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            carregandoListaOSLaudos = true;
+            listaOSLaudosCarregada = false;
+            listaOSLaudos = [];
+            contador.textContent = "Carregando ordens...";
+            lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carregando ordens de serviço...</td></tr>';
 
-    async function checkSession() {
-        const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-        
-        if (!userJson) {
-            window.location.href = 'index.html';
-            return;
-        }
-
-        const user = JSON.parse(userJson);
-        const nivel = user.nivel_permissao || '';
-
-        // Preencher UI
-        document.getElementById('userName').innerText = user.nome_completo;
-        document.getElementById('userNivel').innerText = nivel;
-        
-        // Buscar nome da Unidade
-        const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
-        if (emp) document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
-
-        // 🛑 Buscar permissões de telas e status atualizados do banco de dados
-        const { data: usuarioAtual } = await sb.from('usu_arios').select('permissoes_telas, status, nivel_permissao').eq('id', user.id).single();
-
-        // 1. Validação de bloqueio geral
-        if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
-            alert("O seu acesso foi bloqueado pelo gestor.");
-            localStorage.clear();
-            window.location.href = 'index.html';
-            return;
-        }
-
-        // Se for Gestor, Gerente ou Admin, libera acesso total a todas as telas
-        const nivelNormalizado = (usuarioAtual?.nivel_permissao || nivel).toLowerCase();
-        const isGestorOuGerente = nivelNormalizado.includes('gestor') || nivelNormalizado.includes('gerente') || nivelNormalizado.includes('admin');
-
-        const botoesMenu = document.querySelectorAll('#menuGrid button');
-
-        if (isGestorOuGerente) {
-            // Gestores veem todos os botões/cards do grid
-            botoesMenu.forEach(botao => botao.style.display = 'flex');
-        } else {
-            // Operadores/Vendedores comuns seguem estritamente as permissões de telas gravadas
-            let telasPermitidas = [];
             try {
-                telasPermitidas = usuarioAtual?.permissoes_telas ? JSON.parse(usuarioAtual.permissoes_telas) : [];
-            } catch (e) {
-                telasPermitidas = [];
-            }
-
-            botoesMenu.forEach(botao => {
-                const onclickAttr = botao.getAttribute('onclick') || '';
-                const match = onclickAttr.match(/'([^']+)'/);
-                const arquivoDestino = match ? match[1] : '';
-
-                if (arquivoDestino) {
-                    const temPermissao = telasPermitidas.includes(arquivoDestino);
-                    if (!temPermissao) {
-                        botao.style.display = 'none';
-                    } else {
-                        botao.style.display = 'flex';
-                    }
+                const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+                const usuario = sessao ? JSON.parse(sessao) : null;
+                if (!usuario?.empresa_id) {
+                    throw new Error("Não foi possível identificar a empresa da sessão.");
                 }
-            });
-        }
-    }
 
-    function logout() {
-        localStorage.clear();
-        window.location.href = 'index.html';
-    }
+                const tamanhoPagina = 1000;
+                const numerosOSDaEmpresa = new Set();
+                let deslocamento = 0;
+                let itensPagina;
 
-    // ==========================================
-    // MÓDULO DE TROCA DE OPERADOR NO DASHBOARD
-    // ==========================================
-    function obterSupabase() {
-        return sb || null; 
-    }
+                do {
+                    const { data, error } = await sb
+                        .from("itens_os")
+                        .select("os_number")
+                        .eq("empresa_id", usuario.empresa_id)
+                        .order("created_at", { ascending: true })
+                        .range(deslocamento, deslocamento + tamanhoPagina - 1);
 
-    async function abrirModalTrocaUsuario() {
-        const modal = document.getElementById("modalTrocaUsuario");
-        if (modal) {
-            modal.classList.remove("hidden");
-            modal.classList.add("flex");
-        }
-        
-        const msgErro = document.getElementById("msgErroTroca");
-        if (msgErro) msgErro.classList.add("hidden");
-        
-        const senhaInput = document.getElementById("troca_senha");
-        if (senhaInput) senhaInput.value = "";
+                    if (error) throw error;
+                    itensPagina = data || [];
+                    itensPagina.forEach((item) => {
+                        const numeroOS = String(item.os_number ?? "").trim();
+                        if (numeroOS) numerosOSDaEmpresa.add(numeroOS);
+                    });
+                    deslocamento += tamanhoPagina;
+                } while (itensPagina.length === tamanhoPagina);
 
-        const _supabaseClient = obterSupabase();
-        const selectEl = document.getElementById("troca_codigo");
-        if (!selectEl) return;
+                const numerosOS = Array.from(numerosOSDaEmpresa);
+                const ordensPorNumero = new Map();
+                const tamanhoLoteOS = 100;
 
-        selectEl.innerHTML = '<option value="">A carregar operadores...</option>';
+                for (let indice = 0; indice < numerosOS.length; indice += tamanhoLoteOS) {
+                    const lote = numerosOS.slice(indice, indice + tamanhoLoteOS);
+                    const { data, error } = await sb
+                        .from("ordens_servico")
+                        .select("numero_os, cliente, mes_referencia, status, data_abertura")
+                        .in("numero_os", lote)
+                        .order("data_abertura", { ascending: false });
 
-        if (!_supabaseClient) {
-            selectEl.innerHTML = '<option value="">Erro de conexão com o Supabase</option>';
-            return;
-        }
-
-        let empresaIdLocal = null;
-        let usuarioLogadoId = null;
-        try {
-            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-            if (userJson) {
-                const parsedUser = JSON.parse(userJson);
-                empresaIdLocal = parsedUser.empresa_id;
-                usuarioLogadoId = parsedUser.id; 
-            }
-        } catch (e) {
-            console.error("Erro ao ler sessão:", e);
-        }
-
-        if (!empresaIdLocal) {
-            selectEl.innerHTML = '<option value="">Empresa não identificada</option>';
-            return;
-        }
-
-        let query = _supabaseClient
-            .from("usu_arios")
-            .select("id, codigo_id, nome_completo, nivel_permissao, status")
-            .eq("empresa_id", empresaIdLocal)
-            .neq("status", "bloqueado");
-
-        if (usuarioLogadoId) {
-            query = query.neq("id", usuarioLogadoId); 
-        }
-
-        const { data: usuarios, error } = await query;
-
-        if (error) {
-            console.error("Erro ao buscar operadores:", error);
-            selectEl.innerHTML = '<option value="">Erro ao carregar operadores</option>';
-            return;
-        }
-
-        selectEl.innerHTML = '<option value="">Selecione o operador...</option>';
-        
-        if (usuarios && usuarios.length > 0) {
-            usuarios.forEach(u => {
-                const option = document.createElement("option");
-                option.value = u.codigo_id; 
-                // Corrigido o erro de sintaxe do texto do option aqui:
-                option.textContent = `${u.nome_completo} (${u.nivel_permissao || 'Operador'} - ID: ${u.codigo_id})`;
-                selectEl.appendChild(option);
-            });
-        } else {
-            selectEl.innerHTML = '<option value="">Nenhum outro operador ativo disponível</option>';
-        }
-    }
-
-    function fecharModalTrocaUsuario() {
-        const modal = document.getElementById("modalTrocaUsuario");
-        if (modal) {
-            modal.classList.add("hidden");
-            modal.classList.remove("flex");
-        }
-        const codigoEl = document.getElementById("troca_codigo");
-        const senhaEl = document.getElementById("troca_senha");
-        if (codigoEl) codigoEl.value = "";
-        if (senhaEl) senhaEl.value = "";
-    }
-
-    async function confirmarTrocaUsuario() {
-        const _supabaseClient = obterSupabase();
-        if (!_supabaseClient) {
-            alert("Sistema não conectado. Aguarde um momento e tente novamente.");
-            return;
-        }
-
-        const codigo = document.getElementById("troca_codigo").value;
-        const senha = document.getElementById("troca_senha").value;
-        const btn = document.getElementById("btnConfirmarTroca");
-        const msg = document.getElementById("msgErroTroca");
-
-        if (!codigo || !senha) return;
-
-        let empresaIdLocal = null;
-        try {
-            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-            if (userJson) {
-                const parsedUser = JSON.parse(userJson);
-                empresaIdLocal = parsedUser.empresa_id;
-            }
-        } catch (e) {
-            console.error("Erro ao ler dados da sessão:", e);
-        }
-
-        if (!empresaIdLocal) {
-            alert("Sessão expirada. Faça login novamente.");
-            window.location.replace('index.html');
-            return;
-        }
-
-        btn.disabled = true;
-        btn.innerText = "VERIFICANDO...";
-        if (msg) msg.classList.add("hidden");
-
-        try {
-            const { data, error } = await _supabaseClient
-                .from("usu_arios")
-                .select("*") 
-                .eq("empresa_id", empresaIdLocal) 
-                .eq("codigo_id", codigo)
-                .eq("senha", senha)
-                .single();
-
-            if (error || !data) {
-                throw new Error("Credenciais inválidas");
-            }
-
-            if (data.status === 'bloqueado') {
-                if (msg) {
-                    msg.innerText = "⚠️ Acesso Bloqueado: Este usuário está bloqueado pelo administrador.";
-                    msg.classList.remove("hidden");
+                    if (error) throw error;
+                    (data || []).forEach((os) => {
+                        const numeroOS = String(os.numero_os ?? "").trim();
+                        if (numeroOS && !ordensPorNumero.has(numeroOS)) {
+                            ordensPorNumero.set(numeroOS, os);
+                        }
+                    });
                 }
-                btn.disabled = false;
-                btn.innerText = "CONFIRMAR";
-                return; 
+
+                listaOSLaudos = Array.from(ordensPorNumero.values()).sort((a, b) => {
+                    const dataA = new Date(a.data_abertura || 0).getTime();
+                    const dataB = new Date(b.data_abertura || 0).getTime();
+                    return dataB - dataA;
+                });
+                listaOSLaudosCarregada = true;
+                exibirListaOSLaudos(listaOSLaudos);
+            } catch (error) {
+                console.error("Erro ao carregar as ordens para os laudos:", error);
+                contador.textContent = "Não foi possível carregar as OS.";
+                lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-red-300">Falha ao carregar as ordens de serviço. Tente atualizar a lista.</td></tr>';
+            } finally {
+                carregandoListaOSLaudos = false;
             }
-
-            localStorage.setItem("yase_user", JSON.stringify(data));
-            localStorage.setItem("yase_colab", JSON.stringify(data));
-            localStorage.setItem("nome_operador", data.nome_completo);
-
-            fecharModalTrocaUsuario();
-            location.reload(); 
-
-        } catch (err) {
-            console.error(err);
-            if (msg) {
-                msg.innerText = "ID ou Senha incorretos!";
-                msg.classList.remove("hidden");
-            }
-            btn.disabled = false;
-            btn.innerText = "CONFIRMAR";
         }
-    }
 
-    window.abrirModalTrocaUsuario = abrirModalTrocaUsuario;
-    window.fecharModalTrocaUsuario = fecharModalTrocaUsuario;
-    window.confirmarTrocaUsuario = confirmarTrocaUsuario;
-    window.onload = checkSession;
-</script>
+        function limparBuscaLaudo() {
+            resultadoBuscaLaudo = null;
+            document.getElementById("btnGerarLaudoOS")?.classList.add("hidden");
+            exibirStatusLaudo("Selecione uma OS da lista ou digite o número para localizar os itens do laudo.");
+        }
 
+        function selecionarOSLaudo(numeroOS) {
+            const campoOS = document.getElementById("osLaudoNumero");
+            if (!campoOS) return;
+
+            campoOS.value = String(numeroOS ?? "").trim();
+            buscarOSParaLaudo();
+        }
+
+        async function buscarOSParaLaudo() {
+            const campoOS = document.getElementById("osLaudoNumero");
+            const botaoBuscar = document.getElementById("btnBuscarOSLaudo");
+            const botaoGerar = document.getElementById("btnGerarLaudoOS");
+            const numeroOS = campoOS?.value.trim();
+
+            resultadoBuscaLaudo = null;
+            botaoGerar?.classList.add("hidden");
+
+            if (!numeroOS) {
+                exibirStatusLaudo("Digite o número da OS.", "erro");
+                campoOS?.focus();
+                return;
+            }
+
+            let usuario;
+            try {
+                const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+                usuario = sessao ? JSON.parse(sessao) : null;
+            } catch (error) {
+                console.error("Não foi possível ler a sessão do usuário:", error);
+                exibirStatusLaudo("A sessão está inválida. Entre novamente no sistema.", "erro");
+                return;
+            }
+
+            if (!usuario?.empresa_id) {
+                exibirStatusLaudo("Não foi possível identificar a empresa da sessão.", "erro");
+                return;
+            }
+
+            botaoBuscar.disabled = true;
+            botaoBuscar.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Buscando...';
+            exibirStatusLaudo(`Buscando itens da OS ${numeroOS}...`);
+
+            try {
+                const { data, error } = await sb
+                    .from("itens_os")
+                    .select("*")
+                    .eq("empresa_id", usuario.empresa_id)
+                    .eq("os_number", numeroOS)
+                    .order("created_at", { ascending: true });
+
+                if (error) throw error;
+
+                const itensDaOS = (data || []).filter(
+                    (item) =>
+                        String(item.os_number ?? "").trim() === numeroOS &&
+                        String(item.empresa_id ?? "") === String(usuario.empresa_id),
+                );
+
+                if (campoOS?.value.trim() !== numeroOS) return;
+
+                if (itensDaOS.length === 0) {
+                    exibirStatusLaudo(`Nenhum item encontrado para a OS ${numeroOS} nesta empresa.`, "erro");
+                    return;
+                }
+
+                resultadoBuscaLaudo = {
+                    numeroOS,
+                    itens: itensDaOS,
+                    responsavel: usuario.nome_completo || "RESPONSÁVEL TÉCNICO",
+                };
+                exibirStatusLaudo(
+                    `OS ${numeroOS} localizada: ${itensDaOS.length} item(ns). O laudo será limitado a esta OS.`,
+                    "sucesso",
+                );
+                botaoGerar?.classList.remove("hidden");
+            } catch (error) {
+                console.error("Erro ao buscar itens da OS para o laudo:", error);
+                exibirStatusLaudo("Falha ao buscar a OS. Tente novamente.", "erro");
+            } finally {
+                botaoBuscar.disabled = false;
+                botaoBuscar.innerHTML = '<i class="fa-solid fa-magnifying-glass mr-2"></i>Localizar OS';
+            }
+        }
+
+        function gerarLaudoOSSelecionada() {
+            if (!resultadoBuscaLaudo) {
+                exibirStatusLaudo("Localize e confirme uma OS antes de gerar o laudo.", "erro");
+                return;
+            }
+
+            const numeroAtual = document.getElementById("osLaudoNumero")?.value.trim();
+            if (numeroAtual !== resultadoBuscaLaudo.numeroOS) {
+                limparBuscaLaudo();
+                exibirStatusLaudo("O número da OS mudou. Faça uma nova busca.", "erro");
+                return;
+            }
+
+            if (typeof window.gerarRelatorioSaida !== "function") {
+                exibirStatusLaudo("O módulo de laudos ainda está carregando. Tente novamente.", "erro");
+                return;
+            }
+
+            window.gerarRelatorioSaida(
+                resultadoBuscaLaudo.numeroOS,
+                resultadoBuscaLaudo.itens,
+                resultadoBuscaLaudo.responsavel,
+            );
+        }
+
+        window.abrirTelaLaudosTecnicos = abrirTelaLaudosTecnicos;
+        window.fecharTelaLaudosTecnicos = fecharTelaLaudosTecnicos;
+        window.alternarAside = alternarAside;
+        window.carregarListaOSLaudos = carregarListaOSLaudos;
+        window.filtrarListaLaudos = filtrarListaLaudos;
+        window.selecionarOSLaudo = selecionarOSLaudo;
+        window.buscarOSParaLaudo = buscarOSParaLaudo;
+        window.gerarLaudoOSSelecionada = gerarLaudoOSSelecionada;
+        window.limparBuscaLaudo = limparBuscaLaudo;
+        window.onload = checkSession;
+    </script>
+    <script type="module" src="/Rastreabilidade/relatorioHidro.js"></script>
 
 </body>
- <!-- <script src="/auth.js"></script> colocar em todas as paginas (deixar ele na pasta public)  --> 
 </html>

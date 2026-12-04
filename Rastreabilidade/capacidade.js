@@ -5,6 +5,37 @@
 const getSupa = () => window._supabase || window.supabase;
 
 let editandoCapacidadeId = null;
+let capacidadesDisponiveis = [];
+
+function normalizarTexto(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+}
+
+function tipoSelecionadoEhAgua() {
+  const tipo = normalizarTexto(document.getElementById("tipo_carga")?.value);
+  return (
+    tipo.includes("AGUA") ||
+    tipo.includes("WATER") ||
+    tipo.includes("H2O") ||
+    /(^|[^A-Z0-9])AP([^A-Z0-9]|$)/.test(tipo)
+  );
+}
+
+function capacidadeEstaEmLitros(nome) {
+  const capacidade = normalizarTexto(nome).replace(/[.,]+$/, "");
+  return /(?:^|[0-9])\s*(?:L|LT|LTS|LITRO|LITROS)$/.test(capacidade);
+}
+
+function filtrarCapacidadesPorTipo(lista) {
+  const capacidades = lista || [];
+  return tipoSelecionadoEhAgua()
+    ? capacidades.filter((item) => capacidadeEstaEmLitros(item.nome))
+    : capacidades;
+}
 
 /**
  * Carrega as capacidades do banco de dados.
@@ -17,8 +48,9 @@ async function carregarCapacidades() {
       .order("nome", { ascending: true });
 
     if (error) throw error;
-    renderizarListaCapacidade(data);
-    atualizarSelectCapacidade(data);
+    capacidadesDisponiveis = data || [];
+    renderizarListaCapacidade(capacidadesDisponiveis);
+    atualizarSelectCapacidade(capacidadesDisponiveis);
   } catch (err) {
     console.error("Erro ao carregar capacidades:", err);
   }
@@ -28,7 +60,7 @@ function renderizarListaCapacidade(lista) {
   const container = document.getElementById("listaCapacidades");
   if (!container) return;
 
-  container.innerHTML = (lista || [])
+  container.innerHTML = filtrarCapacidadesPorTipo(lista)
     .map(
       (item) => `
         <div class="flex items-center justify-between p-3 bg-slate-800/30 border border-slate-700/30 rounded-xl hover:border-amber-500 hover:bg-slate-800/60 transition-all group">
@@ -55,8 +87,20 @@ function atualizarSelectCapacidade(lista) {
   const valorAtual = select.value;
   select.innerHTML =
     '<option value="">Capacidade</option>' +
-    lista.map((n) => `<option value="${n.nome}">${n.nome}</option>`).join("");
+    filtrarCapacidadesPorTipo(lista)
+      .map((n) => `<option value="${n.nome}">${n.nome}</option>`)
+      .join("");
   select.value = valorAtual;
+}
+
+function atualizarCapacidadesPorTipo() {
+  atualizarSelectCapacidade(capacidadesDisponiveis);
+
+  const modal = document.getElementById("modalCapacidade");
+  if (modal && !modal.classList.contains("hidden")) {
+    renderizarListaCapacidade(capacidadesDisponiveis);
+    filtrarCapacidades();
+  }
 }
 
 /**
@@ -101,6 +145,16 @@ async function salvarCapacidade() {
 
   const nome = input.value.toUpperCase().trim();
   if (!nome) return;
+
+  if (tipoSelecionadoEhAgua() && !capacidadeEstaEmLitros(nome)) {
+    const mensagem = "Para extintores de água, informe a capacidade em litros (ex.: 10 L).";
+    if (typeof window.exibirAlertaErro === "function") {
+      window.exibirAlertaErro(mensagem);
+    } else {
+      alert(mensagem);
+    }
+    return;
+  }
 
   const supa = getSupa();
   if (editandoCapacidadeId) {
@@ -155,11 +209,22 @@ window.prepararEdicaoCapacidade = prepararEdicaoCapacidade;
 window.deletarCapacidade = deletarCapacidade;
 window.abrirModalCapacidade = abrirModalCapacidade;
 window.fecharModalCapacidade = fecharModalCapacidade;
-window.filtrarCapacidades = () => {
-  const termo = document.getElementById("filtroCapacidade").value.toLowerCase();
-  const itens = document.getElementById("listaCapacidades").children;
+window.atualizarCapacidadesPorTipo = atualizarCapacidadesPorTipo;
+
+function filtrarCapacidades() {
+  const filtro = document.getElementById("filtroCapacidade");
+  const lista = document.getElementById("listaCapacidades");
+  if (!filtro || !lista) return;
+  const termo = filtro.value.toLowerCase();
+  const itens = lista.children;
   for (let item of itens)
     item.style.display = item.innerText.toLowerCase().includes(termo)
       ? "flex"
       : "none";
-};
+}
+
+window.filtrarCapacidades = filtrarCapacidades;
+
+document
+  .getElementById("tipo_carga")
+  ?.addEventListener("change", atualizarCapacidadesPorTipo);

@@ -2,6 +2,8 @@ import "./main.js";
 import "./calculos-tecnicos.js";
 import "./funcaoUniversalDeConfirmacao.js";
 import "./renderizarTabela.js";
+import "./formulario-item.js";
+import "./registro-item.js";
 import "./ui-updates.js";
 import "./atualizarSelo.js";
 import "./trocarUsuario.js";
@@ -14,4 +16,9 @@ import "./inutilizar.js";
 import "./nbr.js";
 import "./tipos.js";
 import "./capacidade.js";
-import "./modoDeProucao.js"
+import "./modoDeProucao.js";
+import "./Ensaio.js";
+
+// import "./tabela-itens.js";
+// import "./demanda-balcao.js"
+

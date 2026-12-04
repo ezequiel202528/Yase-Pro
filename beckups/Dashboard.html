@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YaSe PRO - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <style>
+        body { 
+            font-family: "Plus Jakarta Sans", sans-serif; 
+            background-color: #020617;
+            background-image: 
+                radial-gradient(circle at 50% 52%, rgba(2, 6, 23, 0.45) 0%, rgba(2, 6, 23, 0.92) 85%),
+                url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1920&q=80');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: white; 
+            min-height: 100vh; 
+        }
+        
+        .glass-card { 
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(10px); 
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.16); 
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #e2e8f0;
+            transition: all 0.25s ease;
+        }
+
+        .btn-menu:hover {
+            background: linear-gradient(145deg, rgba(45, 52, 64, 0.85), rgba(20, 26, 38, 0.9));
+            border-color: #fbbf24;
+            box-shadow: 0 0 28px rgba(251, 191, 36, 0.18), inset 0 0 18px rgba(251, 191, 36, 0.06);
+            transform: translateY(-4px);
+        }
+
+        .btn-menu:hover .icon-box {
+            background: rgba(251, 191, 36, 0.15);
+            border-color: rgba(251, 191, 36, 0.45);
+            color: #fbbf24;
+        }
+
+        .accent-text {
+            color: #fbbf24;
+        }
+    </style>
+</head>
+<body class="p-6 md:p-12">
+   
+    <div class="bg-glow"></div>
+
+    <!-- Header Section -->
+    <header class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-6">
+        <div>
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-12 h-12 bg-[#fbbf24] rounded-2xl flex items-center justify-center shadow-xl shadow-[#fbbf24]/20">
+                    <!-- Logo Cérebro + Seta -->
+                    <svg class="w-7 h-7 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/>
+                        <path d="M12 12h9"/>
+                        <path d="m17 8 4 4-4 4"/>
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-black tracking-tighter">YaSe <span class="accent-text">PRO</span></h1>
+            </div>
+            <p class="text-neutral-400 font-medium">Bem-vindo ao centro de comando, <span id="userName" class="text-white font-bold italic">...</span></p>
+        </div>
+
+        <div class="flex items-center gap-4 glass-card p-4 rounded-3xl">
+            <!-- Bloco Clicável para Abrir o Modal de Troca de Usuário -->
+            <div onclick="abrirModalTrocaUsuario()" class="text-right border-r border-white/10 pr-4 cursor-pointer group" title="Clique para trocar de usuário">
+                <div class="flex items-center justify-end gap-2">
+                    <p id="unidadeNome" class="text-xs font-black uppercase tracking-widest text-[#fbbf24] group-hover:underline">Carregando...</p>
+                    <i class="fa-solid fa-right-left text-[10px] text-slate-400 group-hover:text-[#fbbf24] transition-colors"></i>
+                </div>
+                <p id="userNivel" class="text-[10px] text-neutral-400 font-bold uppercase tracking-tighter italic">Nível de Acesso</p>
+            </div>
+
+            <!-- Botão de Sair (Logout) -->
+            <button onclick="logout()" class="w-10 h-10 rounded-xl flex items-center justify-center text-red-500 hover:bg-red-500/10 transition-colors" title="Encerrar Sessão">
+                <i class="fas fa-power-off"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Menu de Blocos (Grid Dinâmico) -->
+    <main class="max-w-7xl mx-auto">
+        <h2 class="text-xs font-bold uppercase tracking-[0.28em] text-slate-300/90 mb-8 pb-2">
+            Módulos Disponíveis para sua Unidade
+        </h2>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" id="menuGrid">
+            
+            <!-- BLOCOS OPERACIONAIS (Sempre visíveis) -->
+            <button onclick="location.href='Remessa.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px]">
+                <div class="icon-box">
+                    <i class="fas fa-ticket-alt text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Remessas</p>
+                    <p class="text-xs text-slate-400 font-medium">Gestão de Selos</p>
+                </div>
+            </button>
+
+            <button onclick="location.href='Vinculacao.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px]">
+                <div class="icon-box">
+                    <i class="fas fa-link text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Vinculação</p>
+                    <p class="text-xs text-slate-400 font-medium">Atribuir Clientes</p>
+                </div>
+            </button>
+
+            <button onclick="location.href='configuracoes.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-cog text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Minha Empresa</p>
+                    <p class="text-xs text-slate-400 font-medium">Identidade e Dados</p>
+                </div>
+            </button>
+
+            <!-- BLOCOS DE GESTÃO (Apenas Gestores/Gerentes) -->
+            <button onclick="location.href='GestaoOS.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-file-invoice text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Gestão OS</p>
+                    <p class="text-xs text-slate-400 font-medium">Ordens de Serviço</p>
+                </div>
+            </button>
+
+            <button onclick="location.href='ControleDeCargas.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-truck text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Cargas</p>
+                    <p class="text-xs text-slate-400 font-medium">Logística e Saída</p>
+                </div>
+            </button>
+
+            <button onclick="location.href='AnexoOeP.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-copy text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Anexo O e P</p>
+                    <p class="text-xs text-slate-400 font-medium">Relatórios Técnicos</p>
+                </div>
+            </button>
+
+            <button onclick="location.href='CadastroUsuario.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-user-shield text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Equipe</p>
+                    <p class="text-xs text-slate-400 font-medium">Acessos e Níveis</p>
+                </div>
+            </button>
+
+            <!-- NOVO CARD: VENDEDORES -->
+            <button onclick="location.href='Vendedores.html'" class="btn-menu glass-card p-7 rounded-2xl flex flex-col justify-between items-start min-h-[168px] access-gestor">
+                <div class="icon-box">
+                    <i class="fas fa-headset text-lg"></i>
+                </div>
+                <div class="text-left mt-6">
+                    <p class="font-bold text-xl text-white tracking-tight leading-tight mb-1">Vendedores</p>
+                    <p class="text-xs text-slate-400 font-medium">Contatos e WhatsApp</p>
+                </div>
+            </button>
+
+        </div>
+    </main>
+
+    <!-- MODAL DE TROCA DE USUÁRIO -->
+    <div id="modalTrocaUsuario" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
+      <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90">
+        <div class="text-center mb-6">
+          <div class="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-amber-500/20">
+            <i class="fa-solid fa-user-lock text-amber-400 text-xl"></i>
+          </div>
+          <h3 class="text-xl font-black text-white tracking-tight">ALTERNAR OPERADOR</h3>
+          <p class="text-xs text-slate-400 mt-1">Selecione o seu utilizador e digite a senha</p>
+        </div>
+        
+        <div class="space-y-4">
+          <div>
+            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Código (ID)</label>
+            <select id="troca_codigo" class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none bg-slate-950 border border-white/10 text-white">
+              <option value="">A carregar operadores...</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Senha de Acesso</label>
+            <input type="password" id="troca_senha" class="login-input w-full h-12 px-4 rounded-xl text-sm bg-slate-950 border border-white/10 text-white" placeholder="••••••" />
+          </div>
+
+          <div id="msgErroTroca" class="hidden text-center text-[11px] font-bold py-3 rounded-xl bg-red-500/10 text-red-400 border border-red-500/20"></div>
+
+          <div class="flex gap-4 pt-2">
+            <button type="button" onclick="fecharModalTrocaUsuario()" class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all">CANCELAR</button>
+            <button type="button" id="btnConfirmarTroca" onclick="confirmarTrocaUsuario()" class="w-1/2 h-12 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all shadow-lg">CONFIRMAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+        // Supabase Init
+        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
+        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function checkSession() {
+            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+            
+            if (!userJson) {
+                window.location.href = 'index.html';
+                return;
+            }
+
+            const user = JSON.parse(userJson);
+            const nivel = user.nivel_permissao || '';
+
+            // Preencher UI
+            document.getElementById('userName').innerText = user.nome_completo;
+            document.getElementById('userNivel').innerText = nivel;
+            
+            // Buscar nome da Unidade
+            const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
+            if (emp) document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
+
+            // Buscar permissões de telas e status atualizados do banco de dados
+            const { data: usuarioAtual } = await sb.from('usu_arios').select('permissoes_telas, status, nivel_permissao').eq('id', user.id).single();
+
+            // 1. Validação de bloqueio geral
+            if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
+                alert("O seu acesso foi bloqueado pelo gestor.");
+                localStorage.clear();
+                window.location.href = 'index.html';
+                return;
+            }
+
+            // Se for Gestor, Gerente ou Admin, libera acesso total a todas as telas
+            const nivelNormalizado = (usuarioAtual?.nivel_permissao || nivel).toLowerCase();
+            const isGestorOuGerente = nivelNormalizado.includes('gestor') || nivelNormalizado.includes('gerente') || nivelNormalizado.includes('admin');
+
+            const botoesMenu = document.querySelectorAll('#menuGrid button');
+
+            if (isGestorOuGerente) {
+                botoesMenu.forEach(botao => botao.style.display = 'flex');
+            } else {
+                let telasPermitidas = [];
+                try {
+                    telasPermitidas = usuarioAtual?.permissoes_telas ? JSON.parse(usuarioAtual.permissoes_telas) : [];
+                } catch (e) {
+                    telasPermitidas = [];
+                }
+
+                botoesMenu.forEach(botao => {
+                    const onclickAttr = botao.getAttribute('onclick') || '';
+                    const match = onclickAttr.match(/'([^']+)'/);
+                    const arquivoDestino = match ? match[1] : '';
+
+                    if (arquivoDestino) {
+                        const temPermissao = telasPermitidas.includes(arquivoDestino);
+                        if (!temPermissao) {
+                            botao.style.display = 'none';
+                        } else {
+                            botao.style.display = 'flex';
+                        }
+                    }
+                });
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'index.html';
+        }
+
+        // ==========================================
+        // MÓDULO DE TROCA DE OPERADOR NO DASHBOARD
+        // ==========================================
+        function obterSupabase() {
+            return sb || null; 
+        }
+
+        async function abrirModalTrocaUsuario() {
+            const modal = document.getElementById("modalTrocaUsuario");
+            if (modal) {
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+            }
+            
+            const msgErro = document.getElementById("msgErroTroca");
+            if (msgErro) msgErro.classList.add("hidden");
+            
+            const senhaInput = document.getElementById("troca_senha");
+            if (senhaInput) senhaInput.value = "";
+
+            const _supabaseClient = obterSupabase();
+            const selectEl = document.getElementById("troca_codigo");
+            if (!selectEl) return;
+
+            selectEl.innerHTML = '<option value="">A carregar operadores...</option>';
+
+            if (!_supabaseClient) {
+                selectEl.innerHTML = '<option value="">Erro de conexão com o Supabase</option>';
+                return;
+            }
+
+            let empresaIdLocal = null;
+            let usuarioLogadoId = null;
+            try {
+                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+                if (userJson) {
+                    const parsedUser = JSON.parse(userJson);
+                    empresaIdLocal = parsedUser.empresa_id;
+                    usuarioLogadoId = parsedUser.id; 
+                }
+            } catch (e) {
+                console.error("Erro ao ler sessão:", e);
+            }
+
+            if (!empresaIdLocal) {
+                selectEl.innerHTML = '<option value="">Empresa não identificada</option>';
+                return;
+            }
+
+            let query = _supabaseClient
+                .from("usu_arios")
+                .select("id, codigo_id, nome_completo, nivel_permissao, status")
+                .eq("empresa_id", empresaIdLocal)
+                .neq("status", "bloqueado");
+
+            if (usuarioLogadoId) {
+                query = query.neq("id", usuarioLogadoId); 
+            }
+
+            const { data: usuarios, error } = await query;
+
+            if (error) {
+                console.error("Erro ao buscar operadores:", error);
+                selectEl.innerHTML = '<option value="">Erro ao carregar operadores</option>';
+                return;
+            }
+
+            selectEl.innerHTML = '<option value="">Selecione o operador...</option>';
+            
+            if (usuarios && usuarios.length > 0) {
+                usuarios.forEach(u => {
+                    const option = document.createElement("option");
+                    option.value = u.codigo_id; 
+                    option.textContent = `${u.nome_completo} (${u.nivel_permissao || 'Operador'} - ID: ${u.codigo_id})`;
+                    selectEl.appendChild(option);
+                });
+            } else {
+                selectEl.innerHTML = '<option value="">Nenhum outro operador ativo disponível</option>';
+            }
+        }
+
+        function fecharModalTrocaUsuario() {
+            const modal = document.getElementById("modalTrocaUsuario");
+            if (modal) {
+                modal.classList.add("hidden");
+                modal.classList.remove("flex");
+            }
+            const codigoEl = document.getElementById("troca_codigo");
+            const senhaEl = document.getElementById("troca_senha");
+            if (codigoEl) codigoEl.value = "";
+            if (senhaEl) senhaEl.value = "";
+        }
+
+        async function confirmarTrocaUsuario() {
+            const _supabaseClient = obterSupabase();
+            if (!_supabaseClient) {
+                alert("Sistema não conectado. Aguarde um momento e tente novamente.");
+                return;
+            }
+
+            const codigo = document.getElementById("troca_codigo").value;
+            const senha = document.getElementById("troca_senha").value;
+            const btn = document.getElementById("btnConfirmarTroca");
+            const msg = document.getElementById("msgErroTroca");
+
+            if (!codigo || !senha) return;
+
+            let empresaIdLocal = null;
+            try {
+                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
+                if (userJson) {
+                    const parsedUser = JSON.parse(userJson);
+                    empresaIdLocal = parsedUser.empresa_id;
+                }
+            } catch (e) {
+                console.error("Erro ao ler dados da sessão:", e);
+            }
+
+            if (!empresaIdLocal) {
+                alert("Sessão expirada. Faça login novamente.");
+                window.location.replace('index.html');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "VERIFICANDO...";
+            if (msg) msg.classList.add("hidden");
+
+            try {
+                const { data, error } = await _supabaseClient
+                    .from("usu_arios")
+                    .select("*") 
+                    .eq("empresa_id", empresaIdLocal) 
+                    .eq("codigo_id", codigo)
+                    .eq("senha", senha)
+                    .single();
+
+                if (error || !data) {
+                    throw new Error("Credenciais inválidas");
+                }
+
+                if (data.status === 'bloqueado') {
+                    if (msg) {
+                        msg.innerText = "⚠️ Acesso Bloqueado: Este usuário está bloqueado pelo administrador.";
+                        msg.classList.remove("hidden");
+                    }
+                    btn.disabled = false;
+                    btn.innerText = "CONFIRMAR";
+                    return; 
+                }
+
+                localStorage.setItem("yase_user", JSON.stringify(data));
+                localStorage.setItem("yase_colab", JSON.stringify(data));
+                localStorage.setItem("nome_operador", data.nome_completo);
+
+                fecharModalTrocaUsuario();
+                location.reload(); 
+
+            } catch (err) {
+                console.error(err);
+                if (msg) {
+                    msg.innerText = "ID ou Senha incorretos!";
+                    msg.classList.remove("hidden");
+                }
+                btn.disabled = false;
+                btn.innerText = "CONFIRMAR";
+            }
+        }
+
+        window.abrirModalTrocaUsuario = abrirModalTrocaUsuario;
+        window.fecharModalTrocaUsuario = fecharModalTrocaUsuario;
+        window.confirmarTrocaUsuario = confirmarTrocaUsuario;
+        window.onload = checkSession;
+    </script>
+
+</body>
+</html>

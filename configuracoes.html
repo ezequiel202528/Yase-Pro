@@ -17,188 +17,497 @@
     <style>
       body {
         font-family: "Plus Jakarta Sans", sans-serif;
-        background-color: #020617;
-        color: white;
+        background-color: #0b0f19;
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(2, 6, 23, 0.45) 0%,
+            rgba(2, 6, 23, 0.72) 100%
+          ),
+          url("img/fundo-yase-pro.jpg");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: #f8fafc;
       }
 
       .glass-card {
-        background: #0f172a;
-        border: 1px solid rgba(51, 65, 85, 0.5);
-        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.25);
+      }
+
+      .aside-glass {
+        background: rgba(11, 15, 25, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-link-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #cbd5e1;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+      }
+
+      .nav-link-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-link-active {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.35);
       }
 
       .input-field {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: rgba(30, 41, 59, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.25);
         color: white;
+        outline: none;
+        transition: all 0.2s ease;
+      }
+
+      .input-field:focus {
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+      }
+
+      .custom-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 10px;
       }
     </style>
   </head>
-  <body class="p-6 md:p-12 relative">
-    
-    <!-- CONTÊINER DE ALERTAS MODERNOS (TOAST) -->
-    <div id="toast-container" class="fixed top-6 right-6 z-[99999] flex flex-col gap-3 pointer-events-none"></div>
+  <body class="min-h-screen flex bg-slate-950 text-slate-50 relative">
+    <!-- Backdrop Mobile do Menu Lateral -->
+    <div
+      id="backdropAside"
+      onclick="alternarAside(false)"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden lg:hidden"
+    ></div>
 
-    <main class="max-w-4xl mx-auto">
-      <div class="flex justify-between items-center mb-10">
-        <div>
-          <button
-            onclick="location.href = 'Dashboard.html'"
-            class="text-neutral-500 hover:text-white mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest transition-all"
-          >
-            <i class="fas fa-arrow-left text-amber-500"></i> Voltar ao Painel
-          </button>
-          <h1 class="text-3xl font-black tracking-tighter text-white">
-            Configurações da <span class="text-amber-500">Empresa</span>
-          </h1>
-        </div>
-        <i class="fas fa-building-circle-gear text-5xl text-white/5"></i>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div class="md:col-span-1 space-y-6">
-          <div class="glass-card p-6 rounded-[2.5rem] text-center">
-            <p
-              class="text-[10px] font-black uppercase text-amber-500 mb-6 tracking-widest"
-            >
-              Logo da Etiqueta
-            </p>
-
-            <!-- Área clicável que abre o explorador de arquivos do PC -->
+    <!-- ASIDE LATERAL DE NAVEGAÇÃO -->
+    <aside
+      id="menuAside"
+      class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+    >
+      <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+        <!-- Marca no Topo -->
+        <div class="flex items-center justify-between pb-4 border-b border-white/10">
+          <a href="Dashboard.html" class="flex items-center gap-3 group">
             <div
-              onclick="document.getElementById('input_file_logo').click()"
-              class="w-32 h-32 mx-auto bg-white/5 rounded-3xl border-2 border-dashed border-white/10 flex items-center justify-center overflow-hidden mb-6 group relative cursor-pointer hover:border-amber-500/50 transition-all"
-              title="Clique para escolher a logo do computador"
+              class="w-10 h-10 bg-[#fbbf24] rounded-xl flex items-center justify-center shadow-lg shadow-[#fbbf24]/20"
             >
-              <img
-                id="preview_logo"
-                src=""
-                class="hidden w-full h-full object-contain p-2"
-              />
-              <div
-                id="placeholder_container"
-                class="flex flex-col items-center justify-center"
+              <svg
+                class="w-6 h-6 text-black"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
               >
-                <i
-                  class="fas fa-cloud-arrow-up text-2xl text-white/20 group-hover:text-amber-500 transition-all mb-1"
-                ></i>
-                <span
-                  class="text-[8px] font-bold text-neutral-400 group-hover:text-amber-500 uppercase"
-                  >Enviar Logo</span
-                >
-              </div>
+                <path
+                  d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"
+                />
+                <path d="M12 12h9" />
+                <path d="m17 8 4 4-4 4" />
+              </svg>
             </div>
+            <div>
+              <span class="text-lg font-black tracking-tight text-white">
+                YaSe <span class="text-amber-400">PRO</span>
+              </span>
+              <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold">
+                Navegação
+              </span>
+            </div>
+          </a>
 
-            <!-- Input de arquivo oculto acionado pelo clique na caixa acima -->
-            <input
-              type="file"
-              id="input_file_logo"
-              accept="image/png, image/jpeg"
-              class="hidden"
-              onchange="processarArquivoLogo(event)"
-            />
-
-            <p class="text-[9px] text-neutral-500 leading-relaxed font-medium">
-              Recomendamos logotipos com fundo transparente (PNG) e boa
-              resolução. Clique na caixa acima para carregar.
-            </p>
-          </div>
+          <button
+            type="button"
+            onclick="alternarAside(false)"
+            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+            title="Fechar menu"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
         </div>
 
-        <div class="md:col-span-2 space-y-6">
-          <div class="glass-card p-8 rounded-[2.5rem]">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div class="md:col-span-2">
-                <label
-                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
-                  >Nome Fantasia (Exibido na Etiqueta)</label
-                >
-                <input
-                  type="text"
-                  id="cfg_nome"
-                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
-                />
-              </div>
+        <!-- Acesso Principal ao Dashboard -->
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Principal
+          </p>
+          <a href="Dashboard.html" class="nav-link-item">
+            <i
+              class="fa-solid fa-table-cells-large text-amber-400 w-4 text-center"
+            ></i>
+            <span>Dashboard</span>
+          </a>
+        </div>
 
-              <div>
-                <label
-                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
-                  >CNPJ</label
-                >
-                <input
-                  type="text"
-                  id="cfg_cnpj"
-                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
-                />
-              </div>
-
-              <div>
-                <label
-                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
-                  >Telefone de Contato</label
-                >
-                <input
-                  type="text"
-                  id="cfg_fone"
-                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
-                />
-              </div>
-
-              <div class="md:col-span-2">
-                <label
-                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
-                  >Endereço Completo</label
-                >
-                <input
-                  type="text"
-                  id="cfg_endereco"
-                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
-                />
-              </div>
-
-              <div>
-                <label
-                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
-                  >Cidade / UF</label
-                >
-                <input
-                  type="text"
-                  id="cfg_cidade"
-                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
-                />
-              </div>
-
-              <div class="flex items-end">
-                <button
-                  onclick="salvarDados()"
-                  class="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-4 rounded-2xl text-[10px] uppercase tracking-widest shadow-xl shadow-amber-500/20 transition-all cursor-pointer"
-                >
-                  <i class="fas fa-check-circle mr-2"></i> Atualizar Identidade
-                </button>
-              </div>
-            </div>
-          </div>
+        <!-- Módulos do Sistema -->
+        <div class="space-y-1">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Módulos
+          </p>
+          <a href="ControleDeCargas.html" class="nav-link-item">
+            <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
+            <span>Controle de Cargas</span>
+          </a>
+          <a href="Remessa.html" class="nav-link-item">
+            <i class="fa-solid fa-ticket text-slate-400 w-4 text-center"></i>
+            <span>Remessas</span>
+          </a>
+          <a href="Vinculacao.html" class="nav-link-item">
+            <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+            <span>Vinculação</span>
+          </a>
+          <a href="GestaoOS.html" class="nav-link-item">
+            <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+            <span>Gestão OS</span>
+          </a>
+          <a href="AnexoOeP.html" class="nav-link-item">
+            <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+            <span>Anexo O e P</span>
+          </a>
+          <a href="CadastroUsuario.html" class="nav-link-item">
+            <i class="fa-solid fa-user-shield text-slate-400 w-4 text-center"></i>
+            <span>Equipe</span>
+          </a>
+          <a href="Vendedores.html" class="nav-link-item">
+            <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+            <span>Vendedores</span>
+          </a>
+          <a href="configuracoes.html" class="nav-link-item nav-link-active">
+            <i class="fa-solid fa-building w-4 text-center"></i>
+            <span>Minha Empresa</span>
+          </a>
         </div>
       </div>
-    </main>
 
-<script>
+      <!-- Rodapé do Aside: Usuário Logado -->
+      <div class="pt-4 border-t border-white/10">
+        <div
+          class="bg-slate-900/90 border border-white/10 rounded-2xl p-3 flex items-center gap-3 shadow-lg"
+        >
+          <div class="relative shrink-0">
+            <div
+              id="avatarUsuarioLogado"
+              class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs flex items-center justify-center uppercase"
+            >
+              US
+            </div>
+            <span
+              class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-950"
+              title="Online"
+            ></span>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p
+              id="nomeUsuarioLogado"
+              class="text-xs font-black text-white truncate"
+              title="Usuário Logado"
+            >
+              Carregando...
+            </p>
+            <p
+              id="cargoUsuarioLogado"
+              class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 truncate"
+            >
+              Operador
+            </p>
+          </div>
+
+          <a
+            href="Dashboard.html"
+            title="Ir para o Dashboard"
+            class="w-8 h-8 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 flex items-center justify-center transition-all shrink-0"
+          >
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <div class="flex-1 min-w-0 p-6 md:p-10">
+      <!-- CONTÊINER DE ALERTAS MODERNOS (TOAST) -->
+      <div id="toast-container" class="fixed top-6 right-6 z-[99999] flex flex-col gap-3 pointer-events-none"></div>
+
+      <main class="max-w-4xl mx-auto">
+        <div class="flex justify-between items-center mb-10 gap-4">
+          <div class="flex items-center gap-4">
+            <button
+              type="button"
+              onclick="alternarAside(true)"
+              class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all shrink-0"
+              title="Abrir menu"
+            >
+              <i class="fa-solid fa-bars text-base"></i>
+            </button>
+
+            <div>
+              <button
+                onclick="location.href = 'Dashboard.html'"
+                class="text-slate-400 hover:text-white mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-widest transition-all"
+              >
+                
+              </button>
+              <h1 class="text-3xl font-black tracking-tighter text-white">
+                Configurações da <span class="text-amber-500">Empresa</span>
+              </h1>
+            </div>
+          </div>
+          <i class="fas fa-building text-5xl text-white/10"></i>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div class="md:col-span-1 space-y-6">
+            <div class="glass-card p-6 rounded-[2.5rem] text-center">
+              <p
+                class="text-[10px] font-black uppercase text-amber-500 mb-6 tracking-widest"
+              >
+                Logo da Etiqueta
+              </p>
+
+              <!-- Área clicável que abre o explorador de arquivos do PC -->
+              <div
+                onclick="document.getElementById('input_file_logo').click()"
+                class="w-32 h-32 mx-auto bg-white/5 rounded-3xl border-2 border-dashed border-white/10 flex items-center justify-center overflow-hidden mb-6 group relative cursor-pointer hover:border-amber-500/50 transition-all"
+                title="Clique para escolher a logo do computador"
+              >
+                <img
+                  id="preview_logo"
+                  src=""
+                  class="hidden w-full h-full object-contain p-2"
+                />
+                <div
+                  id="placeholder_container"
+                  class="flex flex-col items-center justify-center"
+                >
+                  <i
+                    class="fas fa-cloud-arrow-up text-2xl text-white/20 group-hover:text-amber-500 transition-all mb-1"
+                  ></i>
+                  <span
+                    class="text-[8px] font-bold text-slate-400 group-hover:text-amber-500 uppercase"
+                    >Enviar Logo</span
+                  >
+                </div>
+              </div>
+
+              <!-- Input de arquivo oculto acionado pelo clique na caixa acima -->
+              <input
+                type="file"
+                id="input_file_logo"
+                accept="image/png, image/jpeg"
+                class="hidden"
+                onchange="processarArquivoLogo(event)"
+              />
+
+              <p class="text-[9px] text-slate-400 leading-relaxed font-medium">
+                Recomendamos logotipos com fundo transparente (PNG) e boa
+                resolução. Clique na caixa acima para carregar.
+              </p>
+            </div>
+          </div>
+
+          <div class="md:col-span-2 space-y-6">
+            <div class="glass-card p-8 rounded-[2.5rem]">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="md:col-span-2">
+                  <label
+                    class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block"
+                    >Nome Fantasia (Exibido na Etiqueta)</label
+                  >
+                  <input
+                    type="text"
+                    id="cfg_nome"
+                    class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block"
+                    >CNPJ</label
+                  >
+                  <input
+                    type="text"
+                    id="cfg_cnpj"
+                    class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block"
+                    >Telefone de Contato</label
+                  >
+                  <input
+                    type="text"
+                    id="cfg_fone"
+                    class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                  />
+                </div>
+
+                <div class="md:col-span-2">
+                  <label
+                    class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block"
+                    >Endereço Completo</label
+                  >
+                  <input
+                    type="text"
+                    id="cfg_endereco"
+                    class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    class="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-2 block"
+                    >Cidade / UF</label
+                  >
+                  <input
+                    type="text"
+                    id="cfg_cidade"
+                    class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                  />
+                </div>
+
+                <div class="flex items-end">
+                  <button
+                    onclick="salvarDados()"
+                    class="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-4 rounded-2xl text-[10px] uppercase tracking-widest shadow-xl shadow-amber-500/20 transition-all cursor-pointer"
+                  >
+                    <i class="fas fa-check-circle mr-2"></i> Atualizar Identidade
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
       let logoBase64Temp = "";
       let empresaIdAtual = null;
 
       // Inicialização do Supabase
       const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
       const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
- 
-      const db = window.supabase && window.supabase.createClient 
-        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) 
+
+      const db = window.supabase && window.supabase.createClient
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
         : window.supabase;
+
+      function alternarAside(abrir) {
+        const aside = document.getElementById("menuAside");
+        const backdrop = document.getElementById("backdropAside");
+        if (!aside || !backdrop) return;
+
+        if (abrir) {
+          aside.classList.remove("-translate-x-full");
+          backdrop.classList.remove("hidden");
+        } else {
+          aside.classList.add("-translate-x-full");
+          backdrop.classList.add("hidden");
+        }
+      }
+
+      async function carregarUsuarioLogadoAside() {
+        const nomeEl = document.getElementById("nomeUsuarioLogado");
+        const cargoEl = document.getElementById("cargoUsuarioLogado");
+        const avatarEl = document.getElementById("avatarUsuarioLogado");
+        if (!nomeEl || !cargoEl || !avatarEl) return;
+
+        const vendedorObj = JSON.parse(
+          localStorage.getItem("yase_vendedor_logado") || "{}"
+        );
+        const usuarioObj = JSON.parse(
+          localStorage.getItem("yase_usuario_logado") ||
+            localStorage.getItem("yase_user") ||
+            "{}"
+        );
+
+        let nome =
+          usuarioObj.nome_completo ||
+          usuarioObj.nome ||
+          vendedorObj.nome_completo ||
+          vendedorObj.nome ||
+          localStorage.getItem("yase_usuario_nome") ||
+          localStorage.getItem("usuario_nome") ||
+          "";
+
+        let cargo =
+          usuarioObj.cargo ||
+          usuarioObj.perfil ||
+          usuarioObj.funcao ||
+          (vendedorObj.id ? "Vendedor" : "") ||
+          localStorage.getItem("yase_usuario_cargo") ||
+          "";
+
+        const usuarioId =
+          usuarioObj.id ||
+          vendedorObj.id ||
+          localStorage.getItem("yase_usuario_id");
+
+        if ((!nome || !cargo) && usuarioId && db && typeof db.from === "function") {
+          try {
+            const { data } = await db
+              .from("usu_arios")
+              .select("nome_completo, cargo, perfil")
+              .eq("id", usuarioId)
+              .single();
+
+            if (data) {
+              nome = nome || data.nome_completo;
+              cargo = cargo || data.cargo || data.perfil;
+            }
+          } catch (err) {
+            console.warn("Não foi possível complementar dados do usuário:", err);
+          }
+        }
+
+        const nomeFinal = (nome || "Usuário Logado").trim();
+        const cargoFinal = (cargo || "Equipe Oficina").trim();
+        const partes = nomeFinal.split(/\s+/).filter(Boolean);
+        const iniciais =
+          partes.length > 1
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : nomeFinal.slice(0, 2).toUpperCase();
+
+        nomeEl.textContent = nomeFinal;
+        nomeEl.title = nomeFinal;
+        cargoEl.textContent = cargoFinal;
+        avatarEl.textContent = iniciais || "US";
+      }
 
       // Função para exibir alertas flutuantes (Toast)
       function mostrarAlerta(mensagem, tipo = 'sucesso') {
         const container = document.getElementById('toast-container');
         const alertBox = document.createElement('div');
-        
+
         const isSucesso = tipo === 'sucesso';
         const bgClass = isSucesso ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200' : 'bg-rose-950/90 border-rose-500/50 text-rose-200';
         const icon = isSucesso ? 'fa-circle-check text-emerald-400' : 'fa-triangle-exclamation text-rose-400';
@@ -224,10 +533,12 @@
       // Carrega os dados estritamente usando o ID da empresa guardado no login
       window.onload = async () => {
         try {
+          await carregarUsuarioLogadoAside();
+
           if (!db || typeof db.from !== 'function') return;
 
           // Pega o UUID exato da empresa que acabou de fazer login
-          empresaIdAtual = localStorage.getItem('empresa_id');
+          empresaIdAtual = localStorage.getItem('empresa_id') || localStorage.getItem('yase_empresa_id');
 
           if (!empresaIdAtual) {
             mostrarAlerta("Sessão da empresa não encontrada. Faça login novamente!", "erro");

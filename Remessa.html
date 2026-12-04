@@ -15,42 +15,69 @@
     />
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
-      /* CSS PADRÃO CORRIGIDO - SEM SINTAXE TAILWIND DENTRO DO STYLE */
       body {
         font-family: "Plus Jakarta Sans", sans-serif;
-        background-color: #020617;
-        color: white;
+        background-color: #0b0f19;
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(2, 6, 23, 0.45) 0%,
+            rgba(2, 6, 23, 0.72) 100%
+          ),
+          url("img/fundo-yase-pro.jpg");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: #f8fafc;
         min-height: 100vh;
         margin: 0;
       }
-      aside {
-        width: 260px;
-        height: 100vh;
-        position: fixed;
-        left: 0;
-        top: 0;
-        background: #0f172a;
-        padding: 24px;
-        display: flex;
-        flex-direction: column;
-        z-index: 50;
-        border-right: 1px solid rgba(51, 65, 85, 0.5);
-      }
-      main {
-        margin-left: 260px;
-        padding: 48px;
-      }
 
       .glass-card {
-        background: rgba(15, 23, 42, 0.8);
+        background: rgba(15, 23, 42, 0.72);
         backdrop-filter: blur(12px);
-        border: 1px solid rgba(51, 65, 85, 0.5);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 24px;
         padding: 24px;
       }
+
+      .aside-glass {
+        background: rgba(11, 15, 25, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-link-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #cbd5e1;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+      }
+
+      .nav-link-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-link-active {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.35);
+      }
+
       .input-field {
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: rgba(30, 41, 59, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.25);
         color: white;
         border-radius: 12px;
         padding: 10px 14px;
@@ -58,22 +85,26 @@
         font-weight: 600;
         font-size: 13px;
         box-sizing: border-box;
+        outline: none;
+        transition: all 0.2s ease;
       }
+
       .input-field:focus {
         border-color: #fbbf24;
-        outline: none;
+        box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.2);
       }
 
       .label-mini {
         font-size: 9px;
         font-weight: 900;
-        color: #64748b;
+        color: #94a3b8;
         text-transform: uppercase;
         letter-spacing: 0.1em;
         margin-bottom: 8px;
         display: block;
         margin-left: 4px;
       }
+
       .btn-action {
         padding: 12px 20px;
         border-radius: 14px;
@@ -90,71 +121,229 @@
       }
 
       .table-header {
-        background: rgba(30, 41, 59, 0.5);
+        background: rgba(30, 41, 59, 0.65);
         color: #94a3b8;
         font-size: 10px;
         font-weight: 900;
         text-transform: uppercase;
       }
+
       .accent-text {
         color: #fbbf24;
       }
+
+      .custom-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 10px;
+      }
     </style>
   </head>
-  <body>
-    <aside>
-      <div class="mb-10 flex items-center gap-3">
-        <div
-          class="w-10 h-10 bg-amber-500 rounded-lg flex items-center justify-center shadow-lg shadow-amber-500/20"
-        >
-          <i class="fa-solid fa-fire-extinguisher text-xl text-slate-900"></i>
+  <body class="min-h-screen flex bg-slate-950 text-slate-50 relative">
+    <!-- Backdrop Mobile do Menu Lateral -->
+    <div
+      id="backdropAside"
+      onclick="alternarAside(false)"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden lg:hidden"
+    ></div>
+
+    <!-- ASIDE LATERAL DE NAVEGAÇÃO -->
+    <aside
+      id="menuAside"
+      class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+    >
+      <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+        <!-- Marca no Topo -->
+        <div class="flex items-center justify-between pb-4 border-b border-white/10">
+          <a href="Dashboard.html" class="flex items-center gap-3 group">
+            <div
+              class="w-10 h-10 bg-[#fbbf24] rounded-xl flex items-center justify-center shadow-lg shadow-[#fbbf24]/20"
+            >
+              <svg
+                class="w-6 h-6 text-black"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"
+                />
+                <path d="M12 12h9" />
+                <path d="m17 8 4 4-4 4" />
+              </svg>
+            </div>
+            <div>
+              <span class="text-lg font-black tracking-tight text-white">
+                YaSe <span class="accent-text">PRO</span>
+              </span>
+              <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold">
+                Navegação
+              </span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            onclick="alternarAside(false)"
+            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+            title="Fechar menu"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
         </div>
-        <h1 class="text-xl font-extrabold tracking-tight">
-          YaSe <span class="accent-text">PRO</span>
-        </h1>
+
+        <!-- Acesso Principal ao Dashboard -->
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Principal
+          </p>
+          <a href="Dashboard.html" class="nav-link-item">
+            <i
+              class="fa-solid fa-table-cells-large text-amber-400 w-4 text-center"
+            ></i>
+            <span>Dashboard</span>
+          </a>
+        </div>
+
+        <!-- Módulos do Sistema -->
+        <div class="space-y-1">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Módulos
+          </p>
+          <a href="ControleDeCargas.html" class="nav-link-item">
+            <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
+            <span>Controle de Cargas</span>
+          </a>
+          <a href="Remessa.html" class="nav-link-item nav-link-active">
+            <i class="fa-solid fa-ticket w-4 text-center"></i>
+            <span>Remessas</span>
+          </a>
+          <a href="Vinculacao.html" class="nav-link-item">
+            <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+            <span>Vinculação</span>
+          </a>
+          <a href="GestaoOS.html" class="nav-link-item">
+            <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+            <span>Gestão OS</span>
+          </a>
+          <a href="AnexoOeP.html" class="nav-link-item">
+            <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+            <span>Anexo O e P</span>
+          </a>
+          <a href="CadastroUsuario.html" class="nav-link-item">
+            <i class="fa-solid fa-user-shield text-slate-400 w-4 text-center"></i>
+            <span>Equipe</span>
+          </a>
+          <a href="Vendedores.html" class="nav-link-item">
+            <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+            <span>Vendedores</span>
+          </a>
+          <a href="configuracoes.html" class="nav-link-item">
+            <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
+            <span>Minha Empresa</span>
+          </a>
+        </div>
       </div>
-      <nav class="space-y-3 flex-1">
-        <a
-          href="Dashboard.html"
-          class="flex items-center gap-3 p-3 text-slate-400 hover:text-white transition-all font-bold text-xs rounded-xl hover:bg-slate-800/50"
+
+      <!-- Rodapé do Aside: Usuário Logado -->
+      <div class="pt-4 border-t border-white/10">
+        <div
+          class="bg-slate-900/90 border border-white/10 rounded-2xl p-3 flex items-center gap-3 shadow-lg"
         >
-          <i class="fa-solid fa-house accent-text"></i> Dashboard
-        </a>
-      </nav>
+          <div class="relative shrink-0">
+            <div
+              id="avatarUsuarioLogado"
+              class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs flex items-center justify-center uppercase"
+            >
+              US
+            </div>
+            <span
+              class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-950"
+              title="Online"
+            ></span>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p
+              id="nomeUsuarioLogado"
+              class="text-xs font-black text-white truncate"
+              title="Usuário Logado"
+            >
+              Carregando...
+            </p>
+            <p
+              id="cargoUsuarioLogado"
+              class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 truncate"
+            >
+              Operador
+            </p>
+          </div>
+
+          <a
+            href="Dashboard.html"
+            title="Ir para o Dashboard"
+            class="w-8 h-8 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 flex items-center justify-center transition-all shrink-0"
+          >
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          </a>
+        </div>
+      </div>
     </aside>
 
-    <main>
-      <header class="flex justify-between items-end mb-10">
-        <div>
-          <h2 class="text-3xl font-black text-white tracking-tighter">
-            Gestão de <span class="accent-text">Remessas</span>
-          </h2>
-          <p class="text-slate-500 text-sm font-medium">
-            Controle e Lote de Selos Inmetro
-          </p>
-        </div>
-        <div class="flex gap-3">
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="flex-1 min-w-0 p-6 md:p-10">
+      <header class="flex flex-wrap justify-between items-end gap-6 mb-10">
+        <div class="flex items-center gap-4">
           <button
-            onclick="salvarLote()"
-            class="btn-action bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500 hover:text-white"
+            type="button"
+            onclick="alternarAside(true)"
+            class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all shrink-0"
+            title="Abrir menu"
           >
-            <i class="fa-solid fa-floppy-disk"></i> Gravar Lote
+            <i class="fa-solid fa-bars text-base"></i>
           </button>
-          <button
-            onclick="limparCampos()"
-            class="btn-action bg-slate-800 text-slate-400 hover:text-white border border-slate-700"
-          >
-            <i class="fa-solid fa-eraser"></i> Limpar
-          </button>
+
+          <div>
+            <h2 class="text-3xl font-black text-white tracking-tighter">
+              Gestão de <span class="accent-text">Remessas</span>
+            </h2>
+            <p class="text-slate-400 text-sm font-medium">
+              Controle e Lote de Selos Inmetro
+            </p>
+          </div>
         </div>
-        <div class="mb-4">
-          <label class="label-mini">Buscar por NF-e</label>
-          <input
-            type="text"
-            id="busca_nfe"
-            class="input-field w-full md:w-64"
-            placeholder="Digite a nota fiscal..."
-          />
+
+        <div class="flex flex-wrap items-end gap-4">
+          <div>
+            <label class="label-mini">Buscar por NF-e</label>
+            <input
+              type="text"
+              id="busca_nfe"
+              class="input-field w-full sm:w-60"
+              placeholder="Digite a nota fiscal..."
+            />
+          </div>
+
+          <div class="flex gap-3">
+            <button
+              onclick="salvarLote()"
+              class="btn-action bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500 hover:text-slate-950"
+            >
+              <i class="fa-solid fa-floppy-disk"></i> Gravar Lote
+            </button>
+            <button
+              onclick="limparCampos()"
+              class="btn-action bg-slate-800/90 text-slate-300 hover:text-white border border-white/10"
+            >
+              <i class="fa-solid fa-eraser"></i> Limpar
+            </button>
+          </div>
         </div>
       </header>
 
@@ -195,7 +384,7 @@
           <input
             type="number"
             id="qtd_selos"
-            class="input-field bg-slate-900/50 accent-text font-black"
+            class="input-field bg-slate-950/70 accent-text font-black"
             readonly
           />
         </div>
@@ -221,8 +410,8 @@
         </div>
       </div>
 
-      <section class="glass-card !p-0 overflow-hidden mb-8">
-        <table class="w-full text-left border-collapse table-fixed">
+      <section class="glass-card !p-0 overflow-x-auto mb-8">
+        <table class="w-full text-left border-collapse table-fixed min-w-[780px]">
           <thead>
             <tr class="table-header">
               <th class="p-5 w-[12%]">Data</th>
@@ -249,11 +438,11 @@
             <input
               type="text"
               id="resumo_total"
-              class="input-field w-32 bg-slate-900"
+              class="input-field w-32 bg-slate-950/70"
               readonly
             />
           </div>
-          <div class="text-slate-600 text-2xl pb-1">−</div>
+          <div class="text-slate-500 text-2xl pb-1">−</div>
           <div>
             <label class="label-mini text-red-400">Utilizados</label>
             <input
@@ -263,7 +452,7 @@
               value="0"
             />
           </div>
-          <div class="text-slate-600 text-2xl pb-1">=</div>
+          <div class="text-slate-500 text-2xl pb-1">=</div>
           <div>
             <label class="label-mini text-emerald-400">Estoque Atual</label>
             <input
@@ -282,8 +471,115 @@
         </div>
       </section>
     </main>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+    <script>
+      const SUPABASE_URL_REMESSA = "https://gzojpxgpgjapsegerscb.supabase.co";
+      const SUPABASE_KEY_REMESSA =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+
+      function alternarAside(abrir) {
+        const aside = document.getElementById("menuAside");
+        const backdrop = document.getElementById("backdropAside");
+        if (!aside || !backdrop) return;
+
+        if (abrir) {
+          aside.classList.remove("-translate-x-full");
+          backdrop.classList.remove("hidden");
+        } else {
+          aside.classList.add("-translate-x-full");
+          backdrop.classList.add("hidden");
+        }
+      }
+
+      async function carregarUsuarioLogadoAside() {
+        const nomeEl = document.getElementById("nomeUsuarioLogado");
+        const cargoEl = document.getElementById("cargoUsuarioLogado");
+        const avatarEl = document.getElementById("avatarUsuarioLogado");
+        if (!nomeEl || !cargoEl || !avatarEl) return;
+
+        const vendedorObj = JSON.parse(
+          localStorage.getItem("yase_vendedor_logado") || "{}"
+        );
+        const usuarioObj = JSON.parse(
+          localStorage.getItem("yase_usuario_logado") ||
+            localStorage.getItem("yase_user") ||
+            localStorage.getItem("yase_colab") ||
+            "{}"
+        );
+
+        let nome =
+          usuarioObj.nome_completo ||
+          usuarioObj.nome ||
+          vendedorObj.nome_completo ||
+          vendedorObj.nome ||
+          localStorage.getItem("yase_usuario_nome") ||
+          localStorage.getItem("usuario_nome") ||
+          localStorage.getItem("nome_operador") ||
+          "";
+
+        let cargo =
+          usuarioObj.cargo ||
+          usuarioObj.nivel_permissao ||
+          usuarioObj.perfil ||
+          usuarioObj.funcao ||
+          (vendedorObj.id ? "Vendedor" : "") ||
+          localStorage.getItem("yase_usuario_cargo") ||
+          "";
+
+        const usuarioId =
+          usuarioObj.id ||
+          vendedorObj.id ||
+          localStorage.getItem("yase_usuario_id");
+
+        const clienteSupabase =
+          window._supabase ||
+          (window.supabase && window.supabase.createClient
+            ? window.supabase.createClient(
+                SUPABASE_URL_REMESSA,
+                SUPABASE_KEY_REMESSA
+              )
+            : null);
+
+        if (
+          (!nome || !cargo) &&
+          usuarioId &&
+          clienteSupabase &&
+          typeof clienteSupabase.from === "function"
+        ) {
+          try {
+            const { data } = await clienteSupabase
+              .from("usu_arios")
+              .select("nome_completo, cargo, nivel_permissao, perfil")
+              .eq("id", usuarioId)
+              .single();
+
+            if (data) {
+              nome = nome || data.nome_completo;
+              cargo = cargo || data.cargo || data.nivel_permissao || data.perfil;
+            }
+          } catch (err) {
+            console.warn("Não foi possível complementar dados do usuário:", err);
+          }
+        }
+
+        const nomeFinal = (nome || "Usuário Logado").trim();
+        const cargoFinal = (cargo || "Operador").trim();
+        const partes = nomeFinal.split(/\s+/).filter(Boolean);
+        const iniciais =
+          partes.length > 1
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : nomeFinal.slice(0, 2).toUpperCase();
+
+        nomeEl.textContent = nomeFinal;
+        nomeEl.title = nomeFinal;
+        cargoEl.textContent = cargoFinal;
+        avatarEl.textContent = iniciais || "US";
+      }
+
+      document.addEventListener("DOMContentLoaded", carregarUsuarioLogadoAside);
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="Remessas/entry.js"></script>
   </body>
 </html>

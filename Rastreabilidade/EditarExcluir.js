@@ -258,6 +258,13 @@ async function prepararEdicao(id) {
       setLevel(parseInt(data.nivel_manutencao));
     }
 
+    if (typeof window.atualizarChecklistPneumaticoCO2 === "function") {
+      window.atualizarChecklistPneumaticoCO2();
+    }
+    if (typeof window.atualizarCapacidadesPorTipo === "function") {
+      window.atualizarCapacidadesPorTipo();
+    }
+
     const btnReg = document.querySelector('button[onclick="registrarItem()"]');
     if (btnReg) {
       btnReg.innerHTML =

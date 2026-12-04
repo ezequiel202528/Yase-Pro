@@ -6,26 +6,43 @@
     <title>Gestão de Equipe - YaSe PRO</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
     <style>
       body {
         font-family: "Plus Jakarta Sans", sans-serif;
-        background: radial-gradient(circle at top right, #1e293b, #0f172a);
-        height: 100vh;
-        overflow: hidden;
+        background-color: #0b0f19;
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(2, 6, 23, 0.45) 0%,
+            rgba(2, 6, 23, 0.72) 100%
+          ),
+          url("img/fundo-yase-pro.jpg");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: #f8fafc;
       }
       .glass-card {
-        background: rgba(255, 255, 255, 0.03);
+        background: rgba(15, 23, 42, 0.72);
         backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
         box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
       }
-      .sidebar {
-        width: 280px;
-        background: rgba(15, 23, 42, 0.8);
-        border-right: 1px solid rgba(255, 255, 255, 0.05);
-        backdrop-filter: blur(10px);
+      .aside-glass {
+        background: rgba(11, 15, 25, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
       }
       .nav-link {
         display: flex;
@@ -35,24 +52,32 @@
         color: #94a3b8;
         text-decoration: none;
         border-radius: 12px;
-        transition: all 0.3s ease;
+        transition: all 0.25s ease;
         margin-bottom: 4px;
-        font-weight: 500;
+        font-weight: 600;
+        font-size: 0.85rem;
         cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .nav-link:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.08);
       }
       .nav-link.active {
-        background: rgba(251, 191, 36, 0.1);
+        background: rgba(251, 191, 36, 0.14);
         color: #fbbf24;
+        border-color: rgba(251, 191, 36, 0.35);
       }
       .login-input {
-        background: rgba(15, 23, 42, 0.6) !important;
+        background: rgba(15, 23, 42, 0.7) !important;
         border: 1px solid rgba(255, 255, 255, 0.1);
         color: white !important;
         transition: all 0.3s;
       }
       .login-input:focus {
         border-color: #fbbf24;
-        box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.1);
+        box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.12);
         outline: none;
       }
       .shimmer {
@@ -66,13 +91,22 @@
         left: -50%;
         width: 200%;
         height: 200%;
-        background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.03), transparent);
+        background: linear-gradient(
+          45deg,
+          transparent,
+          rgba(255, 255, 255, 0.03),
+          transparent
+        );
         transform: rotate(45deg);
         animation: shimmer 3s infinite;
       }
       @keyframes shimmer {
-        0% { transform: translateX(-100%) rotate(45deg); }
-        100% { transform: translateX(100%) rotate(45deg); }
+        0% {
+          transform: translateX(-100%) rotate(45deg);
+        }
+        100% {
+          transform: translateX(100%) rotate(45deg);
+        }
       }
       select.login-input {
         appearance: none;
@@ -81,765 +115,742 @@
         background-position: right 1rem center;
         background-size: 1.25rem;
       }
+      .custom-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 10px;
+      }
+
+      .nav-link-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  transition: all 0.2s ease;
+  border: 1px solid transparent;
+}
+.nav-link-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.nav-link-active {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
     </style>
   </head>
-  <body class="flex">
+  <body class="min-h-screen flex bg-slate-950 text-slate-50">
+    <!-- Backdrop Mobile do Menu Lateral -->
+    <div
+      id="backdropAside"
+      onclick="alternarAside(false)"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden lg:hidden"
+    ></div>
 
-    <!-- Sidebar com o Submenu Completo -->
-    <aside class="sidebar h-screen flex flex-col p-6 z-20">
-      <div class="mb-10">
-        <div class="flex items-center gap-3 mb-2">
-          <div class="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center shadow-lg shadow-amber-500/20">
-            <i class="fa-solid fa-fire-extinguisher text-xl text-slate-900"></i>
-          </div>
-          <div>
-            <h1 class="text-lg font-extrabold text-white tracking-tight leading-none">YaSe <span class="text-amber-500">PRO</span></h1>
-            <span class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Enterprise</span>
-          </div>
+    <!-- ASIDE LATERAL DE NAVEGAÇÃO -->
+    <aside
+      id="menuAside"
+      class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+    >
+      <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+        <!-- Marca no Topo -->
+        <div
+          class="flex items-center justify-between pb-4 border-b border-white/10"
+        >
+          <a href="Dashboard.html" class="flex items-center gap-3 group">
+            <div
+              class="w-10 h-10 bg-amber-500 rounded-xl flex items-center justify-center shadow-lg shadow-amber-500/20"
+            >
+              <i
+                class="fa-solid fa-fire-extinguisher text-lg text-slate-950"
+              ></i>
+            </div>
+            <div>
+              <span class="text-lg font-extrabold tracking-tight text-white">
+                YaSe <span class="text-amber-500">PRO</span>
+              </span>
+              <span
+                class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold"
+              >
+                Enterprise
+              </span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            onclick="alternarAside(false)"
+            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+            title="Fechar menu"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
         </div>
-        <div class="h-[1px] w-full bg-gradient-to-r from-transparent via-slate-700 to-transparent mt-6"></div>
+
+<!-- Navegação Principal -->
+        <nav class="space-y-4">
+          <div>
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+              Principal
+            </p>
+            <a href="Dashboard.html" class="nav-link-item">
+              <i class="fa-solid fa-table-cells-large text-amber-400 w-4 text-center"></i>
+              <span>Dashboard</span>
+            </a>
+          </div>
+
+          <!-- Módulos do Sistema -->
+          <div class="space-y-1">
+            <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+              Módulos
+            </p>
+            <a href="ControleDeCargas.html" class="nav-link-item">
+              <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
+              <span>Controle de Cargas</span>
+            </a>
+            <a href="Remessa.html" class="nav-link-item">
+              <i class="fa-solid fa-ticket text-slate-400 w-4 text-center"></i>
+              <span>Remessas</span>
+            </a>
+            <a href="Vinculacao.html" class="nav-link-item">
+              <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+              <span>Vinculação</span>
+            </a>
+            <a href="GestaoOS.html" class="nav-link-item">
+              <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+              <span>Gestão OS</span>
+            </a>
+            <a href="AnexoOeP.html" class="nav-link-item">
+              <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+              <span>Anexo O e P</span>
+            </a>
+            <a href="CadastroUsuario.html" class="nav-link-item nav-link-active">
+              <i class="fa-solid fa-user-shield w-4 text-center"></i>
+              <span>Equipe</span>
+            </a>
+            <a href="Vendedores.html" class="nav-link-item">
+              <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+              <span>Vendedores</span>
+            </a>
+            <a href="configuracoes.html" class="nav-link-item">
+              <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
+              <span>Minha Empresa</span>
+            </a>
+          </div>
+
+          <div class="pt-2 space-y-1 border-t border-white/10">
+            <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest px-2 mb-2">
+              Gestão de Equipe
+            </p>
+
+            <a
+              onclick="mudarAba('cadastro'); alternarAside(false);"
+              id="btnMenuCadastro"
+              class="nav-link active"
+            >
+              <div class="w-8 h-8 rounded-lg bg-slate-800/90 flex items-center justify-center">
+                <i class="fa-solid fa-user-plus text-sm"></i>
+              </div>
+              <span>Novo Usuário</span>
+            </a>
+
+            <a
+              onclick="mudarAba('lista'); alternarAside(false);"
+              id="btnMenuListagem"
+              class="nav-link"
+            >
+              <div class="w-8 h-8 rounded-lg bg-slate-800/90 flex items-center justify-center">
+                <i class="fa-solid fa-users-gear text-sm"></i>
+              </div>
+              <span>Visualizar Usuários</span>
+            </a>
+
+            <a
+              onclick="mudarAba('permissoes'); alternarAside(false);"
+              id="btnMenuPermissoes"
+              class="nav-link"
+            >
+              <div class="w-8 h-8 rounded-lg bg-slate-800/90 flex items-center justify-center">
+                <i class="fa-solid fa-shield-halved text-sm"></i>
+              </div>
+              <span>Permissões de Telas</span>
+            </a>
+          </div>
+        </nav>
       </div>
 
-      <nav class="flex-1 space-y-2">
-        <a href="Dashboard.html" class="nav-link">
-          <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-            <i class="fa-solid fa-arrow-left text-sm"></i>
+      <!-- Rodapé do Aside: Usuário Logado -->
+      <div class="pt-4 border-t border-white/10">
+        <div
+          class="bg-slate-900/90 border border-white/10 rounded-2xl p-3 flex items-center gap-3 shadow-lg"
+        >
+          <div class="relative shrink-0">
+            <div
+              id="avatarUsuarioLogado"
+              class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs flex items-center justify-center uppercase"
+            >
+              US
+            </div>
+            <span
+              class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-950"
+              title="Online"
+            ></span>
           </div>
-          <span>Voltar ao Dashboard</span>
-        </a>
 
-        <div class="pt-4 pb-2">
-          <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest px-3 mb-2">Gestão de Equipe</p>
-          
-          <a onclick="mudarAba('cadastro')" id="btnMenuCadastro" class="nav-link active">
-            <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-              <i class="fa-solid fa-user-plus text-sm"></i>
-            </div>
-            <span>Novo Usuário</span>
-          </a>
+          <div class="min-w-0 flex-1">
+            <p
+              id="nomeUsuarioLogado"
+              class="text-xs font-black text-white truncate"
+              title="Usuário Logado"
+            >
+              Carregando...
+            </p>
+            <p
+              id="cargoUsuarioLogado"
+              class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 truncate"
+            >
+              Operador
+            </p>
+          </div>
 
-          <a onclick="mudarAba('lista')" id="btnMenuListagem" class="nav-link">
-            <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-              <i class="fa-solid fa-users-gear text-sm"></i>
-            </div>
-            <span>Visualizar Usuários</span>
-          </a>
-
-          <a onclick="mudarAba('permissoes')" id="btnMenuPermissoes" class="nav-link">
-            <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center">
-              <i class="fa-solid fa-shield-halved text-sm"></i>
-            </div>
-            <span>Permissões de Telas</span>
+          <a
+            href="Dashboard.html"
+            title="Ir para o Dashboard"
+            class="w-8 h-8 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 flex items-center justify-center transition-all shrink-0"
+          >
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
           </a>
         </div>
-      </nav>
+      </div>
     </aside>
 
-    <!-- Conteúdo Principal -->
-    <main class="flex-1 flex flex-col items-center justify-center relative overflow-y-auto py-10 px-6">
-      
-      <!-- SEÇÃO 1: FORMULÁRIO DE CADASTRO -->
-      <div id="secaoCadastro" class="glass-card w-full max-w-[520px] p-10 rounded-[32px] relative z-10 shimmer">
-        <div class="text-center mb-8">
-          <h2 class="text-2xl font-black text-white mb-2 tracking-tight">Novo Usuário</h2>
-          <p id="instrucao-conexao" class="text-slate-400 text-sm italic">Verificando ligação...</p>
-        </div>
-
-        <form id="cadastroForm" class="space-y-4">
-          <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Nome Completo</label>
-            <input type="text" id="campo_nome" required class="login-input w-full h-12 px-4 rounded-xl text-sm" placeholder="João Silva" />
-          </div>
-          <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Código (ID)</label>
-            <input type="text" id="campo_codigo" required class="login-input w-full h-12 px-4 rounded-xl text-sm" placeholder="OPER-01" />
-          </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Senha</label>
-              <input type="password" id="campo_senha" required class="login-input w-full h-12 px-4 rounded-xl text-sm" />
-            </div>
-            <div>
-              <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Confirmar</label>
-              <input type="password" id="campo_confirmar" required class="login-input w-full h-12 px-4 rounded-xl text-sm" />
-            </div>
-          </div>
-          <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Permissão</label>
-            <select id="campo_nivel" class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none">
-              <option value="Operador">Operador de Pátio</option>
-              <option value="Gerente">Gerente de Unidade</option>
-              <option value="Vendedor Externo">Vendedor Externo</option>
-            </select>
-          </div>
-          <div id="statusMsg" class="hidden text-center text-[11px] font-bold py-3 rounded-xl border border-white/5"></div>
-          <button type="submit" id="btnCadastrar" class="w-full h-14 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-2xl font-black text-sm shadow-xl transition-all">
-            CADASTRAR USUÁRIO
-          </button>
-        </form>
-      </div>
-
-      <!-- SEÇÃO 2: TABELA DE LISTAGEM DE USUÁRIOS -->
-      <div id="secaoListagem" class="glass-card w-full max-w-6xl p-8 rounded-[32px] relative z-10 hidden">
-        <div class="flex justify-between items-center mb-6">
-          
-
-          <!-- Cabeçalho Organizado -->
-<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-    <div>
-        <h2 class="text-xl font-bold text-white">Equipe Cadastrada & Permissões</h2>
-        <p class="text-xs text-slate-400">Gestão completa de utilizadores e cargos do sistema.</p>
-    </div>
-    
-    <!-- Filtro e Botão alinhados à direita -->
-    <div class="flex flex-wrap items-center gap-3">
-        <select id="filtroUsuariosGeral" onchange="renderizarTabelaUsuarios()" class="bg-slate-900 border border-white/10 text-slate-300 text-xs rounded-xl px-4 py-2.5 outline-none focus:border-amber-500">
-            <option value="todos">Todos os Usuários</option>
-            <option value="vendedor">Apenas Vendedores (Vendedor / Vendedor Externo)</option>
-            <option value="interno">Equipe Interna (Gerente / Operador)</option>
-        </select>
-        
-        <button onclick="mudarAba('cadastro')" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-lg whitespace-nowrap">
-            + Novo Usuário
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="flex-1 min-w-0 flex flex-col py-6 px-4 md:px-8">
+      <!-- Barra superior mobile para abrir o menu -->
+      <div class="flex items-center justify-between lg:hidden mb-6">
+        <button
+          type="button"
+          onclick="alternarAside(true)"
+          class="w-11 h-11 glass-card rounded-2xl flex items-center justify-center text-amber-400 transition-all"
+          title="Abrir menu"
+        >
+          <i class="fa-solid fa-bars text-base"></i>
         </button>
-    </div>
-</div>
-
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest">
-                <th class="py-3 px-4">Nome Completo</th>
-                <th class="py-3 px-4">Código (ID)</th>
-                <th class="py-3 px-4">Senha</th>
-                <th class="py-3 px-4">Nível</th>
-                <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4 text-center">Ações / Bloqueio</th>
-              </tr>
-            </thead>
-            <tbody id="tabelaUsuarios" class="text-sm text-slate-200">
-              <!-- Preenchido via JS -->
-            </tbody>
-          </table>
-        </div>
+        <span class="text-sm font-black tracking-wide text-white">
+          YaSe <span class="text-amber-500">PRO</span> · Equipe
+        </span>
+        <div class="w-11"></div>
       </div>
 
-      <!-- SEÇÃO 3: GERENCIAMENTO DE PERMISSÕES DE TELAS -->
-      <div id="secaoPermissoes" class="glass-card w-full max-w-6xl p-8 rounded-[32px] relative z-10 hidden">
-        <div class="flex justify-between items-center mb-6">
-          <div>
-            <h2 class="text-2xl font-black text-white tracking-tight">Liberação de Telas por Funcionário</h2>
-            <p class="text-slate-400 text-xs mt-1">Marque quais módulos cada colaborador pode aceder no sistema.</p>
+      <div class="flex-1 flex flex-col items-center justify-center w-full">
+        <!-- SEÇÃO 1: FORMULÁRIO DE CADASTRO -->
+        <div
+          id="secaoCadastro"
+          class="glass-card w-full max-w-[520px] p-8 md:p-10 rounded-[32px] relative z-10 shimmer"
+        >
+          <div class="text-center mb-8">
+            <h2 class="text-2xl font-black text-white mb-2 tracking-tight">
+              Novo Usuário
+            </h2>
+            <p id="instrucao-conexao" class="text-slate-400 text-sm italic">
+              Verificando ligação...
+            </p>
+          </div>
+
+          <form id="cadastroForm" class="space-y-4">
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                >Nome Completo</label
+              >
+              <input
+                type="text"
+                id="campo_nome"
+                required
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+                placeholder="João Silva"
+              />
+            </div>
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                >Código (ID)</label
+              >
+              <input
+                type="text"
+                id="campo_codigo"
+                required
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+                placeholder="OPER-01"
+              />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                  >Senha (mínimo 12 caracteres)</label
+                >
+                <input
+                  type="password"
+                  id="campo_senha"
+                  minlength="12"
+                  required
+                  class="login-input w-full h-12 px-4 rounded-xl text-sm"
+                />
+              </div>
+              <div>
+                <label
+                  class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                  >Confirmar</label
+                >
+                <input
+                  type="password"
+                  id="campo_confirmar"
+                  minlength="12"
+                  required
+                  class="login-input w-full h-12 px-4 rounded-xl text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                >Permissão</label
+              >
+              <select
+                id="campo_nivel"
+                class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none"
+              >
+                <option value="Operador">Operador de Pátio</option>
+                <option value="Gerente">Gerente de Unidade</option>
+                <option value="Vendedor Externo">Vendedor Externo</option>
+              </select>
+            </div>
+            <div
+              id="statusMsg"
+              class="hidden text-center text-[11px] font-bold py-3 rounded-xl border border-white/5"
+            ></div>
+            <button
+              type="submit"
+              id="btnCadastrar"
+              class="w-full h-14 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-2xl font-black text-sm shadow-xl transition-all"
+            >
+              CADASTRAR USUÁRIO
+            </button>
+          </form>
+        </div>
+
+        <!-- SEÇÃO 2: TABELA DE LISTAGEM DE USUÁRIOS -->
+        <div
+          id="secaoListagem"
+          class="glass-card w-full max-w-6xl p-6 md:p-8 rounded-[32px] relative z-10 hidden"
+        >
+          <div
+            class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6"
+          >
+            <div>
+              <h2 class="text-xl font-bold text-white">
+                Equipe Cadastrada & Permissões
+              </h2>
+              <p class="text-xs text-slate-400">
+                Gestão completa de utilizadores e cargos do sistema.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <select
+                id="filtroUsuariosGeral"
+                onchange="renderizarTabelaUsuarios()"
+                class="bg-slate-900 border border-white/10 text-slate-300 text-xs rounded-xl px-4 py-2.5 outline-none focus:border-amber-500"
+              >
+                <option value="todos">Todos os Usuários</option>
+                <option value="vendedor">
+                  Apenas Vendedores (Vendedor / Vendedor Externo)
+                </option>
+                <option value="interno">
+                  Equipe Interna (Gerente / Operador)
+                </option>
+              </select>
+
+              <button
+                onclick="mudarAba('cadastro')"
+                class="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-lg whitespace-nowrap"
+              >
+                + Novo Usuário
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest"
+                >
+                  <th class="py-3 px-4">Nome Completo</th>
+                  <th class="py-3 px-4">Código (ID)</th>
+                  <th class="py-3 px-4">Credencial</th>
+                  <th class="py-3 px-4">Nível</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4 text-center">Ações / Bloqueio</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaUsuarios" class="text-sm text-slate-200">
+                <!-- Preenchido via JS -->
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <div class="mb-4 flex gap-3 items-center">
-    <label class="text-sm text-gray-400">Filtrar por cargo:</label>
-   <div class="flex justify-between items-center mb-6">
-    <div>
-        
-    </div>
-    <!-- NOVO: Filtro de Cargos -->
-    <div>
-        <select id="filtroPermissoes" onchange="renderizarTabelaPermissoes()" class="bg-slate-900 border border-white/10 text-slate-300 text-xs rounded-xl px-4 py-2.5 outline-none focus:border-amber-500">
-            <option value="todos">Todos os Usuários</option>
-            <option value="vendedor">Apenas Vendedores (Vendedor / Vendedor Externo)</option>
-            <option value="interno">Equipe Interna (Gerente / Operador)</option>
-        </select>
-    </div>
-</div>
-</div>
+        <!-- SEÇÃO 3: GERENCIAMENTO DE PERMISSÕES DE TELAS -->
+        <div
+          id="secaoPermissoes"
+          class="glass-card w-full max-w-6xl p-6 md:p-8 rounded-[32px] relative z-10 hidden"
+        >
+          <div
+            class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6"
+          >
+            <div>
+              <h2 class="text-2xl font-black text-white tracking-tight">
+                Liberação de Telas por Funcionário
+              </h2>
+              <p class="text-slate-400 text-xs mt-1">
+                Marque quais módulos cada colaborador pode aceder no sistema.
+              </p>
+            </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest">
-                <th class="py-3 px-4">Colaborador</th>
-                <th class="py-3 px-4">Cargo</th>
-                <th class="py-3 px-4">Telas Liberadas (Marque para permitir)</th>
-                <th class="py-3 px-4 text-center">Ação</th>
-              </tr>
-            </thead>
-            <tbody id="tabelaPermissoesTelas" class="text-sm text-slate-200">
-              <!-- Preenchido via JS dinamicamente -->
-            </tbody>
-          </table>
+            <div class="flex items-center gap-3">
+              <label class="text-xs text-slate-400">Filtrar por cargo:</label>
+              <select
+                id="filtroPermissoes"
+                onchange="renderizarTabelaPermissoes()"
+                class="bg-slate-900 border border-white/10 text-slate-300 text-xs rounded-xl px-4 py-2.5 outline-none focus:border-amber-500"
+              >
+                <option value="todos">Todos os Usuários</option>
+                <option value="vendedor">
+                  Apenas Vendedores (Vendedor / Vendedor Externo)
+                </option>
+                <option value="interno">
+                  Equipe Interna (Gerente / Operador)
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr
+                  class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest"
+                >
+                  <th class="py-3 px-4">Colaborador</th>
+                  <th class="py-3 px-4">Cargo</th>
+                  <th class="py-3 px-4">
+                    Telas Liberadas (Marque para permitir)
+                  </th>
+                  <th class="py-3 px-4 text-center">Ação</th>
+                </tr>
+              </thead>
+              <tbody
+                id="tabelaPermissoesTelas"
+                class="text-sm text-slate-200"
+              >
+                <!-- Preenchido via JS dinamicamente -->
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-
     </main>
 
-
     <!-- MODAL MODERNO DE CONFIRMAÇÃO DE BLOQUEIO/LIBERAÇÃO -->
-<div id="modalConfirmarBloqueio" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
-  <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90 text-center">
-    <div id="iconeModalBloqueio" class="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl">
-      <i class="fa-solid fa-triangle-exclamation"></i>
-    </div>
-    <h3 id="tituloModalBloqueio" class="text-xl font-black text-white tracking-tight">CONFIRMAR AÇÃO</h3>
-    <p id="textoModalBloqueio" class="text-xs text-slate-400 mt-2 mb-6">Deseja realmente alterar o status deste utilizador?</p>
-    
-    <div class="flex gap-4">
-      <button type="button" onclick="fecharModalBloqueio()" class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all">CANCELAR</button>
-      <button type="button" id="btnExecutarBloqueio" onclick="executarAlternarBloqueio()" class="w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg text-slate-900">CONFIRMAR</button>
-    </div>
-  </div>
-</div>
+    <div
+      id="modalConfirmarBloqueio"
+      class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4"
+    >
+      <div
+        class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90 text-center"
+      >
+        <div
+          id="iconeModalBloqueio"
+          class="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl"
+        >
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <h3
+          id="tituloModalBloqueio"
+          class="text-xl font-black text-white tracking-tight"
+        >
+          CONFIRMAR AÇÃO
+        </h3>
+        <p id="textoModalBloqueio" class="text-xs text-slate-400 mt-2 mb-6">
+          Deseja realmente alterar o status deste utilizador?
+        </p>
 
-<!-- CONTAINER DE NOTIFICAÇÕES (TOAST) NO CANTO SUPERIOR DIREITO -->
-<div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+        <div class="flex gap-4">
+          <button
+            type="button"
+            onclick="fecharModalBloqueio()"
+            class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all"
+          >
+            CANCELAR
+          </button>
+          <button
+            type="button"
+            id="btnExecutarBloqueio"
+            onclick="executarAlternarBloqueio()"
+            class="w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg text-slate-900"
+          >
+            CONFIRMAR
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTAINER DE NOTIFICAÇÕES (TOAST) NO CANTO SUPERIOR DIREITO -->
+    <div
+      id="toastContainer"
+      class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"
+    ></div>
 
     <!-- MODAL DE EDIÇÃO -->
-    <div id="modalEdicao" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
-      <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10">
+    <div
+      id="modalEdicao"
+      class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4"
+    >
+      <div
+        class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10"
+      >
         <div class="flex justify-between items-center mb-6">
           <h3 class="text-xl font-black text-white">Editar Usuário</h3>
-          <button onclick="fecharModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+          <button
+            onclick="fecharModal()"
+            class="text-slate-400 hover:text-white"
+          >
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
         </div>
-        
+
         <form id="formEdicao" class="space-y-4">
           <input type="hidden" id="edit_id" />
           <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Nome Completo</label>
-            <input type="text" id="edit_nome" required class="login-input w-full h-12 px-4 rounded-xl text-sm" />
+            <label
+              class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+              >Nome Completo</label
+            >
+            <input
+              type="text"
+              id="edit_nome"
+              required
+              class="login-input w-full h-12 px-4 rounded-xl text-sm"
+            />
           </div>
           <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Código (ID)</label>
-            <input type="text" id="edit_codigo" required class="login-input w-full h-12 px-4 rounded-xl text-sm" />
+            <label
+              class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+              >Código (ID)</label
+            >
+            <input
+              type="text"
+              id="edit_codigo"
+              required
+              class="login-input w-full h-12 px-4 rounded-xl text-sm"
+            />
           </div>
+          <p class="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-slate-400">
+            Senhas não são exibidas nem alteradas por este formulário.
+          </p>
           <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Senha</label>
-            <input type="text" id="edit_senha" required class="login-input w-full h-12 px-4 rounded-xl text-sm" />
-          </div>
-          <div>
-            <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block">Permissão</label>
-            <!-- No seu modal de edição (modalEdicao), verifique se o select está assim: -->
-            <select id="edit_nivel" class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none">
+            <label
+              class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+              >Permissão</label
+            >
+            <select
+              id="edit_nivel"
+              class="login-input w-full h-12 px-4 rounded-xl text-sm appearance-none"
+            >
               <option value="Operador">Operador de Pátio</option>
               <option value="Gerente">Gerente de Unidade</option>
               <option value="Vendedor Externo">Vendedor Externo</option>
             </select>
           </div>
           <div class="flex gap-4 pt-2">
-            <button type="button" onclick="fecharModal()" class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all">Cancelar</button>
-            <button type="submit" class="w-1/2 h-12 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all">Salvar</button>
+            <button
+              type="button"
+              onclick="fecharModal()"
+              class="w-1/2 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs transition-all"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="w-1/2 h-12 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all"
+            >
+              Salvar
+            </button>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- <script>
+    <script>
+      // Credenciais e Variáveis Globais
       const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
-      const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+      const KEY_SB =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
 
       let sb = null;
       let empresaId = null;
       let usuariosCache = [];
       const txtStatus = document.getElementById("instrucao-conexao");
 
-      // Lista de módulos disponíveis no sistema para liberar/bloquear
-        const modulosDisponiveis = [
-            { arquivo: 'Remessa.html', nome: 'Remessas' },
-            { arquivo: 'Vinculacao.html', nome: 'Vinculação' },
-            { arquivo: 'GestaoOS.html', nome: 'Gestão OS' },
-            { arquivo: 'ControleDeCargas.html', nome: 'Cargas' },
-            { arquivo: 'AnexoOeP.html', nome: 'Anexo O e P' },
-            { arquivo: 'configuracoes.html', nome: 'Minha empresa' },
-            { arquivo: 'Dashboard.html', nome: 'Painel Vendedor' },
-            { arquivo: 'Vendedores.html', nome: 'Vendedores' }
-          ];
-
-      function init() {
-        try {
-          const userJson = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-          const usuarioLogado = userJson ? JSON.parse(userJson) : null;
-          empresaId = usuarioLogado ? usuarioLogado.empresa_id : null;
-
-          if (!empresaId) throw new Error("Empresa não identificada.");
-
-          sb = supabase.createClient(URL_SB, KEY_SB);
-          txtStatus.innerText = "✅ Sistema Pronto para Cadastro";
-          txtStatus.className = "text-emerald-400 text-sm";
-        } catch (e) {
-          console.error(e);
-          txtStatus.innerText = "❌ Erro ao ligar ao Banco de Dados.";
-          txtStatus.className = "text-red-400 text-sm";
-        }
-      }
-
-      init();
-
-      // Alternar Abas no Submenu
-      function mudarAba(aba) {
-        const secCadastro = document.getElementById("secaoCadastro");
-        const secListagem = document.getElementById("secaoListagem");
-        const secPermissoes = document.getElementById("secaoPermissoes");
-        
-        const btnCadastro = document.getElementById("btnMenuCadastro");
-        const btnListagem = document.getElementById("btnMenuListagem");
-        const btnPermissoes = document.getElementById("btnMenuPermissoes");
-
-        // Esconde todas
-        secCadastro.classList.add("hidden");
-        secListagem.classList.add("hidden");
-        secPermissoes.classList.add("hidden");
-        btnCadastro.classList.remove("active");
-        btnListagem.classList.remove("active");
-        btnPermissoes.classList.remove("active");
-
-        if (aba === "cadastro") {
-          secCadastro.classList.remove("hidden");
-          btnCadastro.classList.add("active");
-        } else if (aba === "lista") {
-          secListagem.classList.remove("hidden");
-          btnListagem.classList.add("active");
-          carregarUsuarios();
-        } else if (aba === "permissoes") {
-          secPermissoes.classList.remove("hidden");
-          btnPermissoes.classList.add("active");
-          carregarTabelaPermissoes();
-        }
-      }
-
- 
-// Carrega os dados do Supabase e guarda no cache
-      async function carregarUsuarios() {
-        const tbody = document.getElementById("tabelaUsuarios");
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-slate-400 italic">A carregar equipe...</td></tr>';
-
-        try {
-          const { data, error } = await sb.from("usu_arios").select("*").eq("empresa_id", empresaId);
-          if (error) throw error;
-          usuariosCache = data || [];
-
-          renderizarTabelaUsuarios();
-        } catch (err) {
-          console.error(err);
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-red-400">Erro ao carregar dados.</td></tr>';
-        }
-      }
-
-      // Renderiza a tabela de usuários aplicando o filtro e o estilo sem quebrar o texto do cargo
-      function renderizarTabelaUsuarios() {
-        const tbody = document.getElementById("tabelaUsuarios");
-        const filtro = document.getElementById("filtroUsuariosGeral")?.value || "todos";
-
-        const usuariosFiltrados = usuariosCache.filter(user => {
-          const nivel = (user.nivel_permissao || '').toLowerCase();
-          const ehVendedor = nivel.includes('vendedor');
-
-          if (filtro === 'vendedor') return ehVendedor;
-          if (filtro === 'interno') return !ehVendedor;
-          return true;
-        });
-
-        if (usuariosFiltrados.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-slate-400">Nenhum utilizador encontrado para este filtro.</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = "";
-        usuariosFiltrados.forEach(user => {
-          const isAtivo = user.status !== 'bloqueado';
-          tbody.innerHTML += `
-            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
-              <td class="py-4 px-4 font-bold text-white">${user.nome_completo || '-'}</td>
-              <td class="py-4 px-4 text-slate-400">${user.codigo_id || '-'}</td>
-              <td class="py-4 px-4 font-mono text-xs text-amber-300">
-                <span id="senha_${user.id}" class="hidden">${user.senha || ''}</span>
-                <span id="oculta_${user.id}" class="text-slate-500">••••••••</span>
-                <button onclick="alternarSenha('${user.id}')" class="ml-2 text-slate-400 hover:text-white"><i id="icone_${user.id}" class="fa-solid fa-eye"></i></button>
-              </td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">${user.nivel_permissao || 'Operador'}</span></td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold ${isAtivo ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}">${isAtivo ? 'Ativo' : 'Bloqueado'}</span></td>
-              <td class="py-4 px-4 text-center space-x-1">
-                <button onclick="alternarBloqueio('${user.id}', '${user.status || 'ativo'}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isAtivo ? 'bg-red-500/10 hover:bg-red-500/20 text-red-400' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'}">
-                  <i class="fa-solid ${isAtivo ? 'fa-ban' : 'fa-check'}"></i> ${isAtivo ? 'Bloquear' : 'Liberar'}
-                </button>
-                <button onclick="abrirEdicao('${user.id}')" class="text-slate-400 hover:text-amber-400 transition-colors p-2"><i class="fa-solid fa-pen-to-square"></i></button>
-                <button onclick="excluirUsuario('${user.id}')" class="text-slate-400 hover:text-red-400 transition-colors p-2"><i class="fa-solid fa-trash-can"></i></button>
-              </td>
-            </tr>
-          `;
-        });
-      }
-      
-      // Carrega os dados do Supabase e guarda no cache
-      async function carregarTabelaPermissoes() {
-        const tbody = document.getElementById("tabelaPermissoesTelas");
-        tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-slate-400 italic">A carregar permissões...</td></tr>';
-
-        try {
-          const { data, error } = await sb.from("usu_arios").select("*").eq("empresa_id", empresaId);
-          if (error) throw error;
-          usuariosCache = data || [];
-
-          renderizarTabelaPermissoes();
-        } catch (err) {
-          console.error(err);
-          tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-red-400">Erro ao carregar permissões.</td></tr>';
-        }
-      }
-
-      // Renderiza a tabela aplicando o filtro selecionado
-      function renderizarTabelaPermissoes() {
-        const tbody = document.getElementById("tabelaPermissoesTelas");
-        const filtro = document.getElementById("filtroPermissoes")?.value || "todos";
-
-        // Filtra o cache com base na escolha
-        const usuariosFiltrados = usuariosCache.filter(user => {
-          const nivel = (user.nivel_permissao || '').toLowerCase();
-          const ehVendedor = nivel.includes('vendedor');
-
-          if (filtro === 'vendedor') return ehVendedor;
-          if (filtro === 'interno') return !ehVendedor;
-          return true; // 'todos'
-        });
-
-        if (usuariosFiltrados.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-slate-400">Nenhum funcionário encontrado para este filtro.</td></tr>';
-          return;
-        }
-
-        tbody.innerHTML = "";
-        usuariosFiltrados.forEach(user => {
-          let telasSalvas = [];
-          try {
-            telasSalvas = user.permissoes_telas ? JSON.parse(user.permissoes_telas) : [];
-          } catch(e) {
-            telasSalvas = [];
-          }
-
-          let checkboxesHtml = '<div class="flex flex-wrap gap-3">';
-          modulosDisponiveis.forEach(mod => {
-            const marcado = telasSalvas.includes(mod.arquivo) ? 'checked' : '';
-            checkboxesHtml += `
-              <label class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/50 px-3 py-2 rounded-xl border border-white/5 cursor-pointer hover:border-amber-500/30">
-                <input type="checkbox" value="${mod.arquivo}" data-userid="${user.id}" class="chk-tela rounded bg-slate-800 border-slate-700 text-amber-500 focus:ring-amber-500" ${marcado}>
-                ${mod.nome}
-              </label>
-            `;
-          });
-          checkboxesHtml += '</div>';
-
-          tbody.innerHTML += `
-            <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
-              <td class="py-4 px-4 font-bold text-white">${user.nome_completo || '-'}</td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 whitespace-nowrap">${user.nivel_permissao || 'Operador'}</span></td>              <td class="py-4 px-4">${checkboxesHtml}</td>
-              <td class="py-4 px-4 text-center">
-                <button onclick="salvarPermissoesTelas('${user.id}')" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all shadow-lg">
-                  Salvar
-                </button>
-              </td>
-            </tr>
-          `;
-        });
-      }
-
-
-      // Salvar as Permissões de Telas marcadas para o usuário específico
-      async function salvarPermissoesTelas(userId) {
-        // Agora o seletor vai encontrar perfeitamente os checkboxes graças ao data-userid
-        const checkboxes = document.querySelectorAll(`.chk-tela[data-userid="${userId}"]:checked`);
-        const telasPermitidas = Array.from(checkboxes).map(cb => cb.value);
-
-        try {
-          const { error } = await sb.from("usu_arios").update({
-            permissoes_telas: JSON.stringify(telasPermitidas)
-          }).eq("id", userId);
-
-          if (error) throw error;
-          
-          // Recarrega a tabela para atualizar o cache local e exibe o toast verde no canto superior direito
-          carregarTabelaPermissoes();
-          mostrarToast("✅ Permissões de telas atualizadas com sucesso!");
-        } catch (err) {
-          console.error(err);
-          mostrarToast("❌ Erro ao salvar permissões: " + (err.message || "Erro desconhecido"), "erro");
-        }
-      }
-
-// Salvar as Permissões de Telas marcadas para o usuário específico
-      async function salvarPermissoesTelas(userId) {
-        // Pega todos os checkboxes marcados daquele usuário específico
-        const checkboxes = document.querySelectorAll(`.chk-tela[data-userid="${userId}"]:checked`);
-        const telasPermitidas = Array.from(checkboxes).map(cb => cb.value);
-
-        try {
-          const { error } = await sb.from("usu_arios").update({
-            permissoes_telas: JSON.stringify(telasPermitidas)
-          }).eq("id", userId);
-
-          if (error) throw error;
-          
-          // Exibe o toast verde moderno no canto superior direito
-          mostrarToast("✅ Permissões de telas atualizadas com sucesso!");
-        } catch (err) {
-          console.error(err);
-          mostrarToast("❌ Erro ao salvar permissões: " + (err.message || "Erro desconhecido"), "erro");
-        }
-      }
-      // Funções auxiliares (Senha, Bloqueio, Edição e Cadastro)
-      function alternarSenha(id) {
-        const spanSenha = document.getElementById(`senha_${id}`);
-        const spanOculta = document.getElementById(`oculta_${id}`);
-        const icone = document.getElementById(`icone_${id}`);
-        if (spanSenha.classList.contains("hidden")) {
-          spanSenha.classList.remove("hidden");
-          spanOculta.classList.add("hidden");
-          icone.className = "fa-solid fa-eye-slash";
-        } else {
-          spanSenha.classList.add("hidden");
-          spanOculta.classList.remove("hidden");
-          icone.className = "fa-solid fa-eye";
-        }
-      }
-
-      
-      let dadosBloqueioTemporario = { id: null, novoStatus: null };
-
-      // Dispara ao clicar no botão da tabela
-      function alternarBloqueio(id, statusAtual) {
-        const novoStatus = statusAtual === 'bloqueado' ? 'ativo' : 'bloqueado';
-        dadosBloqueioTemporario = { id, novoStatus };
-
-        const modal = document.getElementById("modalConfirmarBloqueio");
-        const iconeDiv = document.getElementById("iconeModalBloqueio");
-        const titulo = document.getElementById("tituloModalBloqueio");
-        const texto = document.getElementById("textoModalBloqueio");
-        const btnConfirmar = document.getElementById("btnExecutarBloqueio");
-
-        if (novoStatus === 'bloqueado') {
-          titulo.innerText = "BLOQUEAR UTILIZADOR";
-          texto.innerHTML = "O utilizador selecionado perderá o acesso imediato ao sistema até que seja liberado novamente.";
-          iconeDiv.className = "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-red-500/10 border-red-500/20 text-red-400";
-          btnConfirmar.className = "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-red-500 hover:bg-red-400 text-white";
-          btnConfirmar.innerText = "SIM, BLOQUEAR";
-        } else {
-          titulo.innerText = "LIBERAR UTILIZADOR";
-          texto.innerHTML = "O utilizador selecionado voltará a ter permissão de acesso ao sistema com as suas credenciais.";
-          iconeDiv.className = "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-emerald-500/10 border-emerald-500/20 text-emerald-400";
-          btnConfirmar.className = "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900";
-          btnConfirmar.innerText = "SIM, LIBERAR";
-        }
-
-        modal.classList.remove("hidden");
-        modal.classList.add("flex");
-      }
-
-      function fecharModalBloqueio() {
-        const modal = document.getElementById("modalConfirmarBloqueio");
-        if (modal) {
-          modal.classList.add("hidden");
-          modal.classList.remove("flex");
-        }
-        dadosBloqueioTemporario = { id: null, novoStatus: null };
-      }
-
-      // Executa a alteração no Supabase após a confirmação no modal central
-      async function executarAlternarBloqueio() {
-        const { id, novoStatus } = dadosBloqueioTemporario;
-        if (!id || !novoStatus) return;
-
-        fecharModalBloqueio();
-
-        try {
-          const { error } = await sb.from("usu_arios").update({ status: novoStatus }).eq("id", id);
-          if (error) throw error;
-
-          carregarUsuarios();
-          
-          // Exibe o alerta verde bonito no canto superior direito
-          const acaoTexto = novoStatus === 'bloqueado' ? 'bloqueado' : 'liberado';
-          mostrarToast(`✅ Utilizador ${acaoTexto} com sucesso!`);
-        } catch (err) {
-          console.error(err);
-          mostrarToast("❌ Erro ao alterar status do utilizador.", "erro");
-        }
-      }
-
-      // Função para exibir o alerta flutuante moderno no canto superior direito
-      function mostrarToast(mensagem, tipo = "sucesso") {
-        const container = document.getElementById("toastContainer");
-        if (!container) return;
-
-        const toast = document.createElement("div");
-        const corFundo = tipo === "sucesso" 
-          ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30" 
-          : "bg-red-950/90 text-red-400 border-red-500/30";
-
-        toast.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${corFundo}`;
-        toast.innerHTML = `<span class="text-xs font-black tracking-wide">${mensagem}</span>`;
-
-        container.appendChild(toast);
-
-        // Animação de entrada
-        setTimeout(() => {
-          toast.classList.remove("translate-x-10", "opacity-0");
-        }, 10);
-
-        // Remove após 3.5 segundos com animação de saída
-        setTimeout(() => {
-          toast.classList.add("translate-x-10", "opacity-0");
-          setTimeout(() => toast.remove(), 300);
-        }, 3500);
-      }
-
-
-
-
-      function abrirEdicao(id) {
-        const user = usuariosCache.find(u => u.id == id);
-        if (!user) return;
-        document.getElementById("edit_id").value = user.id;
-        document.getElementById("edit_nome").value = user.nome_completo || "";
-        document.getElementById("edit_codigo").value = user.codigo_id || "";
-        document.getElementById("edit_senha").value = user.senha || "";
-        document.getElementById("edit_nivel").value = user.nivel_permissao || "Operador";
-        document.getElementById("modalEdicao").classList.remove("hidden");
-      }
-
-      function fecharModal() { document.getElementById("modalEdicao").classList.add("hidden"); }
-
-      document.getElementById("formEdicao").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const id = document.getElementById("edit_id").value;
-        try {
-          const { error } = await sb.from("usu_arios").update({
-            nome_completo: document.getElementById("edit_nome").value,
-            codigo_id: document.getElementById("edit_codigo").value,
-            senha: document.getElementById("edit_senha").value,
-            nivel_permissao: document.getElementById("edit_nivel").value
-          }).eq("id", id);
-          if (error) throw error;
-         mostrarToast("✅ Usuário atualizado com sucesso!");
-          fecharModal();
-          carregarUsuarios();
-        } catch (err) {
-          mostrarToast("❌ Erro ao atualizar usuário.", "erro");
-        }
-      });
-
-      async function excluirUsuario(id) {
-        if (!confirm("Tem certeza que deseja excluir permanentemente este usuário?")) return;
-        try {
-          const { error } = await sb.from("usu_arios").delete().eq("id", id);
-          if (error) throw error;
-          carregarUsuarios();
-        } catch (err) {
-          alert("Erro ao excluir.");
-        }
-      }
-
-      document.getElementById("cadastroForm").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const btn = document.getElementById("btnCadastrar");
-        const msg = document.getElementById("statusMsg");
-
-        const senha = document.getElementById("campo_senha").value;
-        const conf = document.getElementById("campo_confirmar").value;
-
-        if (senha !== conf) {
-          msg.innerText = "As senhas não coincidem!";
-          msg.className = "text-red-400 bg-red-500/10 py-3 rounded-xl block";
-          msg.classList.remove("hidden");
-          return;
-        }
-
-        btn.disabled = true;
-        btn.innerText = "A GUARDAR...";
-
-        try {
-          const { error } = await sb.from("usu_arios").insert([{
-            empresa_id: empresaId,
-            nome_completo: document.getElementById("campo_nome").value,
-            codigo_id: document.getElementById("campo_codigo").value,
-            senha: senha,
-            nivel_permissao: document.getElementById("campo_nivel").value,
-            status: "ativo",
-            permissoes_telas: JSON.stringify([]) // Inicia sem telas marcadas
-          }]);
-
-          if (error) throw error;
-
-          msg.innerText = "✅ Usuário criado com sucesso!";
-          msg.className = "text-emerald-400 bg-emerald-500/10 py-3 rounded-xl block";
-          msg.classList.remove("hidden");
-          document.getElementById("cadastroForm").reset();
-        } catch (err) {
-          msg.innerText = "Erro: " + (err.message || "Falha ao salvar");
-          msg.className = "text-red-400 bg-red-500/10 py-3 rounded-xl block";
-          msg.classList.remove("hidden");
-        } finally {
-          btn.disabled = false;
-          btn.innerText = "CADASTRAR USUÁRIO";
-        }
-      });
-
-
-      
-    </script>
-   -->
-
-<script>
-// Credenciais e Variáveis Globais
-      const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
-      const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-
-      let sb = null;
-      let empresaId = null;
-      let usuariosCache = [];
-      const txtStatus = document.getElementById("instrucao-conexao");
-
-      // DECLARAÇÃO GLOBAL DOS MÓDULOS (Essencial para evitar o ReferenceError)
+      // DECLARAÇÃO GLOBAL DOS MÓDULOS
       const modulosDisponiveis = [
-        { arquivo: 'Remessa.html', nome: 'Remessas' },
-        { arquivo: 'Vinculacao.html', nome: 'Vinculação' },
-        { arquivo: 'GestaoOS.html', nome: 'Gestão OS' },
-        { arquivo: 'ControleDeCargas.html', nome: 'Cargas' },
-        { arquivo: 'AnexoOeP.html', nome: 'Anexo O e P' },
-        { arquivo: 'configuracoes.html', nome: 'Minha empresa' },
-        { arquivo: 'Dashboard.html', nome: 'Painel Vendedor' },
-        { arquivo: 'Vendedores.html', nome: 'Vendedores' }
+        { arquivo: "Remessa.html", nome: "Remessas" },
+        { arquivo: "Vinculacao.html", nome: "Vinculação" },
+        { arquivo: "GestaoOS.html", nome: "Gestão OS" },
+        { arquivo: "ControleDeCargas.html", nome: "Cargas" },
+        { arquivo: "AnexoOeP.html", nome: "Anexo O e P" },
+        { arquivo: "configuracoes.html", nome: "Minha empresa" },
+        { arquivo: "Dashboard.html", nome: "Painel Vendedor" },
+        { arquivo: "Vendedores.html", nome: "Vendedores" },
+        { arquivo: "LaudosTecnicos.html", nome: "Laudos Técnicos" },
       ];
-function renderizarCardsDashboard(usuarioLogado) {
-  const containerGrid = document.getElementById("gridModulos"); // ID do container dos cards no seu Dashboard
-  if (!containerGrid) return;
 
-  const nivelLower = (usuarioLogado.nivel_permissao || '').toLowerCase();
-  const ehGerente = nivelLower.includes('gerente');
+      function alternarAside(abrir) {
+        const aside = document.getElementById("menuAside");
+        const backdrop = document.getElementById("backdropAside");
+        if (!aside || !backdrop) return;
 
-  let telasPermitidas = [];
-  try {
-    telasPermitidas = usuarioLogado.permissoes_telas ? JSON.parse(usuarioLogado.permissoes_telas) : [];
-  } catch(e) {
-    telasPermitidas = [];
-  }
+        if (abrir) {
+          aside.classList.remove("-translate-x-full");
+          backdrop.classList.remove("hidden");
+        } else {
+          aside.classList.add("-translate-x-full");
+          backdrop.classList.add("hidden");
+        }
+      }
 
-  containerGrid.innerHTML = "";
+      async function carregarUsuarioLogadoAside() {
+        const nomeEl = document.getElementById("nomeUsuarioLogado");
+        const cargoEl = document.getElementById("cargoUsuarioLogado");
+        const avatarEl = document.getElementById("avatarUsuarioLogado");
+        if (!nomeEl || !cargoEl || !avatarEl) return;
 
-  todosOsModulos.forEach(mod => {
-    // Se for Gerente OU se a tela estiver nas permissões salvas, exibe o card
-    if (ehGerente || telasPermitidas.includes(mod.arquivo)) {
-      containerGrid.innerHTML += `
-        <a href="${mod.arquivo}" class="glass-card p-6 rounded-[24px] hover:border-amber-500/50 transition-all group flex flex-col justify-between">
-          <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-lg mb-4 group-hover:scale-110 transition-transform">
-            <i class="fa-solid ${mod.icone}"></i>
-          </div>
-          <div>
-            <h3 class="text-white font-bold text-base mb-1">${mod.nome}</h3>
-            <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">${mod.desc}</p>
-          </div>
-        </a>
-      `;
-    }
-  });
-}
-      function init() {
+        const vendedorObj = JSON.parse(
+          localStorage.getItem("yase_vendedor_logado") || "{}"
+        );
+        const usuarioObj = JSON.parse(
+          localStorage.getItem("yase_usuario_logado") ||
+            localStorage.getItem("yase_user") ||
+            localStorage.getItem("yase_colab") ||
+            "{}"
+        );
+
+        let nome =
+          usuarioObj.nome_completo ||
+          usuarioObj.nome ||
+          vendedorObj.nome_completo ||
+          vendedorObj.nome ||
+          localStorage.getItem("yase_usuario_nome") ||
+          localStorage.getItem("usuario_nome") ||
+          "";
+
+        let cargo =
+          usuarioObj.cargo ||
+          usuarioObj.nivel_permissao ||
+          usuarioObj.perfil ||
+          usuarioObj.funcao ||
+          (vendedorObj.id ? "Vendedor" : "") ||
+          localStorage.getItem("yase_usuario_cargo") ||
+          "";
+
+        const usuarioId =
+          usuarioObj.id ||
+          vendedorObj.id ||
+          localStorage.getItem("yase_usuario_id");
+
+        if ((!nome || !cargo) && usuarioId && sb) {
+          try {
+            const { data } = await sb
+              .from("usu_arios")
+              .select("nome_completo, cargo, nivel_permissao, perfil")
+              .eq("id", usuarioId)
+              .single();
+
+            if (data) {
+              nome = nome || data.nome_completo;
+              cargo = cargo || data.cargo || data.nivel_permissao || data.perfil;
+            }
+          } catch (err) {
+            console.warn("Não foi possível complementar dados do usuário:", err);
+          }
+        }
+
+        const nomeFinal = (nome || "Usuário Logado").trim();
+        const cargoFinal = (cargo || "Equipe Oficina").trim();
+        const partes = nomeFinal.split(/\s+/).filter(Boolean);
+        const iniciais =
+          partes.length > 1
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : nomeFinal.slice(0, 2).toUpperCase();
+
+        nomeEl.textContent = nomeFinal;
+        nomeEl.title = nomeFinal;
+        cargoEl.textContent = cargoFinal;
+        avatarEl.textContent = iniciais || "US";
+      }
+
+      function renderizarCardsDashboard(usuarioLogado) {
+        const containerGrid = document.getElementById("gridModulos");
+        if (!containerGrid) return;
+
+        const nivelLower = (usuarioLogado.nivel_permissao || "").toLowerCase();
+        const ehGerente = nivelLower.includes("gerente");
+
+        let telasPermitidas = [];
         try {
-          const userJson = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+          telasPermitidas = usuarioLogado.permissoes_telas
+            ? JSON.parse(usuarioLogado.permissoes_telas)
+            : [];
+        } catch (e) {
+          telasPermitidas = [];
+        }
+
+        containerGrid.innerHTML = "";
+
+        if (typeof todosOsModulos !== "undefined" && Array.isArray(todosOsModulos)) {
+          todosOsModulos.forEach((mod) => {
+            if (ehGerente || telasPermitidas.includes(mod.arquivo)) {
+              containerGrid.innerHTML += `
+                <a href="${mod.arquivo}" class="glass-card p-6 rounded-[24px] hover:border-amber-500/50 transition-all group flex flex-col justify-between">
+                  <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 text-lg mb-4 group-hover:scale-110 transition-transform">
+                    <i class="fa-solid ${mod.icone}"></i>
+                  </div>
+                  <div>
+                    <h3 class="text-white font-bold text-base mb-1">${mod.nome}</h3>
+                    <p class="text-[10px] font-black text-slate-500 uppercase tracking-widest">${mod.desc}</p>
+                  </div>
+                </a>
+              `;
+            }
+          });
+        }
+      }
+
+      async function init() {
+        try {
+          const userJson =
+            localStorage.getItem("yase_user") ||
+            localStorage.getItem("yase_colab");
           const usuarioLogado = userJson ? JSON.parse(userJson) : null;
           empresaId = usuarioLogado ? usuarioLogado.empresa_id : null;
 
@@ -850,12 +861,14 @@ function renderizarCardsDashboard(usuarioLogado) {
             txtStatus.innerText = "✅ Sistema Pronto para Cadastro";
             txtStatus.className = "text-emerald-400 text-sm";
           }
+          await carregarUsuarioLogadoAside();
         } catch (e) {
           console.error(e);
           if (txtStatus) {
             txtStatus.innerText = "❌ Erro ao ligar ao Banco de Dados.";
             txtStatus.className = "text-red-400 text-sm";
           }
+          await carregarUsuarioLogadoAside();
         }
       }
 
@@ -866,12 +879,11 @@ function renderizarCardsDashboard(usuarioLogado) {
         const secCadastro = document.getElementById("secaoCadastro");
         const secListagem = document.getElementById("secaoListagem");
         const secPermissoes = document.getElementById("secaoPermissoes");
-        
+
         const btnCadastro = document.getElementById("btnMenuCadastro");
         const btnListagem = document.getElementById("btnMenuListagem");
         const btnPermissoes = document.getElementById("btnMenuPermissoes");
 
-        // Esconde todas se existirem
         if (secCadastro) secCadastro.classList.add("hidden");
         if (secListagem) secListagem.classList.add("hidden");
         if (secPermissoes) secPermissoes.classList.add("hidden");
@@ -897,17 +909,22 @@ function renderizarCardsDashboard(usuarioLogado) {
       async function carregarUsuarios() {
         const tbody = document.getElementById("tabelaUsuarios");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-slate-400 italic">A carregar equipe...</td></tr>';
+        tbody.innerHTML =
+          '<tr><td colspan="6" class="text-center py-6 text-slate-400 italic">A carregar equipe...</td></tr>';
 
         try {
-          const { data, error } = await sb.from("usu_arios").select("*").eq("empresa_id", empresaId);
+          const { data, error } = await sb
+            .from("usu_arios")
+            .select("id, empresa_id, nome_completo, codigo_id, nivel_permissao, status, permissoes_telas")
+            .eq("empresa_id", empresaId);
           if (error) throw error;
           usuariosCache = data || [];
 
           renderizarTabelaUsuarios();
         } catch (err) {
           console.error(err);
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-red-400">Erro ao carregar dados.</td></tr>';
+          tbody.innerHTML =
+            '<tr><td colspan="6" class="text-center py-6 text-red-400">Erro ao carregar dados.</td></tr>';
         }
       }
 
@@ -915,39 +932,37 @@ function renderizarCardsDashboard(usuarioLogado) {
       function renderizarTabelaUsuarios() {
         const tbody = document.getElementById("tabelaUsuarios");
         if (!tbody) return;
-        const filtro = document.getElementById("filtroUsuariosGeral")?.value || "todos";
+        const filtro =
+          document.getElementById("filtroUsuariosGeral")?.value || "todos";
 
-        const usuariosFiltrados = usuariosCache.filter(user => {
-          const nivel = (user.nivel_permissao || '').toLowerCase();
-          const ehVendedor = nivel.includes('vendedor');
+        const usuariosFiltrados = usuariosCache.filter((user) => {
+          const nivel = (user.nivel_permissao || "").toLowerCase();
+          const ehVendedor = nivel.includes("vendedor");
 
-          if (filtro === 'vendedor') return ehVendedor;
-          if (filtro === 'interno') return !ehVendedor;
+          if (filtro === "vendedor") return ehVendedor;
+          if (filtro === "interno") return !ehVendedor;
           return true;
         });
 
         if (usuariosFiltrados.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center py-6 text-slate-400">Nenhum utilizador encontrado para este filtro.</td></tr>';
+          tbody.innerHTML =
+            '<tr><td colspan="6" class="text-center py-6 text-slate-400">Nenhum utilizador encontrado para este filtro.</td></tr>';
           return;
         }
 
         tbody.innerHTML = "";
-        usuariosFiltrados.forEach(user => {
-          const isAtivo = user.status !== 'bloqueado';
+        usuariosFiltrados.forEach((user) => {
+          const isAtivo = user.status !== "bloqueado";
           tbody.innerHTML += `
             <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
-              <td class="py-4 px-4 font-bold text-white">${user.nome_completo || '-'}</td>
-              <td class="py-4 px-4 text-slate-400">${user.codigo_id || '-'}</td>
-              <td class="py-4 px-4 font-mono text-xs text-amber-300">
-                <span id="senha_${user.id}" class="hidden">${user.senha || ''}</span>
-                <span id="oculta_${user.id}" class="text-slate-500">••••••••</span>
-                <button onclick="alternarSenha('${user.id}')" class="ml-2 text-slate-400 hover:text-white"><i id="icone_${user.id}" class="fa-solid fa-eye"></i></button>
-              </td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">${user.nivel_permissao || 'Operador'}</span></td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold ${isAtivo ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}">${isAtivo ? 'Ativo' : 'Bloqueado'}</span></td>
+              <td class="py-4 px-4 font-bold text-white">${user.nome_completo || "-"}</td>
+              <td class="py-4 px-4 text-slate-400">${user.codigo_id || "-"}</td>
+              <td class="py-4 px-4 text-xs text-slate-500">Não exibida</td>
+              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">${user.nivel_permissao || "Operador"}</span></td>
+              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold ${isAtivo ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-red-500/10 text-red-400 border border-red-500/20"}">${isAtivo ? "Ativo" : "Bloqueado"}</span></td>
               <td class="py-4 px-4 text-center space-x-1">
-                <button onclick="alternarBloqueio('${user.id}', '${user.status || 'ativo'}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isAtivo ? 'bg-red-500/10 hover:bg-red-500/20 text-red-400' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400'}">
-                  <i class="fa-solid ${isAtivo ? 'fa-ban' : 'fa-check'}"></i> ${isAtivo ? 'Bloquear' : 'Liberar'}
+                <button onclick="alternarBloqueio('${user.id}', '${user.status || "ativo"}')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isAtivo ? "bg-red-500/10 hover:bg-red-500/20 text-red-400" : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400"}">
+                  <i class="fa-solid ${isAtivo ? "fa-ban" : "fa-check"}"></i> ${isAtivo ? "Bloquear" : "Liberar"}
                 </button>
                 <button onclick="abrirEdicao('${user.id}')" class="text-slate-400 hover:text-amber-400 transition-colors p-2"><i class="fa-solid fa-pen-to-square"></i></button>
                 <button onclick="excluirUsuario('${user.id}')" class="text-slate-400 hover:text-red-400 transition-colors p-2"><i class="fa-solid fa-trash-can"></i></button>
@@ -961,17 +976,22 @@ function renderizarCardsDashboard(usuarioLogado) {
       async function carregarTabelaPermissoes() {
         const tbody = document.getElementById("tabelaPermissoesTelas");
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-slate-400 italic">A carregar permissões...</td></tr>';
+        tbody.innerHTML =
+          '<tr><td colspan="4" class="text-center py-6 text-slate-400 italic">A carregar permissões...</td></tr>';
 
         try {
-          const { data, error } = await sb.from("usu_arios").select("*").eq("empresa_id", empresaId);
+          const { data, error } = await sb
+            .from("usu_arios")
+            .select("id, empresa_id, nome_completo, codigo_id, nivel_permissao, status, permissoes_telas")
+            .eq("empresa_id", empresaId);
           if (error) throw error;
           usuariosCache = data || [];
 
           renderizarTabelaPermissoes();
         } catch (err) {
           console.error(err);
-          tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-red-400">Erro ao carregar permissões.</td></tr>';
+          tbody.innerHTML =
+            '<tr><td colspan="4" class="text-center py-6 text-red-400">Erro ao carregar permissões.</td></tr>';
         }
       }
 
@@ -979,39 +999,43 @@ function renderizarCardsDashboard(usuarioLogado) {
       function renderizarTabelaPermissoes() {
         const tbody = document.getElementById("tabelaPermissoesTelas");
         if (!tbody) return;
-        const filtro = document.getElementById("filtroPermissoes")?.value || "todos";
+        const filtro =
+          document.getElementById("filtroPermissoes")?.value || "todos";
 
-        const usuariosFiltrados = usuariosCache.filter(user => {
-          const nivel = (user.nivel_permissao || '').toLowerCase();
-          const ehVendedor = nivel.includes('vendedor');
+        const usuariosFiltrados = usuariosCache.filter((user) => {
+          const nivel = (user.nivel_permissao || "").toLowerCase();
+          const ehVendedor = nivel.includes("vendedor");
 
-          if (filtro === 'vendedor') return ehVendedor;
-          if (filtro === 'interno') return !ehVendedor;
+          if (filtro === "vendedor") return ehVendedor;
+          if (filtro === "interno") return !ehVendedor;
           return true;
         });
 
         if (usuariosFiltrados.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-slate-400">Nenhum funcionário encontrado para este filtro.</td></tr>';
+          tbody.innerHTML =
+            '<tr><td colspan="4" class="text-center py-6 text-slate-400">Nenhum funcionário encontrado para este filtro.</td></tr>';
           return;
         }
 
         tbody.innerHTML = "";
-        usuariosFiltrados.forEach(user => {
-          const nivelLower = (user.nivel_permissao || '').toLowerCase();
-          const ehGerente = nivelLower.includes('gerente');
+        usuariosFiltrados.forEach((user) => {
+          const nivelLower = (user.nivel_permissao || "").toLowerCase();
+          const ehGerente = nivelLower.includes("gerente");
 
           let telasSalvas = [];
           try {
-            telasSalvas = user.permissoes_telas ? JSON.parse(user.permissoes_telas) : [];
-          } catch(e) {
+            telasSalvas = user.permissoes_telas
+              ? JSON.parse(user.permissoes_telas)
+              : [];
+          } catch (e) {
             telasSalvas = [];
           }
 
           let checkboxesHtml = '<div class="flex flex-wrap gap-3">';
-          modulosDisponiveis.forEach(mod => {
-            // Se for Gerente, marca tudo automaticamente. Caso contrário, segue o que está salvo.
-            const marcado = ehGerente || telasSalvas.includes(mod.arquivo) ? 'checked' : '';
-            const desabilitado = ehGerente ? 'disabled' : '';
+          modulosDisponiveis.forEach((mod) => {
+            const marcado =
+              ehGerente || telasSalvas.includes(mod.arquivo) ? "checked" : "";
+            const desabilitado = ehGerente ? "disabled" : "";
 
             checkboxesHtml += `
               <label class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/50 px-3 py-2 rounded-xl border border-white/5 cursor-pointer hover:border-amber-500/30">
@@ -1020,15 +1044,15 @@ function renderizarCardsDashboard(usuarioLogado) {
               </label>
             `;
           });
-          checkboxesHtml += '</div>';
+          checkboxesHtml += "</div>";
 
           tbody.innerHTML += `
             <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
               <td class="py-4 px-4 font-bold text-white">
-                ${user.nome_completo || '-'} 
-                ${ehGerente ? '<span class="ml-2 text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full font-bold">Acesso Total</span>' : ''}
+                ${user.nome_completo || "-"}
+                ${ehGerente ? '<span class="ml-2 text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full font-bold">Acesso Total</span>' : ""}
               </td>
-              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 whitespace-nowrap">${user.nivel_permissao || 'Operador'}</span></td>
+              <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 whitespace-nowrap">${user.nivel_permissao || "Operador"}</span></td>
               <td class="py-4 px-4">${checkboxesHtml}</td>
               <td class="py-4 px-4 text-center">
                 <button onclick="salvarPermissoesTelas('${user.id}')" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl font-bold text-xs transition-all shadow-lg whitespace-nowrap">
@@ -1042,56 +1066,51 @@ function renderizarCardsDashboard(usuarioLogado) {
 
       // Salvar as Permissões de Telas (Gerente ganha acesso a todos automaticamente)
       async function salvarPermissoesTelas(userId) {
-        const user = usuariosCache.find(u => u.id === userId);
-        const nivelLower = (user?.nivel_permissao || '').toLowerCase();
-        const ehGerente = nivelLower.includes('gerente');
+        const user = usuariosCache.find((u) => u.id === userId);
+        const nivelLower = (user?.nivel_permissao || "").toLowerCase();
+        const ehGerente = nivelLower.includes("gerente");
 
         let telasPermitidas = [];
 
         if (ehGerente) {
-          telasPermitidas = modulosDisponiveis.map(m => m.arquivo);
+          telasPermitidas = modulosDisponiveis.map((m) => m.arquivo);
         } else {
-          const checkboxes = document.querySelectorAll(`input.chk-tela-${userId}:checked`);
-          telasPermitidas = Array.from(checkboxes).map(cb => cb.value);
+          const checkboxes = document.querySelectorAll(
+            `input.chk-tela-${userId}:checked`
+          );
+          telasPermitidas = Array.from(checkboxes).map((cb) => cb.value);
         }
 
         try {
-          const { error } = await sb.from("usu_arios").update({
-            permissoes_telas: JSON.stringify(telasPermitidas)
-          }).eq("id", userId);
+          const { error } = await sb
+            .from("usu_arios")
+            .update({
+              permissoes_telas: JSON.stringify(telasPermitidas),
+            })
+            .eq("id", userId);
 
           if (error) throw error;
-          
+
           await carregarTabelaPermissoes();
-          mostrarToast(ehGerente ? "✅ Gerente atualizado com Acesso Total a todos os menus!" : "✅ Permissões de telas atualizadas com sucesso!");
+          mostrarToast(
+            ehGerente
+              ? "✅ Gerente atualizado com Acesso Total a todos os menus!"
+              : "✅ Permissões de telas atualizadas com sucesso!"
+          );
         } catch (err) {
           console.error(err);
-          mostrarToast("❌ Erro ao salvar permissões: " + (err.message || "Erro desconhecido"), "erro");
-        }
-      }
-
-      // Funções auxiliares (Visualização de Senha)
-      function alternarSenha(id) {
-        const spanSenha = document.getElementById(`senha_${id}`);
-        const spanOculta = document.getElementById(`oculta_${id}`);
-        const icone = document.getElementById(`icone_${id}`);
-        if (!spanSenha || !spanOculta || !icone) return;
-
-        if (spanSenha.classList.contains("hidden")) {
-          spanSenha.classList.remove("hidden");
-          spanOculta.classList.add("hidden");
-          icone.className = "fa-solid fa-eye-slash";
-        } else {
-          spanSenha.classList.add("hidden");
-          spanOculta.classList.remove("hidden");
-          icone.className = "fa-solid fa-eye";
+          mostrarToast(
+            "❌ Erro ao salvar permissões: " +
+              (err.message || "Erro desconhecido"),
+            "erro"
+          );
         }
       }
 
       let dadosBloqueioTemporario = { id: null, novoStatus: null };
 
       function alternarBloqueio(id, statusAtual) {
-        const novoStatus = statusAtual === 'bloqueado' ? 'ativo' : 'bloqueado';
+        const novoStatus = statusAtual === "bloqueado" ? "ativo" : "bloqueado";
         dadosBloqueioTemporario = { id, novoStatus };
 
         const modal = document.getElementById("modalConfirmarBloqueio");
@@ -1102,20 +1121,30 @@ function renderizarCardsDashboard(usuarioLogado) {
 
         if (!modal) return;
 
-        if (novoStatus === 'bloqueado') {
+        if (novoStatus === "bloqueado") {
           if (titulo) titulo.innerText = "BLOQUEAR UTILIZADOR";
-          if (texto) texto.innerHTML = "O utilizador selecionado perderá o acesso imediato ao sistema até que seja liberado novamente.";
-          if (iconeDiv) iconeDiv.className = "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-red-500/10 border-red-500/20 text-red-400";
+          if (texto)
+            texto.innerHTML =
+              "O utilizador selecionado perderá o acesso imediato ao sistema até que seja liberado novamente.";
+          if (iconeDiv)
+            iconeDiv.className =
+              "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-red-500/10 border-red-500/20 text-red-400";
           if (btnConfirmar) {
-            btnConfirmar.className = "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-red-500 hover:bg-red-400 text-white";
+            btnConfirmar.className =
+              "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-red-500 hover:bg-red-400 text-white";
             btnConfirmar.innerText = "SIM, BLOQUEAR";
           }
         } else {
           if (titulo) titulo.innerText = "LIBERAR UTILIZADOR";
-          if (texto) texto.innerHTML = "O utilizador selecionado voltará a ter permissão de acesso ao sistema com as suas credenciais.";
-          if (iconeDiv) iconeDiv.className = "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-emerald-500/10 border-emerald-500/20 text-emerald-400";
+          if (texto)
+            texto.innerHTML =
+              "O utilizador selecionado voltará a ter permissão de acesso ao sistema com as suas credenciais.";
+          if (iconeDiv)
+            iconeDiv.className =
+              "w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 border text-xl bg-emerald-500/10 border-emerald-500/20 text-emerald-400";
           if (btnConfirmar) {
-            btnConfirmar.className = "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900";
+            btnConfirmar.className =
+              "w-1/2 h-12 rounded-xl font-bold text-xs transition-all shadow-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900";
             btnConfirmar.innerText = "SIM, LIBERAR";
           }
         }
@@ -1140,11 +1169,15 @@ function renderizarCardsDashboard(usuarioLogado) {
         fecharModalBloqueio();
 
         try {
-          const { error } = await sb.from("usu_arios").update({ status: novoStatus }).eq("id", id);
+          const { error } = await sb
+            .from("usu_arios")
+            .update({ status: novoStatus })
+            .eq("id", id);
           if (error) throw error;
 
           carregarUsuarios();
-          const acaoTexto = novoStatus === 'bloqueado' ? 'bloqueado' : 'liberado';
+          const acaoTexto =
+            novoStatus === "bloqueado" ? "bloqueado" : "liberado";
           mostrarToast(`✅ Utilizador ${acaoTexto} com sucesso!`);
         } catch (err) {
           console.error(err);
@@ -1158,9 +1191,10 @@ function renderizarCardsDashboard(usuarioLogado) {
         if (!container) return;
 
         const toast = document.createElement("div");
-        const corFundo = tipo === "sucesso" 
-          ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30" 
-          : "bg-red-950/90 text-red-400 border-red-500/30";
+        const corFundo =
+          tipo === "sucesso"
+            ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30"
+            : "bg-red-950/90 text-red-400 border-red-500/30";
 
         toast.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${corFundo}`;
         toast.innerHTML = `<span class="text-xs font-black tracking-wide">${mensagem}</span>`;
@@ -1178,19 +1212,19 @@ function renderizarCardsDashboard(usuarioLogado) {
       }
 
       function abrirEdicao(id) {
-        const user = usuariosCache.find(u => u.id == id);
+        const user = usuariosCache.find((u) => u.id == id);
         if (!user) return;
         document.getElementById("edit_id").value = user.id;
         document.getElementById("edit_nome").value = user.nome_completo || "";
         document.getElementById("edit_codigo").value = user.codigo_id || "";
-        document.getElementById("edit_senha").value = user.senha || "";
-        document.getElementById("edit_nivel").value = user.nivel_permissao || "Operador";
+        document.getElementById("edit_nivel").value =
+          user.nivel_permissao || "Operador";
         document.getElementById("modalEdicao").classList.remove("hidden");
       }
 
-      function fecharModal() { 
+      function fecharModal() {
         const modal = document.getElementById("modalEdicao");
-        if (modal) modal.classList.add("hidden"); 
+        if (modal) modal.classList.add("hidden");
       }
 
       const formEdicaoEl = document.getElementById("formEdicao");
@@ -1199,12 +1233,14 @@ function renderizarCardsDashboard(usuarioLogado) {
           e.preventDefault();
           const id = document.getElementById("edit_id").value;
           try {
-            const { error } = await sb.from("usu_arios").update({
-              nome_completo: document.getElementById("edit_nome").value,
-              codigo_id: document.getElementById("edit_codigo").value,
-              senha: document.getElementById("edit_senha").value,
-              nivel_permissao: document.getElementById("edit_nivel").value
-            }).eq("id", id);
+            const { error } = await sb
+              .from("usu_arios")
+              .update({
+                nome_completo: document.getElementById("edit_nome").value,
+                codigo_id: document.getElementById("edit_codigo").value,
+                nivel_permissao: document.getElementById("edit_nivel").value,
+              })
+              .eq("id", id);
             if (error) throw error;
             mostrarToast("✅ Usuário atualizado com sucesso!");
             fecharModal();
@@ -1216,7 +1252,10 @@ function renderizarCardsDashboard(usuarioLogado) {
       }
 
       async function excluirUsuario(id) {
-        if (!confirm("Tem certeza que deseja excluir permanentemente este usuário?")) return;
+        if (
+          !confirm("Tem certeza que deseja excluir permanentemente este usuário?")
+        )
+          return;
         try {
           const { error } = await sb.from("usu_arios").delete().eq("id", id);
           if (error) throw error;
@@ -1240,7 +1279,8 @@ function renderizarCardsDashboard(usuarioLogado) {
           if (senha !== conf) {
             if (msg) {
               msg.innerText = "As senhas não coincidem!";
-              msg.className = "text-red-400 bg-red-500/10 py-3 rounded-xl block";
+              msg.className =
+                "text-red-400 bg-red-500/10 py-3 rounded-xl block";
               msg.classList.remove("hidden");
             }
             return;
@@ -1252,33 +1292,48 @@ function renderizarCardsDashboard(usuarioLogado) {
           }
 
           try {
-            // Se o nível escolhido for Gerente ao cadastrar, já criamos com permissão total em array
             const nivelEscolhido = document.getElementById("campo_nivel").value;
-            const ehGerenteInicial = nivelEscolhido.toLowerCase().includes('gerente');
-            const telasIniciais = ehGerenteInicial ? modulosDisponiveis.map(m => m.arquivo) : [];
+            const ehGerenteInicial = nivelEscolhido
+              .toLowerCase()
+              .includes("gerente");
+            const telasIniciais = ehGerenteInicial
+              ? modulosDisponiveis.map((m) => m.arquivo)
+              : [];
 
-            const { error } = await sb.from("usu_arios").insert([{
-              empresa_id: empresaId,
-              nome_completo: document.getElementById("campo_nome").value,
-              codigo_id: document.getElementById("campo_codigo").value,
-              senha: senha,
-              nivel_permissao: nivelEscolhido,
-              status: "ativo",
-              permissoes_telas: JSON.stringify(telasIniciais)
-            }]);
+            const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+            if (sessionError || !sessionData.session) {
+              throw new Error("Sua sessão expirou. Entre novamente.");
+            }
 
-            if (error) throw error;
+            const response = await fetch("/api/provision-user", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${sessionData.session.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                nome: document.getElementById("campo_nome").value,
+                codigoId: document.getElementById("campo_codigo").value,
+                nivelPermissao: nivelEscolhido,
+                senha,
+                permissoes: telasIniciais,
+              }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || "Falha ao salvar usuário.");
 
             if (msg) {
               msg.innerText = "✅ Usuário criado com sucesso!";
-              msg.className = "text-emerald-400 bg-emerald-500/10 py-3 rounded-xl block";
+              msg.className =
+                "text-emerald-400 bg-emerald-500/10 py-3 rounded-xl block";
               msg.classList.remove("hidden");
             }
             cadastroFormEl.reset();
           } catch (err) {
             if (msg) {
               msg.innerText = "Erro: " + (err.message || "Falha ao salvar");
-              msg.className = "text-red-400 bg-red-500/10 py-3 rounded-xl block";
+              msg.className =
+                "text-red-400 bg-red-500/10 py-3 rounded-xl block";
               msg.classList.remove("hidden");
             }
           } finally {
@@ -1289,6 +1344,6 @@ function renderizarCardsDashboard(usuarioLogado) {
           }
         });
       }
-</script>
-</body>
+    </script>
+  </body>
 </html>

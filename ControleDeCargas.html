@@ -21,13 +21,53 @@
       @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap");
       body {
         background-color: #0b0f19;
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(2, 6, 23, 0.45) 0%,
+            rgba(2, 6, 23, 0.72) 100%
+          ),
+          url("img/fundo-yase-pro.jpg");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
         color: #f8fafc;
         font-family: "Inter", sans-serif;
       }
       .glass-card {
-        background: rgba(15, 23, 42, 0.75);
+        background: rgba(15, 23, 42, 0.72);
         backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .aside-glass {
+        background: rgba(11, 15, 25, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .nav-link-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #cbd5e1;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+      }
+      .nav-link-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+      .nav-link-active {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.35);
       }
       .input-yase {
         background-color: #111827;
@@ -46,8 +86,10 @@
         scrollbar-width: none;
         -ms-overflow-style: none;
         min-height: 520px;
-        background: rgba(15, 23, 42, 0.4);
-        border: 1px dashed rgba(255, 255, 255, 0.1);
+        background: rgba(15, 23, 42, 0.48);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px dashed rgba(255, 255, 255, 0.12);
         border-radius: 1.5rem;
         padding: 1.25rem;
         display: flex;
@@ -155,192 +197,356 @@
       }
     </style>
   </head>
-  <body class="min-h-screen p-4 md:p-6">
-    <div class="max-w-7xl mx-auto">
-      <!-- Header -->
-      <header
-        class="glass-card mb-8 p-6 rounded-3xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xl"
-      >
-        <div class="flex items-center gap-4">
-          <div
-            class="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center text-amber-400"
-          >
-            <i data-lucide="shield-check" class="w-6 h-6"></i>
-          </div>
-          <div>
-            <h1 class="text-2xl font-black text-white tracking-wide">
-              YaSe <span class="text-amber-500">PRO</span>
-            </h1>
-            <p
-              class="text-xs text-slate-400 font-semibold uppercase tracking-wider"
+  <body class="min-h-screen flex bg-slate-950 text-slate-50">
+    <!-- Backdrop Mobile do Menu Lateral -->
+    <div
+      id="backdropAside"
+      onclick="alternarAside(false)"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden lg:hidden"
+    ></div>
+
+    <!-- ASIDE LATERAL DE NAVEGAÇÃO -->
+    <aside
+      id="menuAside"
+      class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+    >
+      <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+        <!-- Marca no Topo -->
+        <div class="flex items-center justify-between pb-4 border-b border-white/10">
+          <a href="Dashboard.html" class="flex items-center gap-3 group">
+            <div
+              class="w-10 h-10 bg-[#fbbf24] rounded-xl flex items-center justify-center shadow-lg shadow-[#fbbf24]/20"
             >
-              Controle de Cargas & Demandas
+              <svg
+                class="w-6 h-6 text-black"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"
+                />
+                <path d="M12 12h9" />
+                <path d="m17 8 4 4-4 4" />
+              </svg>
+            </div>
+            <div>
+              <span class="text-lg font-black tracking-tight text-white">
+                YaSe <span class="text-amber-400">PRO</span>
+              </span>
+              <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold">
+                Navegação
+              </span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            onclick="alternarAside(false)"
+            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+            title="Fechar menu"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Acesso Principal ao Dashboard -->
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Principal
+          </p>
+          <a href="Dashboard.html" class="nav-link-item">
+            <i class="fa-solid fa-grid-2 text-amber-400 w-4 text-center"></i>
+            <span>Dashboard</span>
+          </a>
+        </div>
+
+        <!-- Módulos do Sistema -->
+        <div class="space-y-1">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Módulos
+          </p>
+          <a href="ControleDeCargas.html" class="nav-link-item nav-link-active">
+            <i class="fa-solid fa-truck-loading w-4 text-center"></i>
+            <span>Controle de Cargas</span>
+          </a>
+          <a href="Remessa.html" class="nav-link-item">
+            <i class="fa-solid fa-ticket text-slate-400 w-4 text-center"></i>
+            <span>Remessas</span>
+          </a>
+          <a href="Vinculacao.html" class="nav-link-item">
+            <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+            <span>Vinculação</span>
+          </a>
+          <a href="GestaoOS.html" class="nav-link-item">
+            <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+            <span>Gestão OS</span>
+          </a>
+          <a href="AnexoOeP.html" class="nav-link-item">
+            <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+            <span>Anexo O e P</span>
+          </a>
+          <a href="CadastroUsuario.html" class="nav-link-item">
+            <i class="fa-solid fa-user-shield text-slate-400 w-4 text-center"></i>
+            <span>Equipe</span>
+          </a>
+          <a href="Vendedores.html" class="nav-link-item">
+            <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+            <span>Vendedores</span>
+          </a>
+          <a href="configuracoes.html" class="nav-link-item">
+            <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
+            <span>Minha Empresa</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Rodapé do Aside: Usuário Logado -->
+      <div class="pt-4 border-t border-white/10">
+        <div
+          class="bg-slate-900/90 border border-white/10 rounded-2xl p-3 flex items-center gap-3 shadow-lg"
+        >
+          <div class="relative shrink-0">
+            <div
+              id="avatarUsuarioLogado"
+              class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs flex items-center justify-center uppercase"
+            >
+              US
+            </div>
+            <span
+              class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-950"
+              title="Online"
+            ></span>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p
+              id="nomeUsuarioLogado"
+              class="text-xs font-black text-white truncate"
+              title="Usuário Logado"
+            >
+              Carregando...
+            </p>
+            <p
+              id="cargoUsuarioLogado"
+              class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 truncate"
+            >
+              Operador
             </p>
           </div>
-        </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-          <!-- Campo de Busca por Texto (Cliente, NF, Vendedor) -->
-          <div class="relative w-full sm:w-64">
-            <i
-              data-lucide="search"
-              class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4"
-            ></i>
-            <input
-              type="text"
-              id="inputBusca"
-              oninput="filtrarDemandas()"
-              placeholder="Cliente, NF ou Vendedor..."
-              class="input-yase w-full pl-10 pr-4 py-3 rounded-xl text-sm"
-            />
-          </div>
-
-          <!-- Filtro de Data Inicial -->
-          <div class="flex items-center gap-2">
-            <input
-              type="date"
-              id="filtroDataInicio"
-              onchange="filtrarDemandas()"
-              title="Data Inicial"
-              class="input-yase px-3 py-3 rounded-xl text-xs text-slate-300"
-            />
-            <span class="text-slate-500 text-xs font-bold">até</span>
-            <!-- Filtro de Data Final -->
-            <input
-              type="date"
-              id="filtroDataFim"
-              onchange="filtrarDemandas()"
-              title="Data Final"
-              class="input-yase px-3 py-3 rounded-xl text-xs text-slate-300"
-            />
-          </div>
-
-          <!-- Botão Limpar Filtros -->
-          <button
-            onclick="limparFiltrosData()"
-            title="Limpar Filtros"
-            class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3.5 py-3 rounded-xl text-xs font-bold transition-all border border-white/10 flex items-center justify-center"
+          <a
+            href="Dashboard.html"
+            title="Ir para o Dashboard"
+            class="w-8 h-8 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 flex items-center justify-center transition-all shrink-0"
           >
-            <i class="fa-solid fa-rotate-right"></i>
-          </button>
-
-          <!-- Botão Nova Carga -->
-          <button
-            onclick="abrirModalCarga()"
-            class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-6 py-3 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 flex items-center gap-2 transition-all active:scale-95 uppercase tracking-wider whitespace-nowrap ml-auto lg:ml-0"
-          >
-            <i data-lucide="plus-circle" class="w-4 h-4"></i> Nova Carga
-          </button>
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          </a>
         </div>
-      </header>
+      </div>
+    </aside>
 
-      <!-- Kanban Board -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Atrasados -->
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center justify-between px-3">
-            <div class="flex items-center gap-2.5">
-              <div
-                class="w-3 h-3 rounded-full bg-red-500 shadow-lg shadow-red-500/50"
-              ></div>
-              <h3
-                class="font-black text-slate-300 text-xs uppercase tracking-widest"
-              >
-                Atrasados
-              </h3>
-            </div>
-            <span
-              id="countAtraso"
-              class="text-xs font-black text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-0.5 rounded-full"
-              >0</span
-            >
-          </div>
-          <div class="relative group px-1">
+    <!-- CONTEÚDO PRINCIPAL -->
+    <div class="flex-1 min-w-0 p-4 md:p-6">
+      <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header
+          class="glass-card mb-8 p-6 rounded-3xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xl"
+        >
+          <div class="flex items-center gap-4">
+            <!-- Botão para abrir o Aside no Mobile/Tablet -->
             <button
-              onclick="rolarColuna('colunaAtraso', -1)"
-              class="nav-arrow arrow-left"
+              type="button"
+              onclick="alternarAside(true)"
+              class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all"
+              title="Abrir menu"
             >
-              <i class="fa-solid fa-chevron-left text-xs"></i>
+              <i class="fa-solid fa-bars text-base"></i>
             </button>
-            <div id="colunaAtraso" class="status-column"></div>
-            <button
-              onclick="rolarColuna('colunaAtraso', 1)"
-              class="nav-arrow arrow-right"
-            >
-              <i class="fa-solid fa-chevron-right text-xs"></i>
-            </button>
-          </div>
-        </div>
 
-        <!-- Pendentes -->
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center justify-between px-3">
-            <div class="flex items-center gap-2.5">
-              <div
-                class="w-3 h-3 rounded-full bg-amber-500 shadow-lg shadow-amber-500/50"
-              ></div>
-              <h3
-                class="font-black text-slate-300 text-xs uppercase tracking-widest"
-              >
-                Pendentes
-              </h3>
+            <div
+              class="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center text-amber-400"
+            >
+              <i data-lucide="shield-check" class="w-6 h-6"></i>
             </div>
-            <span
-              id="countPendente"
-              class="text-xs font-black text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-0.5 rounded-full"
-              >0</span
-            >
+            <div>
+              <h1 class="text-2xl font-black text-white tracking-wide">
+                YaSe <span class="text-amber-500">PRO</span>
+              </h1>
+              <p
+                class="text-xs text-slate-400 font-semibold uppercase tracking-wider"
+              >
+                Controle de Cargas & Demandas
+              </p>
+            </div>
           </div>
-          <div class="relative group px-1">
-            <button
-              onclick="rolarColuna('colunaPendente', -1)"
-              class="nav-arrow arrow-left"
-            >
-              <i class="fa-solid fa-chevron-left text-xs"></i>
-            </button>
-            <div id="colunaPendente" class="status-column"></div>
-            <button
-              onclick="rolarColuna('colunaPendente', 1)"
-              class="nav-arrow arrow-right"
-            >
-              <i class="fa-solid fa-chevron-right text-xs"></i>
-            </button>
-          </div>
-        </div>
 
-        <!-- Finalizados -->
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center justify-between px-3">
-            <div class="flex items-center gap-2.5">
-              <div
-                class="w-3 h-3 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/50"
-              ></div>
-              <h3
-                class="font-black text-slate-300 text-xs uppercase tracking-widest"
-              >
-                Finalizados
-              </h3>
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Campo de Busca por Texto (Cliente, NF, Vendedor) -->
+            <div class="relative w-full sm:w-64">
+              <i
+                data-lucide="search"
+                class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4"
+              ></i>
+              <input
+                type="text"
+                id="inputBusca"
+                oninput="filtrarDemandas()"
+                placeholder="Cliente, NF ou Vendedor..."
+                class="input-yase w-full pl-10 pr-4 py-3 rounded-xl text-sm"
+              />
             </div>
-            <span
-              id="countConcluido"
-              class="text-xs font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-0.5 rounded-full"
-              >0</span
+
+            <!-- Filtro de Data Inicial -->
+            <div class="flex items-center gap-2">
+              <input
+                type="date"
+                id="filtroDataInicio"
+                onchange="filtrarDemandas()"
+                title="Data Inicial"
+                class="input-yase px-3 py-3 rounded-xl text-xs text-slate-300"
+              />
+              <span class="text-slate-500 text-xs font-bold">até</span>
+              <!-- Filtro de Data Final -->
+              <input
+                type="date"
+                id="filtroDataFim"
+                onchange="filtrarDemandas()"
+                title="Data Final"
+                class="input-yase px-3 py-3 rounded-xl text-xs text-slate-300"
+              />
+            </div>
+
+            <!-- Botão Limpar Filtros -->
+            <button
+              onclick="limparFiltrosData()"
+              title="Limpar Filtros"
+              class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3.5 py-3 rounded-xl text-xs font-bold transition-all border border-white/10 flex items-center justify-center"
             >
+              <i class="fa-solid fa-rotate-right"></i>
+            </button>
+
+            <!-- Botão Nova Carga -->
+            <button
+              onclick="abrirModalCarga()"
+              class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-6 py-3 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 flex items-center gap-2 transition-all active:scale-95 uppercase tracking-wider whitespace-nowrap ml-auto lg:ml-0"
+            >
+              <i data-lucide="plus-circle" class="w-4 h-4"></i> Nova Carga
+            </button>
           </div>
-          <div class="relative group px-1">
-            <button
-              onclick="rolarColuna('colunaConcluido', -1)"
-              class="nav-arrow arrow-left"
-            >
-              <i class="fa-solid fa-chevron-left text-xs"></i>
-            </button>
-            <div id="colunaConcluido" class="status-column"></div>
-            <button
-              onclick="rolarColuna('colunaConcluido', 1)"
-              class="nav-arrow arrow-right"
-            >
-              <i class="fa-solid fa-chevron-right text-xs"></i>
-            </button>
+        </header>
+
+        <!-- Kanban Board -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <!-- Atrasados -->
+          <div class="flex flex-col gap-4">
+            <div class="flex items-center justify-between px-3">
+              <div class="flex items-center gap-2.5">
+                <div
+                  class="w-3 h-3 rounded-full bg-red-500 shadow-lg shadow-red-500/50"
+                ></div>
+                <h3
+                  class="font-black text-slate-300 text-xs uppercase tracking-widest"
+                >
+                  Atrasados
+                </h3>
+              </div>
+              <span
+                id="countAtraso"
+                class="text-xs font-black text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-0.5 rounded-full"
+                >0</span
+              >
+            </div>
+            <div class="relative group px-1">
+              <button
+                onclick="rolarColuna('colunaAtraso', -1)"
+                class="nav-arrow arrow-left"
+              >
+                <i class="fa-solid fa-chevron-left text-xs"></i>
+              </button>
+              <div id="colunaAtraso" class="status-column"></div>
+              <button
+                onclick="rolarColuna('colunaAtraso', 1)"
+                class="nav-arrow arrow-right"
+              >
+                <i class="fa-solid fa-chevron-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Pendentes -->
+          <div class="flex flex-col gap-4">
+            <div class="flex items-center justify-between px-3">
+              <div class="flex items-center gap-2.5">
+                <div
+                  class="w-3 h-3 rounded-full bg-amber-500 shadow-lg shadow-amber-500/50"
+                ></div>
+                <h3
+                  class="font-black text-slate-300 text-xs uppercase tracking-widest"
+                >
+                  Pendentes
+                </h3>
+              </div>
+              <span
+                id="countPendente"
+                class="text-xs font-black text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-0.5 rounded-full"
+                >0</span
+              >
+            </div>
+            <div class="relative group px-1">
+              <button
+                onclick="rolarColuna('colunaPendente', -1)"
+                class="nav-arrow arrow-left"
+              >
+                <i class="fa-solid fa-chevron-left text-xs"></i>
+              </button>
+              <div id="colunaPendente" class="status-column"></div>
+              <button
+                onclick="rolarColuna('colunaPendente', 1)"
+                class="nav-arrow arrow-right"
+              >
+                <i class="fa-solid fa-chevron-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Finalizados -->
+          <div class="flex flex-col gap-4">
+            <div class="flex items-center justify-between px-3">
+              <div class="flex items-center gap-2.5">
+                <div
+                  class="w-3 h-3 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/50"
+                ></div>
+                <h3
+                  class="font-black text-slate-300 text-xs uppercase tracking-widest"
+                >
+                  Finalizados
+                </h3>
+              </div>
+              <span
+                id="countConcluido"
+                class="text-xs font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-0.5 rounded-full"
+                >0</span
+              >
+            </div>
+            <div class="relative group px-1">
+              <button
+                onclick="rolarColuna('colunaConcluido', -1)"
+                class="nav-arrow arrow-left"
+              >
+                <i class="fa-solid fa-chevron-left text-xs"></i>
+              </button>
+              <div id="colunaConcluido" class="status-column"></div>
+              <button
+                onclick="rolarColuna('colunaConcluido', 1)"
+                class="nav-arrow arrow-right"
+              >
+                <i class="fa-solid fa-chevron-right text-xs"></i>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -603,19 +809,125 @@
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
       const sb = supabase.createClient(URL_SB, KEY_SB);
 
+      function limparCnpj(valor) {
+        return String(valor || "").replace(/\D/g, "");
+      }
+
+      const vendedorSessao = JSON.parse(
+        localStorage.getItem("yase_vendedor_logado") || "{}"
+      );
+      const usuarioSessao = JSON.parse(
+        localStorage.getItem("yase_usuario_logado") ||
+          localStorage.getItem("yase_user") ||
+          "{}"
+      );
+
       let empresaIdLogada =
         localStorage.getItem("yase_empresa_id") ||
-        JSON.parse(localStorage.getItem("yase_vendedor_logado") || "{}")
-          .empresa_id ||
+        vendedorSessao.empresa_id ||
+        usuarioSessao.empresa_id ||
         "b6000456-4290-410a-b31c-0c1fc9919f2a";
+
+      let cnpjEmpresaLogada = limparCnpj(
+        localStorage.getItem("yase_empresa_cnpj") ||
+          localStorage.getItem("yase_cnpj") ||
+          vendedorSessao.cnpj ||
+          vendedorSessao.empresa_cnpj ||
+          usuarioSessao.cnpj ||
+          usuarioSessao.empresa_cnpj ||
+          ""
+      );
 
       let todasDemandas = [];
       let itensModalTemp = [];
       let demandaAtualSelecionada = null; // Variável para armazenar a demanda ativa no modal de assinatura
       let dadosEmpresaLogada = {}; // Para armazenar o logo e nome da empresa
 
+      function alternarAside(abrir) {
+        const aside = document.getElementById("menuAside");
+        const backdrop = document.getElementById("backdropAside");
+        if (!aside || !backdrop) return;
+
+        if (abrir) {
+          aside.classList.remove("-translate-x-full");
+          backdrop.classList.remove("hidden");
+        } else {
+          aside.classList.add("-translate-x-full");
+          backdrop.classList.add("hidden");
+        }
+      }
+
+      async function carregarUsuarioLogadoAside() {
+        const nomeEl = document.getElementById("nomeUsuarioLogado");
+        const cargoEl = document.getElementById("cargoUsuarioLogado");
+        const avatarEl = document.getElementById("avatarUsuarioLogado");
+        if (!nomeEl || !cargoEl || !avatarEl) return;
+
+        const vendedorObj = JSON.parse(
+          localStorage.getItem("yase_vendedor_logado") || "{}"
+        );
+        const usuarioObj = JSON.parse(
+          localStorage.getItem("yase_usuario_logado") ||
+            localStorage.getItem("yase_user") ||
+            "{}"
+        );
+
+        let nome =
+          usuarioObj.nome_completo ||
+          usuarioObj.nome ||
+          vendedorObj.nome_completo ||
+          vendedorObj.nome ||
+          localStorage.getItem("yase_usuario_nome") ||
+          localStorage.getItem("usuario_nome") ||
+          "";
+
+        let cargo =
+          usuarioObj.cargo ||
+          usuarioObj.perfil ||
+          usuarioObj.funcao ||
+          (vendedorObj.id ? "Vendedor" : "") ||
+          localStorage.getItem("yase_usuario_cargo") ||
+          "";
+
+        const usuarioId =
+          usuarioObj.id ||
+          vendedorObj.id ||
+          localStorage.getItem("yase_usuario_id");
+
+        if ((!nome || !cargo) && usuarioId) {
+          try {
+            const { data } = await sb
+              .from("usu_arios")
+              .select("nome_completo, cargo, perfil")
+              .eq("id", usuarioId)
+              .single();
+
+            if (data) {
+              nome = nome || data.nome_completo;
+              cargo = cargo || data.cargo || data.perfil;
+            }
+          } catch (err) {
+            console.warn("Não foi possível complementar dados do usuário:", err);
+          }
+        }
+
+        const nomeFinal = (nome || "Usuário Logado").trim();
+        const cargoFinal = (cargo || "Equipe Oficina").trim();
+        const partes = nomeFinal.split(/\s+/).filter(Boolean);
+        const iniciais =
+          partes.length > 1
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : nomeFinal.slice(0, 2).toUpperCase();
+
+        nomeEl.textContent = nomeFinal;
+        nomeEl.title = nomeFinal;
+        cargoEl.textContent = cargoFinal;
+        avatarEl.textContent = iniciais || "US";
+      }
+
       window.addEventListener("DOMContentLoaded", async () => {
         if (window.lucide) lucide.createIcons();
+        await carregarUsuarioLogadoAside();
         await carregarDadosEmpresa();
         await carregarDemandasDoSupabase();
         await carregarVendedoresModal();
@@ -626,12 +938,33 @@
 
       async function carregarDadosEmpresa() {
         try {
-          const { data, error } = await sb
-            .from("empresas")
-            .select("*")
-            .eq("id", empresaIdLogada)
-            .single();
-          if (data) dadosEmpresaLogada = data;
+          if (empresaIdLogada) {
+            const { data } = await sb
+              .from("empresas")
+              .select("*")
+              .eq("id", empresaIdLogada)
+              .single();
+            if (data) {
+              dadosEmpresaLogada = data;
+              if (!cnpjEmpresaLogada && data.cnpj) {
+                cnpjEmpresaLogada = limparCnpj(data.cnpj);
+              }
+            }
+          }
+
+          if (!dadosEmpresaLogada.id && cnpjEmpresaLogada) {
+            const { data: porCnpj } = await sb
+              .from("empresas")
+              .select("*")
+              .eq("cnpj", cnpjEmpresaLogada)
+              .limit(1)
+              .maybeSingle();
+
+            if (porCnpj) {
+              dadosEmpresaLogada = porCnpj;
+              empresaIdLogada = porCnpj.id;
+            }
+          }
         } catch (err) {
           console.error("Erro ao carregar dados da empresa:", err);
         }
@@ -791,9 +1124,6 @@
                     <button onclick="irParaProducao('${d.id}', '${d.nota_fiscal}')" class="w-full bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 text-xs font-black py-2.5 rounded-xl transition-all uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-950/20 active:scale-[0.98]">
                       <i class="fa-solid fa-industry"></i> Ir para Produção
                     </button>
-                    <button onclick="concluirCargaComHora('${d.id}')" class="w-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-black py-2.5 rounded-xl transition-all uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/20 active:scale-[0.98]">
-                      <i class="fa-solid fa-check-circle"></i> Concluir Carga
-                    </button>
                   `
                       : `
                     <button onclick="atualizarStatus('${d.id}', 'pendente')" class="w-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-black py-3 rounded-xl transition-all uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-amber-950/20 active:scale-[0.98]">
@@ -941,27 +1271,6 @@
       function fecharModalAssinatura() {
         document.getElementById("modalAssinatura").classList.add("hidden");
         demandaAtualSelecionada = null;
-      }
-
-      // Função acionada quando o gerente clica em concluir a carga, contabilizando a data/hora exata da oficina
-      async function concluirCargaComHora(idCarga) {
-        const dataHoraAtual = new Date().toISOString();
-        try {
-          const { error } = await sb
-            .from("cargas_demandas")
-            .update({
-              status: "concluido",
-              data_conclusao_oficina: dataHoraAtual,
-            })
-            .eq("id", idCarga);
-
-          if (error) throw error;
-          mostrarToast("Carga concluída! Horário da oficina registrado.");
-          await carregarDemandasDoSupabase();
-        } catch (err) {
-          console.error(err);
-          mostrarToast("Erro ao concluir carga.", "erro");
-        }
       }
 
       // Função que gera e baixa o PDF do pedido a partir do Modal de Assinatura
@@ -1274,8 +1583,9 @@
         mostrarToast("Filtros limpos!");
       }
 
-      function abrirModalCarga() {
+      async function abrirModalCarga() {
         document.getElementById("modalCarga").classList.remove("hidden");
+        await carregarVendedoresModal();
       }
 
       function fecharModalCarga() {
@@ -1284,22 +1594,115 @@
         document.getElementById("containerResumoModal").classList.add("hidden");
       }
 
+      function pertenceAEmpresaLogada(registro) {
+        if (!registro) return false;
+        const regEmpresaId = registro.empresa_id || registro.id_empresa || "";
+        const regCnpj = limparCnpj(
+          registro.cnpj || registro.empresa_cnpj || registro.cnpj_empresa || ""
+        );
+
+        const matchId =
+          Boolean(empresaIdLogada) &&
+          Boolean(regEmpresaId) &&
+          String(regEmpresaId) === String(empresaIdLogada);
+
+        const matchCnpj =
+          Boolean(cnpjEmpresaLogada) &&
+          Boolean(regCnpj) &&
+          regCnpj === cnpjEmpresaLogada;
+
+        return matchId || matchCnpj;
+      }
+
       async function carregarVendedoresModal() {
+        const select = document.getElementById("selectVendedorModal");
+        if (!select) return;
+
+        select.innerHTML = '<option value="">Selecione o vendedor...</option>';
+
         try {
-          const { data } = await sb
-            .from("usu_arios")
-            .select("id, nome_completo")
-            .eq("empresa_id", empresaIdLogada);
-          const select = document.getElementById("selectVendedorModal");
-          select.innerHTML =
-            '<option value="">Selecione o vendedor...</option>';
-          if (data) {
-            data.forEach((v) => {
-              select.innerHTML += `<option value="${v.id}" data-nome="${v.nome_completo}">${v.nome_completo}</option>`;
-            });
+          if (!cnpjEmpresaLogada && !empresaIdLogada) {
+            await carregarDadosEmpresa();
           }
+
+          const candidatos = [];
+
+          // 1) Busca na tabela "vendedores" (quando existir)
+          try {
+            const { data: vendData, error: vendErr } = await sb
+              .from("vendedores")
+              .select("*");
+
+            if (!vendErr && Array.isArray(vendData)) {
+              vendData
+                .filter((v) => pertenceAEmpresaLogada(v) && v.ativo !== false)
+                .forEach((v) => {
+                  const nome =
+                    v.nome_completo || v.nome || v.vendedor_nome || "";
+                  if (nome) {
+                    candidatos.push({
+                      id: v.id || v.usuario_id || nome,
+                      nome: nome.trim(),
+                    });
+                  }
+                });
+            }
+          } catch (e) {
+            console.warn("Tabela vendedores não consultada:", e);
+          }
+
+          // 2) Busca na tabela "usu_arios"
+          try {
+            const { data: userData, error: userErr } = await sb
+              .from("usu_arios")
+              .select("id, empresa_id, nome_completo, status");
+
+            if (!userErr && Array.isArray(userData)) {
+              userData
+                .filter((u) => pertenceAEmpresaLogada(u) && u.status !== "bloqueado")
+                .forEach((u) => {
+                  const nome = u.nome_completo || u.nome || "";
+                  if (nome) {
+                    candidatos.push({
+                      id: u.id || nome,
+                      nome: nome.trim(),
+                    });
+                  }
+                });
+            }
+          } catch (e) {
+            console.warn("Tabela usu_arios não consultada:", e);
+          }
+
+          // Remove duplicados por nome normalizado
+          const unicos = [];
+          const vistos = new Set();
+          candidatos.forEach((item) => {
+            const chave = item.nome.toLowerCase();
+            if (!vistos.has(chave)) {
+              vistos.add(chave);
+              unicos.push(item);
+            }
+          });
+
+          unicos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+          if (unicos.length === 0) {
+            select.innerHTML =
+              '<option value="">Nenhum vendedor cadastrado para este CNPJ</option>';
+            return;
+          }
+
+          unicos.forEach((v) => {
+            const opt = document.createElement("option");
+            opt.value = v.id;
+            opt.setAttribute("data-nome", v.nome);
+            opt.textContent = v.nome;
+            select.appendChild(opt);
+          });
         } catch (err) {
-          console.error(err);
+          console.error("Erro ao carregar vendedores:", err);
+          mostrarToast("Erro ao carregar vendedores do CNPJ.", "erro");
         }
       }
 

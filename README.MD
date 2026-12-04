@@ -136,3 +136,11 @@ Logs: Registrar quem gerou cada anexo e quando (importante para auditorias).
 Este documento é um guia de referência técnica baseado na estrutura atual do YaSe PRO.# Yase-Pro
 # Yase-Pro
 
+## Provisionamento de empresas e autenticação
+
+- `index.html` encaminha para `login.html`; a criação de empresas é feita em `AdminEmpresas.html`.
+- Crie a conta do proprietário no Supabase Auth e configure `OWNER_AUTH_USER_ID` com o ID dessa conta na Vercel.
+- Configure na Vercel `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`. A chave `SERVICE_ROLE` deve permanecer somente no servidor.
+- Revise o esquema real do Supabase antes de aplicar `supabase/migrations/20261203200000_owner_company_provisioning.sql`. A migração pressupõe IDs UUID e as colunas utilizadas em `empresas` e `usu_arios`.
+- Novos usuários da equipe são criados por `api/provision-user.js` com Supabase Auth. Contas legadas são migradas para Auth no primeiro login válido; senhas legadas com menos de 8 caracteres precisarão ser redefinidas.
+

@@ -290,17 +290,16 @@ async function confirmarTrocaUsuario() {
   if (msg) msg.classList.add("hidden");
 
   try {
-    const { data, error } = await _supabase
-      .from("usu_arios")
-      .select("*") 
-      .eq("empresa_id", empresaIdLocal) 
-      .eq("codigo_id", codigo)
-      .eq("senha", senha)
-      .single();
-
-    if (error || !data) {
-      throw new Error("Credenciais inválidas");
-    }
+    const response = await fetch("/api/auth-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ empresaId: empresaIdLocal, codigoId: codigo, senha }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Credenciais inválidas.");
+    const { error: sessionError } = await _supabase.auth.setSession(result.session);
+    if (sessionError) throw sessionError;
+    const data = result.user;
 
     if (data.status === 'bloqueado') {
       if (msg) {
@@ -329,7 +328,7 @@ async function confirmarTrocaUsuario() {
   } catch (err) {
     console.error(err);
     if (msg) {
-      msg.innerText = "ID ou Senha incorretos!";
+      msg.innerText = err?.message || "ID ou Senha incorretos!";
       msg.classList.remove("hidden");
     }
     btn.disabled = false;

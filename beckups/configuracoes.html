@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YaSe PRO - Configurações da Empresa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <style>
+      body {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background-color: #020617;
+        color: white;
+      }
+
+      .glass-card {
+        background: #0f172a;
+        border: 1px solid rgba(51, 65, 85, 0.5);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+      }
+
+      .input-field {
+        background: #1e293b;
+        border: 1px solid #334155;
+        color: white;
+      }
+    </style>
+  </head>
+  <body class="p-6 md:p-12 relative">
+    
+    <!-- CONTÊINER DE ALERTAS MODERNOS (TOAST) -->
+    <div id="toast-container" class="fixed top-6 right-6 z-[99999] flex flex-col gap-3 pointer-events-none"></div>
+
+    <main class="max-w-4xl mx-auto">
+      <div class="flex justify-between items-center mb-10">
+        <div>
+          <button
+            onclick="location.href = 'Dashboard.html'"
+            class="text-neutral-500 hover:text-white mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest transition-all"
+          >
+            <i class="fas fa-arrow-left text-amber-500"></i> Voltar ao Painel
+          </button>
+          <h1 class="text-3xl font-black tracking-tighter text-white">
+            Configurações da <span class="text-amber-500">Empresa</span>
+          </h1>
+        </div>
+        <i class="fas fa-building-circle-gear text-5xl text-white/5"></i>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div class="md:col-span-1 space-y-6">
+          <div class="glass-card p-6 rounded-[2.5rem] text-center">
+            <p
+              class="text-[10px] font-black uppercase text-amber-500 mb-6 tracking-widest"
+            >
+              Logo da Etiqueta
+            </p>
+
+            <!-- Área clicável que abre o explorador de arquivos do PC -->
+            <div
+              onclick="document.getElementById('input_file_logo').click()"
+              class="w-32 h-32 mx-auto bg-white/5 rounded-3xl border-2 border-dashed border-white/10 flex items-center justify-center overflow-hidden mb-6 group relative cursor-pointer hover:border-amber-500/50 transition-all"
+              title="Clique para escolher a logo do computador"
+            >
+              <img
+                id="preview_logo"
+                src=""
+                class="hidden w-full h-full object-contain p-2"
+              />
+              <div
+                id="placeholder_container"
+                class="flex flex-col items-center justify-center"
+              >
+                <i
+                  class="fas fa-cloud-arrow-up text-2xl text-white/20 group-hover:text-amber-500 transition-all mb-1"
+                ></i>
+                <span
+                  class="text-[8px] font-bold text-neutral-400 group-hover:text-amber-500 uppercase"
+                  >Enviar Logo</span
+                >
+              </div>
+            </div>
+
+            <!-- Input de arquivo oculto acionado pelo clique na caixa acima -->
+            <input
+              type="file"
+              id="input_file_logo"
+              accept="image/png, image/jpeg"
+              class="hidden"
+              onchange="processarArquivoLogo(event)"
+            />
+
+            <p class="text-[9px] text-neutral-500 leading-relaxed font-medium">
+              Recomendamos logotipos com fundo transparente (PNG) e boa
+              resolução. Clique na caixa acima para carregar.
+            </p>
+          </div>
+        </div>
+
+        <div class="md:col-span-2 space-y-6">
+          <div class="glass-card p-8 rounded-[2.5rem]">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="md:col-span-2">
+                <label
+                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
+                  >Nome Fantasia (Exibido na Etiqueta)</label
+                >
+                <input
+                  type="text"
+                  id="cfg_nome"
+                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label
+                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
+                  >CNPJ</label
+                >
+                <input
+                  type="text"
+                  id="cfg_cnpj"
+                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label
+                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
+                  >Telefone de Contato</label
+                >
+                <input
+                  type="text"
+                  id="cfg_fone"
+                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                />
+              </div>
+
+              <div class="md:col-span-2">
+                <label
+                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
+                  >Endereço Completo</label
+                >
+                <input
+                  type="text"
+                  id="cfg_endereco"
+                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                />
+              </div>
+
+              <div>
+                <label
+                  class="text-[9px] font-black text-neutral-500 uppercase tracking-widest ml-1 mb-2 block"
+                  >Cidade / UF</label
+                >
+                <input
+                  type="text"
+                  id="cfg_cidade"
+                  class="input-field w-full h-12 px-4 rounded-2xl font-bold"
+                />
+              </div>
+
+              <div class="flex items-end">
+                <button
+                  onclick="salvarDados()"
+                  class="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-4 rounded-2xl text-[10px] uppercase tracking-widest shadow-xl shadow-amber-500/20 transition-all cursor-pointer"
+                >
+                  <i class="fas fa-check-circle mr-2"></i> Atualizar Identidade
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+<script>
+      let logoBase64Temp = "";
+      let empresaIdAtual = null;
+
+      // Inicialização do Supabase
+      const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
+      const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+ 
+      const db = window.supabase && window.supabase.createClient 
+        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) 
+        : window.supabase;
+
+      // Função para exibir alertas flutuantes (Toast)
+      function mostrarAlerta(mensagem, tipo = 'sucesso') {
+        const container = document.getElementById('toast-container');
+        const alertBox = document.createElement('div');
+        
+        const isSucesso = tipo === 'sucesso';
+        const bgClass = isSucesso ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200' : 'bg-rose-950/90 border-rose-500/50 text-rose-200';
+        const icon = isSucesso ? 'fa-circle-check text-emerald-400' : 'fa-triangle-exclamation text-rose-400';
+
+        alertBox.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${bgClass}`;
+        alertBox.innerHTML = `
+          <i class="fas ${icon} text-lg"></i>
+          <span class="text-xs font-bold tracking-wide">${mensagem}</span>
+        `;
+
+        container.appendChild(alertBox);
+
+        setTimeout(() => {
+          alertBox.classList.remove('translate-x-10', 'opacity-0');
+        }, 10);
+
+        setTimeout(() => {
+          alertBox.classList.add('translate-x-10', 'opacity-0');
+          setTimeout(() => alertBox.remove(), 300);
+        }, 3500);
+      }
+
+      // Carrega os dados estritamente usando o ID da empresa guardado no login
+      window.onload = async () => {
+        try {
+          if (!db || typeof db.from !== 'function') return;
+
+          // Pega o UUID exato da empresa que acabou de fazer login
+          empresaIdAtual = localStorage.getItem('empresa_id');
+
+          if (!empresaIdAtual) {
+            mostrarAlerta("Sessão da empresa não encontrada. Faça login novamente!", "erro");
+            return;
+          }
+
+          // Busca direto na tabela 'empresas' pelo ID único vinculado ao login
+          const { data, error } = await db
+            .from('empresas')
+            .select('*')
+            .eq('id', empresaIdAtual)
+            .maybeSingle();
+
+          if (!error && data) {
+            document.getElementById("cfg_nome").value = data.nome_fantasia || "";
+            document.getElementById("cfg_cnpj").value = data.cnpj || "";
+            document.getElementById("cfg_endereco").value = data.endereco || "";
+            document.getElementById("cfg_cidade").value = data.cidade || "";
+            document.getElementById("cfg_fone").value = data.telefone || "";
+
+            if (data.logo) {
+              logoBase64Temp = data.logo;
+              const img = document.getElementById("preview_logo");
+              img.src = data.logo;
+              img.classList.remove("hidden");
+              document.getElementById("placeholder_container").classList.add("hidden");
+            }
+          }
+        } catch (err) {
+          console.error("Erro ao carregar dados da empresa:", err);
+        }
+      };
+
+      // Função para ler a logo e converter para Base64
+      function processarArquivoLogo(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          const img = new Image();
+          img.onload = function () {
+            const canvas = document.createElement("canvas");
+            let width = img.width;
+            let height = img.height;
+            const maxDimension = 300;
+
+            if (width > height) {
+              if (width > maxDimension) {
+                height *= maxDimension / width;
+                width = maxDimension;
+              }
+            } else {
+              if (height > maxDimension) {
+                width *= maxDimension / height;
+                height = maxDimension;
+              }
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+
+            logoBase64Temp = canvas.toDataURL("image/png");
+
+            const previewImg = document.getElementById("preview_logo");
+            previewImg.src = logoBase64Temp;
+            previewImg.classList.remove("hidden");
+            document.getElementById("placeholder_container").classList.add("hidden");
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+        event.target.value = "";
+      }
+
+      // Salva os dados na nuvem vinculados exclusivamente à empresa logada
+      async function salvarDados() {
+        try {
+          const nomeVal = document.getElementById("cfg_nome").value.trim();
+          const cnpjVal = document.getElementById("cfg_cnpj").value.trim();
+          const enderecoVal = document.getElementById("cfg_endereco").value.trim();
+          const cidadeVal = document.getElementById("cfg_cidade").value.trim();
+          const foneVal = document.getElementById("cfg_fone").value.trim();
+
+          if (!empresaIdAtual) {
+            mostrarAlerta("ID da empresa não localizado na sessão!", "erro");
+            return;
+          }
+
+          const dadosParaSupabase = {
+            cnpj: cnpjVal,
+            nome_fantasia: nomeVal,
+            endereco: enderecoVal,
+            cidade: cidadeVal,
+            telefone: foneVal,
+            logo: logoBase64Temp
+          };
+
+          if (db && typeof db.from === 'function') {
+            const { error } = await db
+              .from('empresas')
+              .update(dadosParaSupabase)
+              .eq('id', empresaIdAtual);
+
+            if (error) throw error;
+          }
+
+          // Atualiza também o nome da empresa na sessão caso tenha sido alterado
+          localStorage.setItem('nome_empresa', nomeVal);
+          localStorage.setItem('user_cnpj', cnpjVal);
+
+          mostrarAlerta("Identidade da empresa atualizada com sucesso!", "sucesso");
+
+        } catch (error) {
+          console.error("Erro ao salvar:", error);
+          mostrarAlerta("Erro ao salvar dados no banco!", "erro");
+        }
+      }
+    </script>
+  </body>
+</html>

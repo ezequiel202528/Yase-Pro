@@ -43,20 +43,15 @@
         </div>
       </div>
 
-      <!-- Passo 2: Selecionar Vendedor (Carregado Dinamicamente) -->
+      <!-- Passo 2: Código do vendedor -->
       <div>
-        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Selecionar Vendedor</label>
+        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Código do vendedor</label>
         <div class="relative">
           <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500">
             <i class="fa-solid fa-user-tie"></i>
           </span>
-          <select id="selectVendedor" disabled required
-                  class="login-input w-full h-12 pl-11 pr-4 rounded-xl text-sm appearance-none disabled:opacity-50 disabled:cursor-not-allowed">
-            <option value="">Primeiro digite o CNPJ...</option>
-          </select>
-          <span class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-500">
-            <i class="fa-solid fa-chevron-down text-xs"></i>
-          </span>
+          <input type="text" id="codigoVendedor" autocomplete="username" required
+                 class="login-input w-full h-12 pl-11 pr-4 rounded-xl text-sm">
         </div>
       </div>
 
@@ -232,114 +227,42 @@
     const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
     const sb = supabase.createClient(URL_SB, KEY_SB);
 
-    let empresaCacheId = null;
-    let vendedoresLista = [];
+    const cnpjParam = new URLSearchParams(window.location.search).get("cnpj");
+    if (cnpjParam) document.getElementById("cnpjEmpresa").value = cnpjParam;
 
-    // Função centralizada para buscar empresa e preencher os vendedores
-    async function carregarVendedoresPorCnpj(cnpjBruto) {
-      const cnpjLimpo = cnpjBruto.replace(/\D/g, '');
-      if (!cnpjLimpo) return;
-
-      try {
-        // 1. Busca a empresa pelo CNPJ limpo na tabela 'empresas'
-        const { data: empresaData, error: empresaErr } = await sb
-          .from("empresas")
-          .select("id")
-          .eq("cnpj", cnpjLimpo)
-          .single();
-
-        if (empresaErr || !empresaData) {
-          throw new Error("Empresa não encontrada com este CNPJ.");
-        }
-
-        empresaCacheId = empresaData.id;
-
-        // 2. Busca todos os usuários daquela empresa que possuem cargo de Vendedor
-        const { data: usuariosData, error: usuariosErr } = await sb
-          .from("usu_arios")
-          .select("*")
-          .eq("empresa_id", empresaCacheId)
-          .or('nivel_permissao.ilike.%vendedor%');
-
-        if (usuariosErr) throw usuariosErr;
-
-        vendedoresLista = usuariosData || [];
-        const select = document.getElementById("selectVendedor");
-        select.innerHTML = '<option value="">Selecione o seu nome...</option>';
-
-        if (vendedoresLista.length === 0) {
-          select.disabled = true;
-          mostrarToast("⚠️ Nenhum vendedor registado para este CNPJ.", "erro");
-          return;
-        }
-
-        vendedoresLista.forEach(v => {
-          select.innerHTML += `<option value="${v.id}">${v.nome_completo} (${v.nivel_permissao})</option>`;
-        });
-
-        select.disabled = false;
-        mostrarToast("✅ Empresa identificada com sucesso!");
-
-      } catch (err) {
-        console.error(err);
-        document.getElementById("selectVendedor").innerHTML = '<option value="">CNPJ inválido ou sem vendedores...</option>';
-        document.getElementById("selectVendedor").disabled = true;
-        mostrarToast("❌ " + (err.message || "Erro ao localizar empresa."), "erro");
-      }
-    }
-
-    // Listener para quando o usuário digitar ou alterar o CNPJ manualmente
-    document.getElementById("cnpjEmpresa").addEventListener("blur", async (e) => {
-      const cnpjDigitado = e.target.value.trim();
-      if (cnpjDigitado) {
-        mostrarToast("A procurar empresa...", "sucesso");
-        await carregarVendedoresPorCnpj(cnpjDigitado);
-      }
-    });
-
-    // Assim que a página abre, verifica se veio um CNPJ na URL (via WhatsApp)
-    window.addEventListener("DOMContentLoaded", async () => {
-      const params = new URLSearchParams(window.location.search);
-      const cnpjParam = params.get("cnpj");
-
-      if (cnpjParam) {
-        const inputCnpj = document.getElementById("cnpjEmpresa");
-        inputCnpj.value = cnpjParam;
-        await carregarVendedoresPorCnpj(cnpjParam);
-      }
-    });
-
-    // Ação do Botão de Entrar
     document.getElementById("formLoginVendedor").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const vendedorId = document.getElementById("selectVendedor").value;
+      const cnpj = document.getElementById("cnpjEmpresa").value.replace(/\D/g, "");
+      const codigoId = document.getElementById("codigoVendedor").value.trim();
       const senhaDigitada = document.getElementById("senhaVendedor").value;
+      const button = document.getElementById("btnEntrar");
+      button.disabled = true;
 
-      if (!vendedorId) {
-        mostrarToast("❌ Selecione um vendedor.", "erro");
-        return;
+      try {
+        const response = await fetch("/api/auth-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cnpj, codigoId, senha: senhaDigitada, portal: "seller" }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "CNPJ, código ou senha inválidos.");
+
+        const { error: sessionError } = await sb.auth.setSession(result.session);
+        if (sessionError) throw sessionError;
+
+        const vendedor = { ...result.user, empresa_id: result.company.id };
+        localStorage.setItem("yase_vendedor_logado", JSON.stringify(vendedor));
+        localStorage.setItem("yase_empresa_id", result.company.id);
+        mostrarToast("✅ Login efetuado com sucesso! A redirecionar...");
+
+        setTimeout(() => {
+          window.location.href = "PainelVendedor.html";
+        }, 1000);
+      } catch (err) {
+        mostrarToast("❌ " + (err.message || "Não foi possível autenticar."), "erro");
+      } finally {
+        button.disabled = false;
       }
-
-      const vendedorSelecionado = vendedoresLista.find(v => v.id == vendedorId);
-
-      if (!vendedorSelecionado) {
-        mostrarToast("❌ Vendedor não encontrado.", "erro");
-        return;
-      }
-
-      if (vendedorSelecionado.senha !== senhaDigitada) {
-        mostrarToast("❌ Palavra-passe incorreta.", "erro");
-        return;
-      }
-
-      localStorage.setItem("yase_vendedor_logado", JSON.stringify(vendedorSelecionado));
-      localStorage.setItem("yase_empresa_id", empresaCacheId);
-
-      mostrarToast("✅ Login efetuado com sucesso! A redirecionar...");
-
-      setTimeout(() => {
-        window.location.href = "PainelVendedor.html"; 
-      }, 1000);
     });
 
     // Função para mostrar/esconder senha

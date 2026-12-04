@@ -170,10 +170,39 @@ window.addEventListener("DOMContentLoaded", () => {
  * - Até 5 anos atrás: Nível 2 (Manutenção de 2º Grau)
  * - Acima de 5 anos: Nível 1 (Inspeção)
  */
+function atualizarChecklistPneumaticoCO2() {
+  const tipoRaw = (document.getElementById("tipo_carga")?.value || "")
+    .replace(/₂/g, "2")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+  const ehCO2 = tipoRaw.includes("CO2") || tipoRaw.includes("DIOXIDO");
+  const chkPneumMano = document.getElementById("check_ens_pneum_manometro");
+
+  if (chkPneumMano) {
+    chkPneumMano.disabled = ehCO2;
+    if (ehCO2) chkPneumMano.checked = false;
+
+    const label = chkPneumMano.closest("label");
+    if (label) {
+      label.classList.toggle("opacity-50", ehCO2);
+      label.classList.toggle("cursor-not-allowed", ehCO2);
+      if (ehCO2) {
+        label.title = "Não aplicável para extintores de CO₂";
+      } else {
+        label.removeAttribute("title");
+      }
+    }
+  }
+
+  return ehCO2;
+}
+
 function definirNivelPeloReteste() {
   const campoReteste = document.getElementById("ult_reteste");
   const valorInformado = campoReteste.value;
   const anoAtual = new Date().getFullYear(); // 2026
+  const ehCO2 = atualizarChecklistPneumaticoCO2();
 
   const checkboxes = document.querySelectorAll(".custom-checkbox");
   const getCheck = (texto) =>
@@ -181,7 +210,7 @@ function definirNivelPeloReteste() {
       c.nextElementSibling?.textContent.includes(texto),
     );
 
-  const chkPneumMano = getCheck("Ens. Pneum. Manômetro");
+  const chkPneumMano = document.getElementById("check_ens_pneum_manometro");
   const chkPneumValv = getCheck("Ens. Pneum. Válvula");
   const chkHidroValv = getCheck("Ens. Hidrost. Válvula");
   const chkHidroMang = getCheck("Ens. Hidrost. Mangueira");
@@ -206,7 +235,7 @@ function definirNivelPeloReteste() {
       setLevel(3);
 
       // Marca Inspeções
-      if (chkPneumMano) chkPneumMano.checked = true;
+      if (!ehCO2 && chkPneumMano) chkPneumMano.checked = true;
       if (chkPneumValv) chkPneumValv.checked = true;
       if (chkHidroValv) chkHidroValv.checked = true;
       if (chkHidroMang) chkHidroMang.checked = true;
@@ -218,7 +247,7 @@ function definirNivelPeloReteste() {
     // REGRA NÍVEL 2: Entre 1 e 4 anos de diferença
     else if (diferencaAnos > 0 && diferencaAnos < 5) {
       setLevel(2);
-      if (chkPneumMano) chkPneumMano.checked = true;
+      if (!ehCO2 && chkPneumMano) chkPneumMano.checked = true;
       if (chkPneumValv) chkPneumValv.checked = true;
     }
 
@@ -286,5 +315,6 @@ window.validarAnoReteste = validarAnoReteste;
 window.fecharModalErroReteste = fecharModalErroReteste;
 window.calcularDatasAutomaticas = calcularDatasAutomaticas;
 window.definirNivelPeloReteste = definirNivelPeloReteste;
+window.atualizarChecklistPneumaticoCO2 = atualizarChecklistPneumaticoCO2;
 window.setLevel = setLevel;
 window.atualizarBadgeComponentes = atualizarBadgeComponentes;

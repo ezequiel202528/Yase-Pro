@@ -1,31 +1,77 @@
-async function gerarRelatorioSaida() {
-  // Busca as referências no momento do clique, garantindo que o banco já carregou
+async function gerarRelatorioSaida(
+  osSolicitada = window.currentOS,
+  itensPreCarregados = null,
+  responsavel = null,
+) {
+  const usarItensPreCarregados = Array.isArray(itensPreCarregados);
   const _supabase = window._supabase || null;
-  if (!_supabase) {
+  if (!_supabase && !usarItensPreCarregados) {
     alert("Sistema não conectado. Aguarde um momento e tente novamente.");
     return;
   }
 
-  const currentOS = window.currentOS;
+  const currentOS = String(osSolicitada ?? "").trim();
+  if (!currentOS) {
+    alert("Informe uma Ordem de Serviço para gerar o laudo.");
+    return;
+  }
 
-  const { data: itens, error } = await _supabase
-    .from("itens_os")
-    .select("*")
-    .eq("os_number", currentOS);
+  let itens = itensPreCarregados;
+  if (!usarItensPreCarregados) {
+    let query = _supabase
+      .from("itens_os")
+      .select("*")
+      .eq("os_number", currentOS);
+    const empresaId = localStorage.getItem("empresa_id");
+    if (empresaId) query = query.eq("empresa_id", empresaId);
 
-  if (error || !itens || itens.length === 0) {
-    alert("Nenhum item encontrado para esta OS.");
+    const { data, error } = await query.order("created_at", { ascending: true });
+    if (error) {
+      console.error("Erro ao buscar itens para o laudo técnico:", error);
+      alert("Não foi possível buscar os itens desta OS.");
+      return;
+    }
+    itens = data || [];
+  }
+
+  const itensDaOS = (itens || []).filter(
+    (item) => String(item.os_number ?? "").trim() === currentOS,
+  );
+  if (itensDaOS.length === 0) {
+    alert(`Nenhum item encontrado para a OS ${currentOS}.`);
     return;
   }
 
   const janelaImpressao = window.open("", "", "width=1400,height=900");
+  if (!janelaImpressao) {
+    alert("Permita a abertura de janelas pop-up para gerar o laudo.");
+    return;
+  }
+
+  const escaparHTML = (valor) =>
+    String(valor ?? "-").replace(/[&<>"']/g, (caractere) => {
+      const entidades = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      };
+      return entidades[caractere];
+    });
+  const osEscapada = escaparHTML(currentOS);
+  const responsavelLaudo = escaparHTML(
+    responsavel ||
+      document.getElementById("userName")?.innerText ||
+      "RESPONSÁVEL TÉCNICO",
+  );
 
   const html = `
     <!DOCTYPE html>
     <html lang="pt-br">
     <head>
       <meta charset="UTF-8">
-      <title>Relatório Técnico - OS ${currentOS}</title>
+      <title>Relatório Técnico - OS ${osEscapada}</title>
       <script src="https://cdn.tailwindcss.com"></script>
       <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
       <style>
@@ -53,7 +99,7 @@ async function gerarRelatorioSaida() {
         </div>
         <div class="text-right">
           <div class="text-[10px] font-bold text-slate-400 uppercase">Ordem de Serviço</div>
-          <div class="text-2xl font-black text-slate-900">#${currentOS}</div>
+          <div class="text-2xl font-black text-slate-900">#${osEscapada}</div>
           <div class="text-[8px] text-slate-500 font-medium">${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR")}</div>
         </div>
       </div>
@@ -91,38 +137,58 @@ async function gerarRelatorioSaida() {
           </tr>
         </thead>
         <tbody>
-          ${itens
+          ${itensDaOS
             .map((item) => {
               const volume = parseFloat(item.vol_litros) || 0;
               const pVazio = parseFloat(item.p_cil_vazio_kg) || 0;
               const tara = parseFloat(item.tara_cilindro) || 0;
-              const perdaMassa =
-                tara > 0 ? (((tara - pVazio) / tara) * 100).toFixed(2) : "0.00";
+              const perdaSalva = parseFloat(
+                String(item.perda_massa_porcent || "").replace("%", "").replace(",", "."),
+              );
+              const perdaMassa = Number.isFinite(perdaSalva)
+                ? perdaSalva.toFixed(2)
+                : tara > 0
+                  ? ((Math.abs(tara - pVazio) / tara) * 100).toFixed(2)
+                  : "0.00";
               const capMax = volume > 0 ? (volume * 0.68).toFixed(2) : "-";
+              const resultado = String(
+                item.status_servico || item.status || "NÃO INFORMADO",
+              );
+              const resultadoUpper = resultado.toUpperCase();
+              const classeResultado =
+                resultadoUpper === "APROVADO" || resultadoUpper === "APR"
+                  ? "badge-apr"
+                  : resultadoUpper === "REPROVADO" || resultadoUpper === "REP"
+                    ? "badge-rep"
+                    : "";
+              const selo =
+                item.prefixo_selo && item.selo_inmetro
+                  ? `${item.prefixo_selo}-${item.selo_inmetro}`
+                  : item.selo_inmetro ?? item.num_selo ?? "-";
 
               return `
             <tr>
-              <td class="mono text-slate-400">${item.os_number || currentOS}</td>
-              <td class="font-medium">${item.data_abertura || "-"}</td>
-              <td class="text-left font-bold text-slate-700 truncate">${item.razao_social || "CLIENTE NÃO IDENTIFICADO"}</td>
-              <td class="font-black text-slate-900 bg-slate-50/50">${item.nr_cilindro || "-"}</td>
-              <td>${item.tipo_carga || "-"}</td>
-              <td>${item.capacidade || "-"}</td>
-              <td class="font-bold">3</td>
-              <td class="mono text-blue-600">${item.num_selo || "-"}</td>
-              <td>${item.ult_reteste || "-"}</td>
-              <td class="highlight-red">${item.prox_reteste || "-"}</td>
-              <td><span class="badge-apr">APR</span></td>
-              <td class="mono">${item.tara_cilindro || "-"}</td>
-              <td class="mono">${item.p_cil_vazio_kg || "-"}</td>
-              <td class="mono">${item.peso_cheio || "-"}</td>
+              <td class="mono text-slate-400">${osEscapada}</td>
+              <td class="font-medium">${escaparHTML(item.data_abertura || item.created_at || "-")}</td>
+              <td class="text-left font-bold text-slate-700 truncate">${escaparHTML(item.razao_social || "CLIENTE NÃO IDENTIFICADO")}</td>
+              <td class="font-black text-slate-900 bg-slate-50/50">${escaparHTML(item.nr_cilindro || "-")}</td>
+              <td>${escaparHTML(item.tipo_carga || "-")}</td>
+              <td>${escaparHTML(item.capacidade || "-")}</td>
+              <td class="font-bold">${escaparHTML(item.nivel_manutencao ?? "3")}</td>
+              <td class="mono text-blue-600">${escaparHTML(selo)}</td>
+              <td>${escaparHTML(item.ult_reteste || "-")}</td>
+              <td class="highlight-red">${escaparHTML(item.prox_reteste || "-")}</td>
+              <td><span class="${classeResultado}">${escaparHTML(resultado)}</span></td>
+              <td class="mono">${escaparHTML(item.tara_cilindro || "-")}</td>
+              <td class="mono">${escaparHTML(item.p_cil_vazio_kg || "-")}</td>
+              <td class="mono">${escaparHTML(item.p_cheio_valvula ?? item.peso_cheio ?? "-")}</td>
               <td class="mono ${parseFloat(perdaMassa) > 10 ? "highlight-red" : ""}">${perdaMassa}%</td>
               <td class="mono font-bold">${capMax}</td>
-              <td class="mono">${item.vol_litros || "-"}</td>
-              <td class="font-bold text-slate-400">${item.p_trabalho_pnc || "1.0"}</td>
-              <td class="font-bold text-rose-600">${item.ep_ensaio || "-"}</td>
-              <td class="mono">${item.et_ensaio || "-"}</td>
-              <td class="font-black text-blue-600">${item.ep_porcent_final || "-"}%</td>
+              <td class="mono">${escaparHTML(item.vol_litros || "-")}</td>
+              <td class="font-bold text-slate-400">${escaparHTML(item.p_trabalho_pnc || "1.0")}</td>
+              <td class="font-bold text-rose-600">${escaparHTML(item.ep_ensaio || "-")}</td>
+              <td class="mono">${escaparHTML(item.et_ensaio || "-")}</td>
+              <td class="font-black text-blue-600">${escaparHTML(item.ep_porcent_final || "-")}%</td>
             </tr>
           `;
             })
@@ -133,7 +199,7 @@ async function gerarRelatorioSaida() {
       <div class="mt-12 flex justify-between items-center px-10">
         <div class="text-center">
           <div class="w-48 border-b border-slate-300 mb-2"></div>
-          <p class="text-[8px] font-black uppercase text-slate-900">${document.getElementById("userName")?.innerText || "RESPONSÁVEL TÉCNICO"}</p>
+          <p class="text-[8px] font-black uppercase text-slate-900">${responsavelLaudo}</p>
           <p class="text-[6px] font-bold text-slate-400 tracking-widest uppercase">Assinatura Digitalizada</p>
         </div>
         <div class="flex flex-col items-center opacity-30">

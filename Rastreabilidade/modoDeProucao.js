@@ -3,6 +3,14 @@
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const cargaId = urlParams.get('cargaId');
+    const notaFiscal = urlParams.get('nf');
+    if (cargaId) {
+        localStorage.setItem('active_carga_id', cargaId);
+        localStorage.setItem('active_nf', notaFiscal || '');
+    }
+
     // 1. Controle de Abertura e Fechamento do Modal de Configurações
     const btnAbrir = document.getElementById('btnConfigRegistro');
     const modal = document.getElementById('modalConfiguracoes');
@@ -41,6 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 2. Inicialização dos estados ao carregar a página
     atualizarIndicadorModo();
+    renderizarCardDemandaAtivaAside();
 });
 
 
@@ -109,9 +118,54 @@ async function atualizarIndicadorModo() {
 
 
 // 4. Controle de Exclusividade Mútua em Tempo Real (Efeito Gangorra)
+// function selecionarModoRegistro(modo, ativar) {
+//     const switchBalcao = document.getElementById('switchModoBalcao');
+//     const switchDemanda = document.getElementById('switchModoDemanda');
+
+//     if (modo === 'balcao') {
+//         if (ativar) {
+//             // Ligou o Balcão -> Força a Demanda a desligar visualmente e no storage
+//             localStorage.setItem('modo_balcao_ativo', 'true');
+//             if (switchBalcao) switchBalcao.checked = true;
+//             if (switchDemanda) switchDemanda.checked = false;
+//             console.log("🛒 Modo Balcão ATIVADO. Modo Demanda puxado para desligado.");
+//         } else {
+//             // Se tentou desligar o balcão manualmente, força a demanda a ligar (nunca ficam os dois desligados)
+//             localStorage.removeItem('modo_balcao_ativo');
+//             if (switchBalcao) switchBalcao.checked = false;
+//             if (switchDemanda) switchDemanda.checked = true;
+//             console.log("🔒 Modo Balcão DESATIVADO. Retornando para Modo Demanda.");
+//         }
+//     } else if (modo === 'demanda') {
+//         if (ativar) {
+//             // Ligou a Demanda -> Força o Balcão a desligar visualmente e no storage
+//             localStorage.removeItem('modo_balcao_ativo');
+//             if (switchBalcao) switchBalcao.checked = false;
+//             if (switchDemanda) switchDemanda.checked = true;
+//             console.log("📦 Modo Demanda ATIVADO. Modo Balcão puxado para desligado.");
+//         } else {
+//             // Se tentou desligar a demanda manualmente, força o balcão a ligar
+//             localStorage.setItem('modo_balcao_ativo', 'true');
+//             if (switchBalcao) switchBalcao.checked = true;
+//             if (switchDemanda) switchDemanda.checked = false;
+//             console.log("🛒 Modo Demanda DESATIVADO. Alternado para Modo Balcão.");
+//         }
+//     }
+
+//     if (typeof renderizarCardDemandaAtivaAside === "function") {
+//         renderizarCardDemandaAtivaAside();
+//     }
+    
+//     // Atualiza a tela, os textos e as cores dos cards em tempo real
+//     atualizarIndicadorModo();
+// }
+// window.selecionarModoRegistro = selecionarModoRegistro;
+
+// 4. Controle de Exclusividade Mútua em Tempo Real (Efeito Gangorra)
 function selecionarModoRegistro(modo, ativar) {
     const switchBalcao = document.getElementById('switchModoBalcao');
     const switchDemanda = document.getElementById('switchModoDemanda');
+    const containerPedido = document.getElementById('containerPedidoAtivo'); // <--- Linha mantida/adicionada
 
     if (modo === 'balcao') {
         if (ativar) {
@@ -143,6 +197,25 @@ function selecionarModoRegistro(modo, ativar) {
         }
     }
 
+    // ⚡ ADIÇÃO CIRÚRGICA: Limpa o card do meio instantaneamente no clique
+    if (containerPedido) {
+        const isBalcaoAgora = localStorage.getItem('modo_balcao_ativo') === 'true';
+        if (isBalcaoAgora) {
+            containerPedido.innerHTML = `
+                <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-2xl text-center shadow-inner">
+                    <span class="text-[9px] text-amber-400 uppercase font-black tracking-widest block">🛒 MODO BALCÃO ATIVO</span>
+                    <span class="text-[10px] text-slate-300 font-medium block mt-1">Lançamento avulso (A demanda principal está pausada).</span>
+                </div>
+            `;
+        } else {
+            containerPedido.innerHTML = `
+                <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center">
+                    <span class="text-[9px] text-slate-500 uppercase font-bold">Carregando demanda...</span>
+                </div>
+            `;
+        }
+    }
+
     if (typeof renderizarCardDemandaAtivaAside === "function") {
         renderizarCardDemandaAtivaAside();
     }
@@ -152,6 +225,10 @@ function selecionarModoRegistro(modo, ativar) {
 }
 
 window.selecionarModoRegistro = selecionarModoRegistro;
+
+
+
+
 
 // 4. Controle Único do Switch de Modo Balcão (Persistente)
 function toggleModoBalcao(checkbox) {
@@ -169,10 +246,130 @@ function toggleModoBalcao(checkbox) {
     atualizarIndicadorModo();
 }
 
+async function renderizarCardDemandaAtivaAside() {
+    const activeCargaId = localStorage.getItem('active_carga_id');
+    const container = document.getElementById('containerPedidoAtivo');
+    const modoBalcaoAtivo = localStorage.getItem('modo_balcao_ativo') === 'true';
+    
+    if (!container) return;
+
+    // Se o Modo Balcão estiver ligado, exibe o aviso do balcão imediatamente
+    if (modoBalcaoAtivo) {
+        container.innerHTML = `
+            <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-2xl text-center shadow-inner">
+                <span class="text-[9px] text-amber-400 uppercase font-black tracking-widest block">🛒 MODO BALCÃO ATIVO</span>
+                <span class="text-[10px] text-slate-300 font-medium block mt-1">Lançamento avulso (A demanda principal está pausada).</span>
+            </div>
+        `;
+        return;
+    }
+
+    if (!activeCargaId) {
+        container.innerHTML = `
+            <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center">
+                <span class="text-[9px] text-slate-500 uppercase font-bold">Nenhuma carga vinculada.</span>
+            </div>
+        `;
+        return;
+    }
+
+    try {
+        const _supabase = window._supabase;
+        if (!_supabase) {
+            // Se o Supabase ainda estiver carregando, tenta re-tentar em instantes
+            setTimeout(renderizarCardDemandaAtivaAside, 300);
+            return;
+        }
+
+        const { data: carga, error } = await _supabase.from('cargas_demandas').select('*').eq('id', activeCargaId).maybeSingle();
+        if (error || !carga) throw error;
+
+        const { data: itensLancados, error: errItens } = await _supabase
+            .from('itens_os')
+            .select('tipo_carga, capacidade, carga_id')
+            .eq('empresa_id', localStorage.getItem('empresa_id') || '1')
+            .eq('carga_id', activeCargaId);
+
+        if (errItens) throw errItens;
+
+        let htmlItensUnificados = '';
+        let totalGeralMeta = 0;
+        let totalGeralRealizado = 0;
+
+        (carga.itens || []).forEach(itemDemanda => {
+            const demandaTipoNorma = (itemDemanda.tipo || "").toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+            const realizadosDesteTipo = (itensLancados || []).filter(lancado => {
+                const tipoReg = (lancado.tipo_carga || "").toUpperCase();
+                const capReg = (lancado.capacidade || "").toUpperCase();
+                const chaveLancada = `${tipoReg}${capReg}`.replace(/[^A-Z0-9]/g, '');
+                return chaveLancada === demandaTipoNorma;
+            }).length;
+
+            const metaDesteTipo = itemDemanda.qtd || 0;
+            totalGeralMeta += metaDesteTipo;
+            totalGeralRealizado += realizadosDesteTipo;
+
+            const restam = Math.max(0, metaDesteTipo - realizadosDesteTipo);
+            const completo = realizadosDesteTipo >= metaDesteTipo;
+
+            htmlItensUnificados += `
+                <div class="flex items-center justify-between text-[11px] py-2 px-2.5 bg-slate-950/80 rounded-xl border ${completo ? 'border-emerald-500/20 bg-emerald-950/10' : 'border-white/5'} mb-1.5 last:mb-0">
+                    <span class="text-white font-bold tracking-tight pr-2 flex-1 break-words">• ${itemDemanda.tipo}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-[10px] font-black ${completo ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20' : 'text-amber-400 bg-amber-500/10 border border-amber-500/20'} px-2 py-0.5 rounded-lg">
+                            ${realizadosDesteTipo}/${metaDesteTipo}x
+                        </span>
+                        ${!completo ? `
+                            <span class="text-[9px] font-bold text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20">
+                                Falta: ${restam}
+                            </span>
+                        ` : `
+                            <span class="text-[9px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">✓</span>
+                        `}
+                    </div>
+                </div>
+            `;
+        });
+
+        const progressoGeral = totalGeralMeta > 0 ? Math.min(Math.round((totalGeralRealizado / totalGeralMeta) * 100), 100) : 0;
+        const isCargaConcluida = totalGeralRealizado >= totalGeralMeta || carga.status === 'concluido';
+
+        container.innerHTML = `
+            <div class="bg-slate-900 border ${isCargaConcluida ? 'border-emerald-500/30' : 'border-amber-500/30'} p-3.5 rounded-2xl shadow-inner space-y-2.5">
+                <div class="flex justify-between items-center">
+                    <span class="text-[9px] font-black ${isCargaConcluida ? 'text-emerald-400 bg-emerald-500/10' : 'text-amber-400 bg-amber-500/10'} px-2 py-0.5 rounded uppercase tracking-wider">
+                        ${isCargaConcluida ? 'CONCLUÍDO' : 'EM ANDAMENTO'}
+                    </span>
+                    <span class="text-[9px] text-slate-400 font-mono font-bold">${progressoGeral}%</span>
+                </div>
+
+                <div>
+                    <div class="text-xs font-black text-white tracking-tight">NF: ${carga.nota_fiscal}</div>
+                    <div class="text-[10px] text-amber-500 font-medium truncate">${carga.cliente}</div>
+                </div>
+
+                <div class="space-y-1 pt-1 border-t border-slate-800">
+                    <div class="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Espelho de Produção (Andamento)</div>
+                    ${htmlItensUnificados}
+                </div>
+            </div>
+        `;
+    } catch (err) {
+        console.error("Erro ao renderizar card lateral da carga:", err);
+        // Fallback para evitar travamento visual caso ocorra erro na query
+        container.innerHTML = `
+            <div class="bg-slate-900 border border-red-500/30 p-3 rounded-xl text-center">
+                <span class="text-[9px] text-red-400 uppercase font-bold">Erro ao carregar demanda. Tente novamente.</span>
+            </div>
+        `;
+    }
+}
 
 // 5. EXPORTAÇÕES GLOBAIS
 window.toggleModoBalcao = toggleModoBalcao;
 window.atualizarIndicadorModo = atualizarIndicadorModo;
+window.renderizarCardDemandaAtivaAside = renderizarCardDemandaAtivaAside;
 
 
 // 6. Função para alternar entre as abas do modal de configurações

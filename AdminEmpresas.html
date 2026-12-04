@@ -129,13 +129,35 @@
                 : "mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300";
         }
 
+        async function readApiResponse(response) {
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.toLowerCase().includes("json")) {
+                const message = response.status === 404
+                    ? "A rota /api/provision-company não está publicada nesta implantação da Vercel. Faça um novo deploy incluindo a pasta api/."
+                    : `A API respondeu em formato inesperado (HTTP ${response.status}).`;
+                const error = new Error(message);
+                error.status = response.status;
+                throw error;
+            }
+
+            const result = await response.json();
+            if (!response.ok) {
+                const error = new Error(result.error || `Falha na API (HTTP ${response.status}).`);
+                error.status = response.status;
+                throw error;
+            }
+            return result;
+        }
+
         async function validateOwnerSession(accessToken) {
             const response = await fetch("/api/provision-company", {
                 headers: { Authorization: `Bearer ${accessToken}` },
             });
-            const result = await response.json();
-            if (!response.ok || result.authorized !== true) {
-                throw new Error(result.error || "Esta conta não tem acesso ao painel.");
+            const result = await readApiResponse(response);
+            if (result.authorized !== true) {
+                const error = new Error("Esta conta não tem acesso ao painel.");
+                error.status = 403;
+                throw error;
             }
         }
 
@@ -160,7 +182,9 @@
                 if (error) throw error;
                 await showOwnerPanel(data.session);
             } catch (error) {
-                await supabaseClient.auth.signOut();
+                if (error.status === 401 || error.status === 403) {
+                    await supabaseClient.auth.signOut({ scope: "local" });
+                }
                 showStatus(error.message || "Não foi possível validar o acesso.", false);
             } finally {
                 loginButton.disabled = false;
@@ -212,8 +236,7 @@
                         senha: password,
                     }),
                 });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Não foi possível criar a unidade.");
+                const result = await readApiResponse(response);
 
                 document.getElementById("companyForm").reset();
                 showStatus(`Unidade ${result.empresa.nomeFantasia} criada. O primeiro Gestor já pode entrar com o CNPJ, código e senha definidos.`, true);

@@ -142,16 +142,20 @@ module.exports = async function handler(req, res) {
         if (companies.length !== 1) return sendError(res, 401, "CNPJ, código ou senha inválidos.");
         const company = companies[0];
         const logLogin = async (action, profile = null, authUserId = profile?.auth_user_id) => {
-            await insertAdminActivity(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-                company_id: company.id,
-                actor_auth_user_id: authUserId || null,
-                actor_name: profile?.nome_completo || "Tentativa não identificada",
-                source: "access",
-                action,
-                entity_table: profile ? "usu_arios" : null,
-                record_id: profile?.id || null,
-                page: "/login.html",
-            });
+            try {
+                await insertAdminActivity(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+                    company_id: company.id,
+                    actor_auth_user_id: authUserId || null,
+                    actor_name: profile?.nome_completo || "Tentativa não identificada",
+                    source: "access",
+                    action,
+                    entity_table: profile ? "usu_arios" : null,
+                    record_id: profile?.id || null,
+                    page: "/login.html",
+                });
+            } catch (error) {
+                console.error("Falha ao registrar auditoria de login:", error);
+            }
         };
 
         const users = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {

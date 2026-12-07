@@ -954,6 +954,7 @@
                         .from("ordens_servico")
                         .select("numero_os, cliente, mes_referencia, status, data_abertura")
                         .in("numero_os", lote)
+                        .eq("empresa_id", usuario.empresa_id)
                         .order("data_abertura", { ascending: false });
 
                     if (error) throw error;

@@ -629,6 +629,17 @@
       // Disponibiliza o supabase globalmente para as funções de troca
       window._supabase = _supabase;
 
+      function obterEmpresaDaSessao() {
+        const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+        const usuario = sessao ? JSON.parse(sessao) : {};
+        return String(
+          usuario.empresa_id
+            || localStorage.getItem("yase_empresa_id")
+            || localStorage.getItem("empresa_id")
+            || "",
+        ).trim();
+      }
+
       const SENHA_GERENTE_DEFINIDA = "1234"; // Senha mestra para operações críticas
       let dadosTemporariosDesmembramento = null;
       let idOSPendenteAcao = null; // ID da OS que aguarda autorização
@@ -653,9 +664,16 @@
       // ==========================================
       async function carregarOS() {
         const statusFiltro = document.getElementById("filtroStatus").value;
+        const empresaId = obterEmpresaDaSessao();
+        if (!empresaId) {
+          document.getElementById("osList").innerHTML =
+            '<tr><td colspan="6" class="py-8 text-center text-red-400">Não foi possível identificar a empresa desta sessão.</td></tr>';
+          return;
+        }
         let query = _supabase
           .from("ordens_servico")
           .select("*")
+          .eq("empresa_id", empresaId)
           .order("numero_os", { ascending: true });
 
         // Aplica o filtro lateral de status
@@ -773,6 +791,11 @@
       async function confirmarCancelamento() {
         const senha = document.getElementById("senhaGerente").value;
         if (senha !== SENHA_GERENTE_DEFINIDA) return alert("Senha incorreta!");
+        const empresaId = obterEmpresaDaSessao();
+        if (!empresaId) {
+          alert("Não foi possível identificar a empresa desta sessão.");
+          return;
+        }
 
         let novoStatus = "ABERTA";
         if (tipoAcaoPendente === "ENCERRAR") novoStatus = "ENCERRADA";
@@ -782,7 +805,8 @@
         const { error } = await _supabase
           .from("ordens_servico")
           .update({ status: novoStatus })
-          .eq("id", idOSPendenteAcao);
+          .eq("id", idOSPendenteAcao)
+          .eq("empresa_id", empresaId);
 
         if (error) alert("Erro: " + error.message);
         else {
@@ -841,6 +865,7 @@
           .from("ordens_servico")
           .select("*")
           .eq("id", id)
+          .eq("empresa_id", obterEmpresaDaSessao())
           .single();
         document.getElementById("edit_os_id").value = id;
         document.getElementById("modalTitle").innerText = `Editando OS #${num}`;
@@ -861,8 +886,14 @@
       }
 
       async function salvarNovaOS() {
+        const empresaId = obterEmpresaDaSessao();
+        if (!empresaId) {
+          alert("Não foi possível identificar a empresa desta sessão.");
+          return;
+        }
         const idEdicao = document.getElementById("edit_os_id").value;
         const payload = {
+          empresa_id: empresaId,
           numero_os: String(document.getElementById("add_numero_os").value),
           cod_cliente: parseInt(
             document.getElementById("add_cod_cliente").value,
@@ -880,7 +911,8 @@
           res = await _supabase
             .from("ordens_servico")
             .update(payload)
-            .eq("id", idEdicao);
+            .eq("id", idEdicao)
+            .eq("empresa_id", empresaId);
         else {
           payload.status = "ABERTA";
           payload.data_abertura = new Date().toISOString();
@@ -907,7 +939,8 @@
         const { data: itens } = await _supabase
           .from("itens_os")
           .select("*, fabricantes:fabricante_id(nome)")
-          .eq("os_number", num);
+          .eq("os_number", num)
+          .eq("empresa_id", obterEmpresaDaSessao());
         document.getElementById("listaItensDesmembramento").innerHTML = (
           itens || []
         )
@@ -979,15 +1012,26 @@
         const { cod, nome, selecionados } = dadosTemporariosDesmembramento;
         const descTexto = document.getElementById("descDesmembrar").innerText;
         const numOSMestra = descTexto.replace(/\D/g, "");
+        const empresaId = obterEmpresaDaSessao();
+        if (!empresaId) {
+          alert("Não foi possível identificar a empresa desta sessão.");
+          return;
+        }
 
-        const { data: osMestra } = await _supabase
+        const { data: osMestra, error: erroOSMestra } = await _supabase
           .from("ordens_servico")
           .select("mes_referencia")
           .eq("numero_os", numOSMestra)
+          .eq("empresa_id", empresaId)
           .single();
+        if (erroOSMestra) {
+          alert(`Não foi possível localizar a OS de origem: ${erroOSMestra.message}`);
+          return;
+        }
 
-        await _supabase.from("ordens_servico").insert([
+        const { error: erroCriarOS } = await _supabase.from("ordens_servico").insert([
           {
+            empresa_id: empresaId,
             numero_os: String(numNova),
             cod_cliente: parseInt(cod),
             cliente: nome.toUpperCase(),
@@ -996,11 +1040,20 @@
             data_abertura: new Date().toISOString(),
           },
         ]);
+        if (erroCriarOS) {
+          alert(`Não foi possível criar a nova OS: ${erroCriarOS.message}`);
+          return;
+        }
 
-        await _supabase
+        const { error: erroMoverItens } = await _supabase
           .from("itens_os")
           .update({ os_number: String(numNova) })
-          .in("id_item", selecionados.map(Number));
+          .in("id_item", selecionados.map(Number))
+          .eq("empresa_id", empresaId);
+        if (erroMoverItens) {
+          alert(`A nova OS foi criada, mas não foi possível mover os itens: ${erroMoverItens.message}`);
+          return;
+        }
 
         alert("Sucesso!");
         document

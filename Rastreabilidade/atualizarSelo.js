@@ -3,6 +3,17 @@
  */
 const getSupa = () => window._supabase || null;
 
+function obterEmpresaRastreabilidade() {
+  const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+  const usuario = sessao ? JSON.parse(sessao) : {};
+  return String(
+    usuario.empresa_id
+      || localStorage.getItem("yase_empresa_id")
+      || localStorage.getItem("empresa_id")
+      || "",
+  ).trim();
+}
+
 // Função para obter o cliente Supabase de forma segura
 function obterSupabase() {
   const supabase = getSupa();
@@ -31,11 +42,14 @@ async function sincronizarPainelSelos() {
   const barra = document.getElementById("barra_progresso_selo");
 
   try {
+    const empresaId = obterEmpresaRastreabilidade();
+    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
     // 1. Procura o lote aberto
     const { data: lote, error: erroLote } = await _supabase
       .from("rem_essas")
       .select("*")
       .eq("status_lote", "ABERTO")
+      .eq("empresa_id", empresaId)
       .maybeSingle();
 
     if (erroLote || !lote) {
@@ -46,7 +60,8 @@ async function sincronizarPainelSelos() {
     const { data: itens, error: erroItens } = await _supabase
       .from("itens_os")
       .select("selo_inmetro")
-      .eq("prefixo_selo", lote.prefixo);
+      .eq("prefixo_selo", lote.prefixo)
+      .eq("empresa_id", empresaId);
 
     if (erroItens) throw erroItens;
 
@@ -165,10 +180,13 @@ document.addEventListener("DOMContentLoaded", sincronizarPainelSelos);
  */
 async function verificarDisponibilidadeSeloRealtime() {
   try {
+    const empresaId = obterEmpresaRastreabilidade();
+    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
     const { data: lote, error: erroLote } = await _supabase
       .from("rem_essas")
       .select("qtd_selos, prefixo, selo_inicio")
       .eq("status_lote", "ABERTO")
+      .eq("empresa_id", empresaId)
       .maybeSingle();
 
     if (erroLote || !lote)
@@ -177,7 +195,8 @@ async function verificarDisponibilidadeSeloRealtime() {
     const { data: itens, error: erroItens } = await _supabase
       .from("itens_os")
       .select("selo_inmetro")
-      .eq("prefixo_selo", lote.prefixo);
+      .eq("prefixo_selo", lote.prefixo)
+      .eq("empresa_id", empresaId);
 
     if (erroItens) throw erroItens;
 

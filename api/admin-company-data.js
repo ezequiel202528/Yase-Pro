@@ -1,0 +1,143 @@
+function sendError(res, status, message) {
+    return res.status(status).json({ error: message });
+}
+
+async function readJson(response) {
+    const text = await response.text();
+    if (!text) return null;
+    try {
+        return JSON.parse(text);
+    } catch {
+        return { message: text };
+    }
+}
+
+async function fetchAllRows(url, serviceKey, table, filters, order) {
+    const pageSize = 500;
+    const rows = [];
+    let offset = 0;
+
+    while (true) {
+        const query = new URLSearchParams({
+            select: filters.select,
+            order,
+            limit: String(pageSize),
+            offset: String(offset),
+        });
+        for (const [key, value] of Object.entries(filters)) {
+            if (key !== "select") query.set(key, value);
+        }
+
+        const response = await fetch(`${url}/rest/v1/${table}?${query}`, {
+            headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+            },
+        });
+        const data = await readJson(response);
+        if (!response.ok || !Array.isArray(data)) {
+            throw new Error(data?.message || `Falha ao consultar ${table}.`);
+        }
+
+        rows.push(...data);
+        if (data.length < pageSize) return rows;
+        offset += data.length;
+    }
+}
+
+module.exports = async function handler(req, res) {
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method !== "GET") {
+        res.setHeader("Allow", "GET");
+        return sendError(res, 405, "Método não permitido.");
+    }
+
+    const {
+        SUPABASE_URL,
+        SUPABASE_ANON_KEY,
+        SUPABASE_SERVICE_ROLE_KEY,
+        OWNER_AUTH_USER_ID,
+    } = process.env;
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY || !OWNER_AUTH_USER_ID) {
+        console.error("Configuração incompleta para a consulta administrativa por CNPJ.");
+        return sendError(res, 500, "A consulta administrativa ainda não está configurada no servidor.");
+    }
+
+    const origin = req.headers.origin;
+    if (origin && new URL(origin).host !== req.headers.host) {
+        return sendError(res, 403, "Origem não autorizada.");
+    }
+
+    const accessToken = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!accessToken) return sendError(res, 401, "Faça login como proprietário.");
+
+    try {
+        const authResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${accessToken}`,
+            },
+        });
+        const authenticatedUser = await readJson(authResponse);
+        if (!authResponse.ok || authenticatedUser?.id !== OWNER_AUTH_USER_ID) {
+            return sendError(res, 403, "Esta conta não pode consultar os dados dos clientes.");
+        }
+
+        const companyId = String(req.query?.companyId || "");
+        const dataType = String(req.query?.type || "");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companyId)) {
+            return sendError(res, 400, "CNPJ inválido.");
+        }
+
+        let table;
+        let select;
+        let order = "id.asc";
+        const filters = {
+            select: "*",
+            empresa_id: `eq.${companyId}`,
+        };
+
+        if (dataType === "remittances") {
+            table = "rem_essas";
+            select = "*";
+            order = "id.desc";
+        } else if (dataType === "users") {
+            table = "usu_arios";
+            select = "id,nome_completo,codigo_id,nivel_permissao,status";
+            order = "id.asc";
+        } else if (dataType === "os") {
+            const status = String(req.query?.status || "");
+            if (!["ABERTA", "ENCERRADA", "CANCELADA"].includes(status)) {
+                return sendError(res, 400, "Status de OS inválido.");
+            }
+            table = "ordens_servico";
+            select = "*";
+            order = "numero_os.asc,id.asc";
+            filters.status = `eq.${status}`;
+        } else if (dataType === "os-items") {
+            const numeroOs = String(req.query?.numeroOs || "").trim();
+            if (!numeroOs || numeroOs.length > 100) {
+                return sendError(res, 400, "Número da OS inválido.");
+            }
+            table = "itens_os";
+            select = "*";
+            order = "id.asc";
+            filters.os_number = `eq.${numeroOs}`;
+        } else {
+            return sendError(res, 400, "Tipo de consulta inválido.");
+        }
+        filters.select = select;
+
+        const records = await fetchAllRows(
+            SUPABASE_URL,
+            SUPABASE_SERVICE_ROLE_KEY,
+            table,
+            filters,
+            order,
+        );
+        return res.status(200).json({ type: dataType, records });
+    } catch (error) {
+        console.error("Erro ao consultar dados administrativos por CNPJ:", error);
+        return sendError(res, 502, "Não foi possível carregar os dados deste CNPJ.");
+    }
+};

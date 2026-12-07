@@ -228,16 +228,56 @@
                                 <p class="mt-1 text-sm text-slate-400">Acompanhe acessos, consultas e alterações registradas para cada CNPJ.</p>
                             </div>
                             <button id="refreshActivityButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar histórico
+                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar consulta
                             </button>
                         </div>
-                        <label class="mb-5 block w-full sm:max-w-xl">
-                            <span class="mb-2 block text-xs font-bold text-slate-300">Cliente / CNPJ</span>
-                            <select id="activityCompanySelect" class="field w-full rounded-xl px-4 py-3 text-sm">
-                                <option value="">Selecione um cliente para ver as atividades</option>
-                            </select>
-                        </label>
-                        <div class="glass overflow-hidden rounded-2xl">
+                        <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Cliente / CNPJ</span>
+                                <select id="activityCompanySelect" class="field w-full rounded-xl px-4 py-3 text-sm">
+                                    <option value="">Selecione um cliente</option>
+                                </select>
+                            </label>
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">O que deseja consultar?</span>
+                                <select id="companyDataType" class="field w-full rounded-xl px-4 py-3 text-sm">
+                                    <option value="">Selecione uma informação</option>
+                                    <option value="remittances">REMESSAS DE SELOS</option>
+                                    <option value="users">USUÁRIOS CADASTRADOS</option>
+                                    <option value="os-active">OS ATIVAS</option>
+                                    <option value="os-closed">OS ENCERRADAS</option>
+                                    <option value="os-cancelled">OS CANCELADAS</option>
+                                    <option value="activity-history">HISTÓRICO DE ATIVIDADES</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div id="companyDataPanel" class="glass hidden overflow-hidden rounded-2xl">
+                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                <p id="companyDataTitle" class="text-xs font-bold text-slate-300">Selecione uma informação</p>
+                                <span id="companyDataCount" class="text-[11px] text-slate-500">—</span>
+                            </div>
+                            <div id="osDetailPanel" class="hidden border-b border-white/10 p-5">
+                                <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+                                    <h3 id="osDetailTitle" class="text-lg font-black text-white"></h3>
+                                    <button id="osDetailBackButton" type="button" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-white/5">Voltar às OS</button>
+                                </div>
+                                <div id="osHeaderDetails" class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"></div>
+                                <h4 class="mb-3 text-xs font-black uppercase tracking-wider text-amber-400">Itens cadastrados na OS</h4>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full min-w-[700px] text-left">
+                                        <thead id="osItemsTableHead" class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"></thead>
+                                        <tbody id="osItemsTableBody" class="divide-y divide-white/5 text-xs"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div id="companyDataTableWrap" class="overflow-x-auto">
+                                <table class="w-full min-w-[720px] text-left">
+                                    <thead id="companyDataTableHead" class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"></thead>
+                                    <tbody id="companyDataTableBody" class="divide-y divide-white/5 text-sm"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div id="activityHistoryPanel" class="glass hidden overflow-hidden rounded-2xl">
                             <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
                                 <p id="activityCompanyLabel" class="text-xs font-bold text-slate-300">Selecione um cliente</p>
                                 <span id="activityResultCount" class="text-[11px] text-slate-500">—</span>
@@ -306,6 +346,27 @@
         </section>
     </div>
     <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
+    <div id="resetPasswordModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4">
+        <form id="resetPasswordForm" class="glass w-full max-w-md rounded-2xl p-6">
+            <div class="mb-5 flex items-start justify-between gap-4">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Acesso do usuário</p>
+                    <h2 class="mt-1 text-xl font-black">Redefinir senha</h2>
+                    <p id="resetPasswordUserName" class="mt-1 text-sm text-slate-400"></p>
+                </div>
+                <button id="closeResetPasswordButton" type="button" class="text-slate-400 hover:text-white" aria-label="Fechar">✕</button>
+            </div>
+            <label class="mb-4 block">
+                <span class="mb-2 block text-xs font-bold text-slate-300">Nova senha (mínimo 12 caracteres)</span>
+                <input id="adminResetPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+            </label>
+            <label class="mb-6 block">
+                <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar nova senha</span>
+                <input id="adminResetPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+            </label>
+            <button id="adminResetPasswordButton" type="submit" class="w-full rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">Redefinir senha</button>
+        </form>
+    </div>
 
     <script>
         const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
@@ -320,6 +381,8 @@
         let adminClients = [];
         let activityOffset = 0;
         let activityHasMore = false;
+        let companyDataRows = [];
+        let resetTargetUserId = "";
 
         function showStatus(message, success) {
             statusMessage.textContent = message;
@@ -435,6 +498,203 @@
             }
         }
 
+        function companyDataTypeLabel(type) {
+            return ({
+                remittances: "Remessas de selos",
+                users: "Usuários cadastrados",
+                "os-active": "OS ativas",
+                "os-closed": "OS encerradas",
+                "os-cancelled": "OS canceladas",
+            })[type] || "";
+        }
+
+        function displayDataValue(value) {
+            if (value === null || value === undefined || value === "") return "—";
+            if (typeof value === "object") return JSON.stringify(value);
+            return String(value);
+        }
+
+        function renderObjectRows(records, head, body) {
+            if (!records.length) {
+                head.innerHTML = "";
+                body.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
+                return;
+            }
+
+            const columns = [...new Set(records.flatMap((record) => Object.keys(record)))];
+            head.innerHTML = `<tr>${columns.map((column) => `<th class="whitespace-nowrap px-4 py-3">${escapeHtml(column)}</th>`).join("")}</tr>`;
+            body.innerHTML = records.map((record) => `
+                <tr class="hover:bg-white/[0.03]">
+                    ${columns.map((column) => `<td class="max-w-[360px] whitespace-nowrap px-4 py-3 text-xs text-slate-300">${escapeHtml(displayDataValue(record[column]))}</td>`).join("")}
+                </tr>
+            `).join("");
+        }
+
+        function renderCompanyData(records, type) {
+            const head = document.getElementById("companyDataTableHead");
+            const body = document.getElementById("companyDataTableBody");
+            companyDataRows = records;
+            document.getElementById("companyDataCount").textContent = `${records.length} registro(s)`;
+
+            if (type === "users") {
+                head.innerHTML = `<tr>
+                    <th class="px-5 py-3">Nome</th>
+                    <th class="px-5 py-3">Código</th>
+                    <th class="px-5 py-3">Nível</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Acesso</th>
+                </tr>`;
+                body.innerHTML = records.length ? records.map((user) => `
+                    <tr class="hover:bg-white/[0.03]">
+                        <td class="px-5 py-4 font-semibold text-white">${escapeHtml(user.nome_completo || "—")}</td>
+                        <td class="px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(user.codigo_id || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(user.nivel_permissao || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(user.status || "—")}</td>
+                        <td class="px-5 py-4 text-right">
+                            <button type="button" data-reset-user="${escapeHtml(user.id)}" data-reset-name="${escapeHtml(user.nome_completo || "Usuário")}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Redefinir senha</button>
+                        </td>
+                    </tr>
+                `).join("") : '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum usuário cadastrado.</td></tr>';
+                return;
+            }
+
+            if (type.startsWith("os-")) {
+                head.innerHTML = `<tr>
+                    <th class="px-5 py-3">Número da OS</th>
+                    <th class="px-5 py-3">Cliente</th>
+                    <th class="px-5 py-3">Mês de referência</th>
+                    <th class="px-5 py-3">Abertura</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Detalhes</th>
+                </tr>`;
+                body.innerHTML = records.length ? records.map((os, index) => `
+                    <tr class="hover:bg-white/[0.03]">
+                        <td class="px-5 py-4 font-black text-amber-300">#${escapeHtml(os.numero_os || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.cliente || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.mes_referencia || "—")}</td>
+                        <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(os.data_abertura || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.status || "—")}</td>
+                        <td class="px-5 py-4 text-right">
+                            <button type="button" data-os-index="${index}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Ver OS e itens</button>
+                        </td>
+                    </tr>
+                `).join("") : '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhuma OS encontrada para este CNPJ e status.</td></tr>';
+                return;
+            }
+
+            renderObjectRows(records, head, body);
+        }
+
+        async function fetchCompanyData(type, extra = {}) {
+            const { data, error } = await supabaseClient.auth.getSession();
+            if (error) throw error;
+            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+
+            const query = new URLSearchParams({
+                companyId: document.getElementById("activityCompanySelect").value,
+                type,
+                ...extra,
+            });
+            const response = await fetch(`/api/admin-company-data?${query}`, {
+                headers: { Authorization: `Bearer ${data.session.access_token}` },
+            });
+            return readApiResponse(response, "/api/admin-company-data");
+        }
+
+        async function loadSelectedCompanyData() {
+            const companyId = document.getElementById("activityCompanySelect").value;
+            const type = document.getElementById("companyDataType").value;
+            const dataPanel = document.getElementById("companyDataPanel");
+            const historyPanel = document.getElementById("activityHistoryPanel");
+            const osDetailPanel = document.getElementById("osDetailPanel");
+            const tableWrap = document.getElementById("companyDataTableWrap");
+
+            if (!companyId || !type) {
+                dataPanel.classList.add("hidden");
+                historyPanel.classList.add("hidden");
+                return;
+            }
+            if (type === "activity-history") {
+                dataPanel.classList.add("hidden");
+                historyPanel.classList.remove("hidden");
+                await loadCompanyActivity();
+                return;
+            }
+
+            historyPanel.classList.add("hidden");
+            dataPanel.classList.remove("hidden");
+            osDetailPanel.classList.add("hidden");
+            tableWrap.classList.remove("hidden");
+            const title = companyDataTypeLabel(type);
+            document.getElementById("companyDataTitle").textContent = title;
+            document.getElementById("companyDataCount").textContent = "Carregando...";
+            document.getElementById("companyDataTableBody").innerHTML =
+                '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando dados...</td></tr>';
+
+            const statusByType = {
+                "os-active": "ABERTA",
+                "os-closed": "ENCERRADA",
+                "os-cancelled": "CANCELADA",
+            };
+            const result = await fetchCompanyData(
+                type.startsWith("os-") ? "os" : type,
+                statusByType[type] ? { status: statusByType[type] } : {},
+            );
+            if (document.getElementById("activityCompanySelect").value !== companyId
+                || document.getElementById("companyDataType").value !== type) return;
+            renderCompanyData(result.records, type);
+        }
+
+        async function showOrderDetails(index) {
+            const os = companyDataRows[Number(index)];
+            if (!os) return;
+            const panel = document.getElementById("osDetailPanel");
+            const tableWrap = document.getElementById("companyDataTableWrap");
+            const itemsHead = document.getElementById("osItemsTableHead");
+            const itemsBody = document.getElementById("osItemsTableBody");
+            const osNumber = String(os.numero_os || "");
+            if (!osNumber) {
+                showStatus("A OS selecionada não possui número para localizar os itens.", false);
+                return;
+            }
+
+            panel.classList.remove("hidden");
+            tableWrap.classList.add("hidden");
+            document.getElementById("osDetailTitle").textContent = `OS #${osNumber}`;
+            document.getElementById("companyDataCount").textContent = "Carregando itens...";
+            document.getElementById("osHeaderDetails").innerHTML = Object.entries(os).map(([key, value]) => `
+                <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+                    <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${escapeHtml(key)}</dt>
+                    <dd class="mt-1 break-words text-xs text-slate-200">${escapeHtml(displayDataValue(value))}</dd>
+                </div>
+            `).join("");
+            itemsBody.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando itens...</td></tr>';
+
+            const companyId = document.getElementById("activityCompanySelect").value;
+            const type = document.getElementById("companyDataType").value;
+            const result = await fetchCompanyData("os-items", { numeroOs: osNumber });
+            if (document.getElementById("activityCompanySelect").value !== companyId
+                || document.getElementById("companyDataType").value !== type
+                || !type.startsWith("os-")) return;
+            document.getElementById("companyDataCount").textContent = `${result.records.length} item(ns) na OS`;
+            renderObjectRows(result.records, itemsHead, itemsBody);
+        }
+
+        function openResetPassword(userId, userName) {
+            resetTargetUserId = userId;
+            document.getElementById("resetPasswordUserName").textContent = userName;
+            document.getElementById("resetPasswordForm").reset();
+            document.getElementById("resetPasswordModal").classList.remove("hidden");
+            document.getElementById("resetPasswordModal").classList.add("flex");
+        }
+
+        function closeResetPassword() {
+            resetTargetUserId = "";
+            document.getElementById("resetPasswordModal").classList.add("hidden");
+            document.getElementById("resetPasswordModal").classList.remove("flex");
+            document.getElementById("resetPasswordForm").reset();
+        }
+
         function activityDescription(action) {
             return ({
                 INSERT: "Criou um registro",
@@ -519,7 +779,8 @@
                 headers: { Authorization: `Bearer ${data.session.access_token}` },
             });
             const result = await readApiResponse(response, "/api/admin-activity");
-            if (document.getElementById("activityCompanySelect").value !== companyId) return;
+            if (document.getElementById("activityCompanySelect").value !== companyId
+                || document.getElementById("companyDataType").value !== "activity-history") return;
 
             renderAdminActivity(result.atividades);
             activityHasMore = result.hasMore;
@@ -532,9 +793,10 @@
 
         async function openCompanyActivity(companyId) {
             document.getElementById("activityCompanySelect").value = companyId;
+            document.getElementById("companyDataType").value = "activity-history";
             showAdminView("activity");
             try {
-                await loadCompanyActivity();
+                await loadSelectedCompanyData();
             } catch (error) {
                 showStatus(error.message || "Não foi possível carregar o histórico deste cliente.", false);
             }
@@ -626,14 +888,77 @@
             if (button) openCompanyActivity(button.dataset.activityCompany);
         });
         document.getElementById("activityCompanySelect").addEventListener("change", () => {
-            loadCompanyActivity().catch((error) => {
-                showStatus(error.message || "Não foi possível carregar o histórico deste cliente.", false);
+            loadSelectedCompanyData().catch((error) => {
+                showStatus(error.message || "Não foi possível carregar os dados deste cliente.", false);
+            });
+        });
+        document.getElementById("companyDataType").addEventListener("change", () => {
+            loadSelectedCompanyData().catch((error) => {
+                showStatus(error.message || "Não foi possível carregar esta consulta.", false);
             });
         });
         document.getElementById("refreshActivityButton").addEventListener("click", () => {
-            loadCompanyActivity().catch((error) => {
-                showStatus(error.message || "Não foi possível atualizar o histórico.", false);
+            loadSelectedCompanyData().catch((error) => {
+                showStatus(error.message || "Não foi possível atualizar esta consulta.", false);
             });
+        });
+        document.getElementById("companyDataTableBody").addEventListener("click", (event) => {
+            const resetButton = event.target.closest("[data-reset-user]");
+            if (resetButton) {
+                openResetPassword(resetButton.dataset.resetUser, resetButton.dataset.resetName);
+                return;
+            }
+            const osButton = event.target.closest("[data-os-index]");
+            if (osButton) {
+                showOrderDetails(osButton.dataset.osIndex).catch((error) => {
+                    showStatus(error.message || "Não foi possível carregar os itens desta OS.", false);
+                });
+            }
+        });
+        document.getElementById("osDetailBackButton").addEventListener("click", () => {
+            document.getElementById("osDetailPanel").classList.add("hidden");
+            document.getElementById("companyDataTableWrap").classList.remove("hidden");
+            document.getElementById("companyDataCount").textContent = `${companyDataRows.length} registro(s)`;
+        });
+        document.getElementById("closeResetPasswordButton").addEventListener("click", closeResetPassword);
+        document.getElementById("resetPasswordModal").addEventListener("click", (event) => {
+            if (event.target.id === "resetPasswordModal") closeResetPassword();
+        });
+        document.getElementById("resetPasswordForm").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const password = document.getElementById("adminResetPassword").value;
+            if (password.length < 12 || password !== document.getElementById("adminResetPasswordConfirm").value) {
+                showStatus("Confira a confirmação e use uma senha com pelo menos 12 caracteres.", false);
+                return;
+            }
+
+            const button = document.getElementById("adminResetPasswordButton");
+            button.disabled = true;
+            button.textContent = "REDEFININDO...";
+            try {
+                const { data, error } = await supabaseClient.auth.getSession();
+                if (error) throw error;
+                if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+                const response = await fetch("/api/admin-reset-user-password", {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${data.session.access_token}`,
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({ userId: resetTargetUserId, newPassword: password }),
+                });
+                const result = await readApiResponse(response, "/api/admin-reset-user-password");
+                closeResetPassword();
+                showStatus(result.message || "Senha redefinida com sucesso.", true);
+                if (document.getElementById("companyDataType").value === "users") {
+                    await loadSelectedCompanyData();
+                }
+            } catch (error) {
+                showStatus(error.message || "Não foi possível redefinir a senha.", false);
+            } finally {
+                button.disabled = false;
+                button.textContent = "Redefinir senha";
+            }
         });
         document.getElementById("activityPreviousButton").addEventListener("click", () => {
             activityOffset = Math.max(0, activityOffset - 50);

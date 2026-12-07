@@ -207,6 +207,17 @@ import { _supabase } from "./main.js";
 
 const TETO_MAXIMO = 500000;
 
+function obterEmpresaRemessas() {
+  const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
+  const usuario = sessao ? JSON.parse(sessao) : {};
+  return String(
+    usuario.empresa_id
+      || localStorage.getItem("yase_empresa_id")
+      || localStorage.getItem("empresa_id")
+      || "",
+  ).trim();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   // Define a data atual por padrão
   if (document.getElementById("data_rec")) {
@@ -250,9 +261,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async function carregarHistorico() {
   try {
+    const empresaId = obterEmpresaRemessas();
+    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
     const { data: todasRemessas, error } = await _supabase
       .from("rem_essas")
       .select("*")
+      .eq("empresa_id", empresaId)
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -317,6 +331,8 @@ async function salvarLote() {
   }
 
   try {
+    const empresaId = obterEmpresaRemessas();
+    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
     btn.disabled = true;
     btn.innerHTML =
       '<i class="fa-solid fa-spinner animate-spin"></i> Gravando...';
@@ -329,6 +345,7 @@ async function salvarLote() {
       qtd_selos: parseInt(document.getElementById("qtd_selos").value),
       documento: numNota,
       status_lote: document.getElementById("status_lote").value,
+      empresa_id: empresaId,
     };
 
     // Se o novo lote for ABERTO, fecha os outros no Supabase
@@ -336,7 +353,8 @@ async function salvarLote() {
       const { error: erroAoFechar } = await _supabase
         .from("rem_essas")
         .update({ status_lote: "FECHADO" })
-        .eq("status_lote", "ABERTO");
+        .eq("status_lote", "ABERTO")
+        .eq("empresa_id", empresaId);
       if (erroAoFechar) throw erroAoFechar;
     }
 
@@ -345,7 +363,8 @@ async function salvarLote() {
       query = await _supabase
         .from("rem_essas")
         .update(dados)
-        .eq("id", window.editandoLoteId);
+        .eq("id", window.editandoLoteId)
+        .eq("empresa_id", empresaId);
     } else {
       query = await _supabase.from("rem_essas").insert([dados]);
     }
@@ -377,11 +396,14 @@ async function salvarLote() {
 
 async function atualizarResumoLotes() {
   try {
+    const empresaId = obterEmpresaRemessas();
+    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
     // Puxa o lote que está atualmente em uso
     const { data: loteAtivo } = await _supabase
       .from("rem_essas")
       .select("*")
       .eq("status_lote", "ABERTO")
+      .eq("empresa_id", empresaId)
       .maybeSingle();
 
     const inTotal = document.getElementById("resumo_total");
@@ -399,6 +421,7 @@ async function atualizarResumoLotes() {
     const { count: usados } = await _supabase
       .from("itens_os")
       .select("*", { count: "exact", head: true })
+      .eq("empresa_id", empresaId)
       .eq("prefixo_selo", loteAtivo.prefixo) // Filtra pelo prefixo (A, B, C...)
       .gte("selo_inmetro", loteAtivo.selo_inicio)
       .lte("selo_inmetro", loteAtivo.selo_fim);
@@ -449,8 +472,21 @@ function prepararEdicao(lote) {
 
 async function deletarLote(id) {
   if (confirm("Tem certeza que deseja excluir esta remessa?")) {
-    const { error } = await _supabase.from("rem_essas").delete().eq("id", id);
-    if (!error) carregarHistorico();
+    const empresaId = obterEmpresaRemessas();
+    if (!empresaId) {
+      alert("Não foi possível identificar a empresa desta sessão.");
+      return;
+    }
+    const { error } = await _supabase
+      .from("rem_essas")
+      .delete()
+      .eq("id", id)
+      .eq("empresa_id", empresaId);
+    if (error) {
+      alert(`Não foi possível excluir a remessa: ${error.message}`);
+      return;
+    }
+    carregarHistorico();
   }
 }
 

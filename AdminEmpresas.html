@@ -28,20 +28,40 @@
             outline: none;
             box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.12);
         }
+        .admin-nav-link {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            gap: 0.75rem;
+            border: 1px solid transparent;
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            color: #cbd5e1;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-align: left;
+            transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+        }
+        .admin-nav-link:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #fff;
+        }
+        .admin-nav-link.active {
+            border-color: rgba(251, 191, 36, 0.25);
+            background: rgba(251, 191, 36, 0.12);
+            color: #fbbf24;
+        }
     </style>
 </head>
-<body class="min-h-screen p-4 md:p-8">
-    <main class="mx-auto max-w-3xl">
+<body class="min-h-screen">
+    <div class="mx-auto max-w-3xl p-4 md:p-8">
         <header class="mb-8 flex items-center justify-between gap-4">
-            <a href="login.html" class="flex items-center gap-3">
+            <div class="flex items-center gap-3">
                 <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
                     <i class="fa-solid fa-building-shield"></i>
                 </span>
                 <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
-            </a>
-            <a href="login.html" class="text-xs font-bold text-slate-400 transition hover:text-white">
-                <i class="fa-solid fa-arrow-left mr-2"></i>Voltar ao login
-            </a>
+            </div>
         </header>
 
         <section id="loginPanel" class="glass rounded-3xl p-6 md:p-10">
@@ -65,51 +85,179 @@
             </form>
         </section>
 
-        <section id="companyPanel" class="glass hidden rounded-3xl p-6 md:p-10">
-            <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração</p>
-                    <h1 class="text-2xl font-black tracking-tight">Criar unidade e primeiro acesso</h1>
-                    <p class="mt-2 text-sm text-slate-400">A nova unidade e sua conta Gestor serão criadas juntas.</p>
-                </div>
-                <button id="logoutButton" type="button" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                    Sair
-                </button>
+        <section id="companyPanel" class="hidden fixed inset-0 z-30 overflow-y-auto bg-[#020617]/95">
+            <div class="min-h-full flex">
+                <div id="adminSidebarBackdrop" onclick="toggleAdminSidebar(false)" class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"></div>
+                <aside id="adminSidebar" class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r border-white/10 bg-slate-950/95 p-5 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
+                    <div class="mb-8 flex items-center gap-3 border-b border-white/10 pb-5">
+                        <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
+                            <i class="fa-solid fa-building-shield"></i>
+                        </span>
+                        <div>
+                            <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
+                            <span class="block text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Proprietário</span>
+                        </div>
+                        <button type="button" onclick="toggleAdminSidebar(false)" class="ml-auto text-slate-400 hover:text-white lg:hidden" aria-label="Fechar menu">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <nav class="space-y-2" aria-label="Menu administrativo">
+                        <button type="button" data-admin-view="overview" onclick="showAdminView('overview')" class="admin-nav-link active">
+                            <i class="fa-solid fa-chart-pie w-5 text-center"></i><span>Visão geral</span>
+                        </button>
+                        <button type="button" data-admin-view="clients" onclick="showAdminView('clients')" class="admin-nav-link">
+                            <i class="fa-solid fa-building w-5 text-center"></i><span>Clientes / CNPJs</span>
+                        </button>
+                        <button type="button" data-admin-view="create" onclick="showAdminView('create')" class="admin-nav-link">
+                            <i class="fa-solid fa-circle-plus w-5 text-center"></i><span>Criar unidade</span>
+                        </button>
+                    </nav>
+
+                    <div class="mt-auto border-t border-white/10 pt-5">
+                        <button id="logoutButton" type="button" class="admin-nav-link text-red-300 hover:text-red-200">
+                            <i class="fa-solid fa-arrow-right-from-bracket w-5 text-center"></i><span>Sair do painel</span>
+                        </button>
+                    </div>
+                </aside>
+
+                <main class="min-w-0 flex-1 p-4 md:p-8 lg:p-10">
+                    <div class="mb-8 flex items-center justify-between gap-4">
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="toggleAdminSidebar(true)" class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-400 lg:hidden" aria-label="Abrir menu">
+                                <i class="fa-solid fa-bars"></i>
+                            </button>
+                            <div>
+                                <p class="mb-1 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração</p>
+                                <h1 class="text-2xl font-black tracking-tight">Painel do proprietário</h1>
+                            </div>
+                        </div>
+                        <span class="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 sm:inline-flex">
+                            <i class="fa-solid fa-shield-halved mr-2"></i>Acesso restrito
+                        </span>
+                    </div>
+
+                    <section id="overviewView">
+                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <h2 class="text-xl font-black">Visão geral</h2>
+                                <p class="mt-1 text-sm text-slate-400">Resumo das unidades e dos usuários cadastrados.</p>
+                            </div>
+                            <button id="refreshOverviewButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar dados
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                            <article class="glass rounded-2xl p-5">
+                                <p class="text-xs font-bold text-slate-400">Clientes / unidades</p>
+                                <p id="statTotalClients" class="mt-3 text-3xl font-black text-white">—</p>
+                                <p class="mt-1 text-[11px] text-slate-500">CNPJs cadastrados</p>
+                            </article>
+                            <article class="glass rounded-2xl p-5">
+                                <p class="text-xs font-bold text-slate-400">Usuários cadastrados</p>
+                                <p id="statTotalUsers" class="mt-3 text-3xl font-black text-white">—</p>
+                                <p class="mt-1 text-[11px] text-slate-500">Em todas as unidades</p>
+                            </article>
+                            <article class="glass rounded-2xl p-5">
+                                <p class="text-xs font-bold text-slate-400">Usuários ativos</p>
+                                <p id="statActiveUsers" class="mt-3 text-3xl font-black text-emerald-300">—</p>
+                                <p class="mt-1 text-[11px] text-slate-500">Acesso não bloqueado</p>
+                            </article>
+                            <article class="glass rounded-2xl p-5">
+                                <p class="text-xs font-bold text-slate-400">Usuários bloqueados</p>
+                                <p id="statBlockedUsers" class="mt-3 text-3xl font-black text-rose-300">—</p>
+                                <p class="mt-1 text-[11px] text-slate-500">Sem acesso ao sistema</p>
+                            </article>
+                        </div>
+
+                        <div class="glass mt-6 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <h3 class="font-bold">Localizar um cliente</h3>
+                                <p class="mt-1 text-xs text-slate-400">Pesquise a lista completa pelo CNPJ ou nome fantasia.</p>
+                            </div>
+                            <button type="button" onclick="showAdminView('clients')" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
+                                <i class="fa-solid fa-magnifying-glass mr-2"></i>Buscar clientes
+                            </button>
+                        </div>
+                    </section>
+
+                    <section id="clientsView" class="hidden">
+                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <h2 class="text-xl font-black">Clientes cadastrados</h2>
+                                <p class="mt-1 text-sm text-slate-400">Consulte unidades por CNPJ ou nome fantasia.</p>
+                            </div>
+                            <label class="relative block w-full sm:max-w-md">
+                                <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                                <input id="clientSearch" type="search" autocomplete="off" placeholder="Buscar CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
+                            </label>
+                        </div>
+                        <div class="glass overflow-hidden rounded-2xl">
+                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                <p class="text-xs font-bold text-slate-300">Unidades cadastradas</p>
+                                <span id="clientResultCount" class="text-[11px] text-slate-500">Carregando...</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full min-w-[720px] text-left">
+                                    <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
+                                        <tr>
+                                            <th class="px-5 py-3">CNPJ</th>
+                                            <th class="px-5 py-3">Nome fantasia</th>
+                                            <th class="px-5 py-3 text-right">Usuários</th>
+                                            <th class="px-5 py-3 text-right">Ativos</th>
+                                            <th class="px-5 py-3 text-right">Bloqueados</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="clientTableBody" class="divide-y divide-white/5 text-sm">
+                                        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="createView" class="hidden">
+                        <div class="mb-7">
+                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Cadastro</p>
+                            <h2 class="text-2xl font-black tracking-tight">Criar unidade e primeiro acesso</h2>
+                            <p class="mt-2 text-sm text-slate-400">A nova unidade e sua conta Gestor serão criadas juntas.</p>
+                        </div>
+                        <form id="companyForm" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <label class="block md:col-span-2">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">CNPJ</span>
+                                <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <label class="block md:col-span-2">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Nome fantasia</span>
+                                <input id="companyName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <label class="block md:col-span-2">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Nome do primeiro Gestor</span>
+                                <input id="managerName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
+                                <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</span>
+                                <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <label class="block md:col-span-2">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar senha inicial</span>
+                                <input id="managerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+                            <button id="createButton" type="submit" class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
+                                <i class="fa-solid fa-plus mr-2"></i>Criar unidade
+                            </button>
+                        </form>
+                    </section>
+                </main>
             </div>
-
-            <form id="companyForm" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <label class="block md:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">CNPJ</span>
-                    <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block md:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome fantasia</span>
-                    <input id="companyName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block md:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome do primeiro Gestor</span>
-                    <input id="managerName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
-                    <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</span>
-                    <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block md:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar senha inicial</span>
-                    <input id="managerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <button id="createButton" type="submit" class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
-                    <i class="fa-solid fa-plus mr-2"></i>Criar unidade
-                </button>
-            </form>
         </section>
-
-        <p id="statusMessage" role="status" aria-live="polite" class="mt-5 hidden rounded-xl border px-4 py-3 text-sm"></p>
-    </main>
+    </div>
+    <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
 
     <script>
         const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
@@ -121,19 +269,20 @@
         const statusMessage = document.getElementById("statusMessage");
         const loginButton = document.getElementById("loginButton");
         const createButton = document.getElementById("createButton");
+        let adminClients = [];
 
         function showStatus(message, success) {
             statusMessage.textContent = message;
             statusMessage.className = success
-                ? "mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
-                : "mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300";
+                ? "fixed bottom-5 right-5 z-[60] max-w-lg rounded-xl border border-emerald-500/30 bg-emerald-950/95 px-4 py-3 text-sm text-emerald-300 shadow-xl"
+                : "fixed bottom-5 right-5 z-[60] max-w-lg rounded-xl border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-300 shadow-xl";
         }
 
-        async function readApiResponse(response) {
+        async function readApiResponse(response, endpoint = "/api/provision-company") {
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.toLowerCase().includes("json")) {
                 const message = response.status === 404
-                    ? "A rota /api/provision-company não está publicada nesta implantação da Vercel. Faça um novo deploy incluindo a pasta api/."
+                    ? `A rota ${endpoint} não está publicada nesta implantação da Vercel.`
                     : `A API respondeu em formato inesperado (HTTP ${response.status}).`;
                 const error = new Error(message);
                 error.status = response.status;
@@ -166,6 +315,104 @@
             loginPanel.classList.add("hidden");
             companyPanel.classList.remove("hidden");
             statusMessage.classList.add("hidden");
+            showAdminView("overview");
+            try {
+                await loadAdminOverview();
+            } catch (error) {
+                showStatus(error.message || "Não foi possível carregar a visão administrativa.", false);
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+            })[character]);
+        }
+
+        function formatCnpj(value) {
+            const digits = String(value || "").replace(/\D/g, "");
+            if (digits.length !== 14) return value || "—";
+            return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+        }
+
+        function renderAdminClients() {
+            const tbody = document.getElementById("clientTableBody");
+            const resultCount = document.getElementById("clientResultCount");
+            const query = document.getElementById("clientSearch").value.trim().toLowerCase();
+            const queryDigits = query.replace(/\D/g, "");
+            const filteredClients = adminClients.filter((client) => {
+                const cnpj = String(client.cnpj || "");
+                const name = String(client.nomeFantasia || "").toLowerCase();
+                return !query
+                    || cnpj.toLowerCase().includes(query)
+                    || (queryDigits && cnpj.replace(/\D/g, "").includes(queryDigits))
+                    || name.includes(query);
+            });
+
+            resultCount.textContent = `${filteredClients.length} de ${adminClients.length}`;
+            if (!filteredClients.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum cliente encontrado.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = filteredClients.map((client) => `
+                <tr class="hover:bg-white/[0.03]">
+                    <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(formatCnpj(client.cnpj))}</td>
+                    <td class="px-5 py-4 font-semibold text-white">${escapeHtml(client.nomeFantasia || "—")}</td>
+                    <td class="px-5 py-4 text-right text-slate-300">${Number(client.totalUsuarios) || 0}</td>
+                    <td class="px-5 py-4 text-right text-emerald-300">${Number(client.usuariosAtivos) || 0}</td>
+                    <td class="px-5 py-4 text-right text-rose-300">${Number(client.usuariosBloqueados) || 0}</td>
+                </tr>
+            `).join("");
+        }
+
+        async function loadAdminOverview() {
+            const { data, error } = await supabaseClient.auth.getSession();
+            if (error) throw error;
+            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+
+            const response = await fetch("/api/admin-overview", {
+                headers: { Authorization: `Bearer ${data.session.access_token}` },
+            });
+            const result = await readApiResponse(response, "/api/admin-overview");
+            const numberFormat = new Intl.NumberFormat("pt-BR");
+
+            document.getElementById("statTotalClients").textContent = numberFormat.format(result.resumo.totalClientes);
+            document.getElementById("statTotalUsers").textContent = numberFormat.format(result.resumo.totalUsuarios);
+            document.getElementById("statActiveUsers").textContent = numberFormat.format(result.resumo.usuariosAtivos);
+            document.getElementById("statBlockedUsers").textContent = numberFormat.format(result.resumo.usuariosBloqueados);
+            adminClients = result.clientes;
+            renderAdminClients();
+        }
+
+        function showAdminView(viewName) {
+            const views = {
+                overview: document.getElementById("overviewView"),
+                clients: document.getElementById("clientsView"),
+                create: document.getElementById("createView"),
+            };
+            if (!views[viewName]) return;
+
+            Object.entries(views).forEach(([name, element]) => {
+                element.classList.toggle("hidden", name !== viewName);
+            });
+            document.querySelectorAll("[data-admin-view]").forEach((button) => {
+                button.classList.toggle("active", button.dataset.adminView === viewName);
+            });
+            toggleAdminSidebar(false);
+            if (viewName === "clients") renderAdminClients();
+        }
+
+        function toggleAdminSidebar(open) {
+            const sidebar = document.getElementById("adminSidebar");
+            const backdrop = document.getElementById("adminSidebarBackdrop");
+            sidebar.classList.toggle("translate-x-0", open);
+            sidebar.classList.toggle("-translate-x-full", !open);
+            backdrop.classList.toggle("hidden", !open);
         }
 
         document.getElementById("loginForm").addEventListener("submit", async (event) => {
@@ -199,6 +446,16 @@
                 .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
                 .replace(/\.(\d{3})(\d)/, ".$1/$2")
                 .replace(/(\d{4})(\d)/, "$1-$2");
+        });
+
+        document.getElementById("clientSearch").addEventListener("input", renderAdminClients);
+        document.getElementById("refreshOverviewButton").addEventListener("click", async () => {
+            try {
+                await loadAdminOverview();
+                showStatus("Dados administrativos atualizados.", true);
+            } catch (error) {
+                showStatus(error.message || "Não foi possível atualizar os dados.", false);
+            }
         });
 
         document.getElementById("companyForm").addEventListener("submit", async (event) => {
@@ -240,6 +497,11 @@
 
                 document.getElementById("companyForm").reset();
                 showStatus(`Unidade ${result.empresa.nomeFantasia} criada. O primeiro Gestor já pode entrar com o CNPJ, código e senha definidos.`, true);
+                try {
+                    await loadAdminOverview();
+                } catch (refreshError) {
+                    showStatus(`Unidade criada, mas a visão geral não foi atualizada: ${refreshError.message}`, false);
+                }
             } catch (error) {
                 showStatus(error.message || "Falha ao criar a unidade.", false);
             } finally {
@@ -253,6 +515,7 @@
             if (error) showStatus("Não foi possível encerrar a sessão.", false);
             companyPanel.classList.add("hidden");
             loginPanel.classList.remove("hidden");
+            if (!error) statusMessage.classList.add("hidden");
         });
 
         supabaseClient.auth.getSession().then(({ data, error }) => {

@@ -655,6 +655,28 @@
             `).join("") : '<tr><td colspan="37" class="px-5 py-8 text-center text-slate-500">Nenhum registro lançado nesta OS.</td></tr>';
         }
 
+        function renderOrderHeaderDetails(os) {
+            const status = String(os.status || "").trim().toUpperCase();
+            const statusLabel = ({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[status]
+                || os.status
+                || "—";
+            const details = [
+                ["Número da OS", os.numero_os],
+                ["Cliente", os.cliente],
+                ["Código do cliente", os.cod_cliente],
+                ["Mês de referência", os.mes_referencia],
+                ["Data de abertura", formatAdminDate(os.data_abertura, true)],
+                ["Data de encerramento", formatAdminDate(os.data_encerramento, true)],
+                ["Situação", statusLabel],
+            ];
+            return details.map(([label, value]) => `
+                <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+                    <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${escapeHtml(label)}</dt>
+                    <dd class="mt-1 break-words text-xs text-slate-200">${escapeHtml(displayDataValue(value))}</dd>
+                </div>
+            `).join("");
+        }
+
         function renderCompanyData(records, type) {
             const head = document.getElementById("companyDataTableHead");
             const body = document.getElementById("companyDataTableBody");
@@ -708,7 +730,7 @@
                         <td class="px-5 py-4 text-slate-300">${escapeHtml(os.cliente || "—")}</td>
                         <td class="px-5 py-4 text-slate-300">${escapeHtml(os.mes_referencia || "—")}</td>
                         <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formatAdminDate(os.data_abertura, true))}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[os.status] || os.status || "—")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[String(os.status || "").trim().toUpperCase()] || os.status || "—")}</td>
                         <td class="px-5 py-4 text-right">
                             <button type="button" data-os-index="${index}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Ver OS e itens</button>
                         </td>
@@ -806,12 +828,7 @@
             tableWrap.classList.add("hidden");
             document.getElementById("osDetailTitle").textContent = `OS #${osNumber}`;
             document.getElementById("companyDataCount").textContent = "Carregando itens...";
-            document.getElementById("osHeaderDetails").innerHTML = Object.entries(os).map(([key, value]) => `
-                <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
-                    <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${escapeHtml(key)}</dt>
-                    <dd class="mt-1 break-words text-xs text-slate-200">${escapeHtml(displayDataValue(value))}</dd>
-                </div>
-            `).join("");
+            document.getElementById("osHeaderDetails").innerHTML = renderOrderHeaderDetails(os);
             itemsBody.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando itens...</td></tr>';
 
             const companyId = document.getElementById("activityCompanySelect").value;

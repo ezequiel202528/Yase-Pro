@@ -49,6 +49,13 @@ async function fetchAllRows(url, serviceKey, table, filters, order) {
     }
 }
 
+function postgrestInFilter(values) {
+    const quotedValues = values.map((value) =>
+        `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
+    );
+    return `in.(${quotedValues.join(",")})`;
+}
+
 module.exports = async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     if (req.method !== "GET") {
@@ -96,6 +103,7 @@ module.exports = async function handler(req, res) {
         let table;
         let select;
         let order = "id.asc";
+        let requestedOsStatus = "";
         const filters = {
             select: "*",
             empresa_id: `eq.${companyId}`,
@@ -122,7 +130,7 @@ module.exports = async function handler(req, res) {
             table = "ordens_servico";
             select = "*";
             order = "numero_os.asc,id.asc";
-            if (status) filters.status = `eq.${status}`;
+            requestedOsStatus = status;
         } else if (dataType === "os-items") {
             const numeroOs = String(req.query?.numeroOs || "").trim();
             if (!numeroOs || numeroOs.length > 100) {
@@ -144,6 +152,51 @@ module.exports = async function handler(req, res) {
             filters,
             order,
         );
+        if (dataType === "os") {
+            const itemRows = await fetchAllRows(
+                SUPABASE_URL,
+                SUPABASE_SERVICE_ROLE_KEY,
+                "itens_os",
+                { select: "os_number", empresa_id: `eq.${companyId}` },
+                "os_number.asc",
+            );
+            const linkedNumbers = new Set(
+                itemRows.map((item) => String(item.os_number || "").trim()).filter(Boolean),
+            );
+            const knownNumbers = new Set(
+                records.map((record) => String(record.numero_os || "").trim()).filter(Boolean),
+            );
+            const missingNumbers = [...linkedNumbers].filter((number) => !knownNumbers.has(number));
+
+            for (let offset = 0; offset < missingNumbers.length; offset += 100) {
+                const batch = missingNumbers.slice(offset, offset + 100);
+                const headers = await fetchAllRows(
+                    SUPABASE_URL,
+                    SUPABASE_SERVICE_ROLE_KEY,
+                    "ordens_servico",
+                    { select: "*", numero_os: postgrestInFilter(batch) },
+                    "numero_os.asc,id.asc",
+                );
+                const headersByNumber = new Map();
+                for (const header of headers) {
+                    const number = String(header.numero_os || "").trim();
+                    headersByNumber.set(number, (headersByNumber.get(number) || 0) + 1);
+                }
+                records.push(...headers.filter((header) =>
+                    !header.empresa_id
+                    && headersByNumber.get(String(header.numero_os || "").trim()) === 1,
+                ));
+            }
+
+            if (requestedOsStatus) {
+                records = records.filter((record) =>
+                    String(record.status || "").trim().toUpperCase() === requestedOsStatus,
+                );
+            }
+            records.sort((left, right) =>
+                String(left.numero_os || "").localeCompare(String(right.numero_os || ""), undefined, { numeric: true }),
+            );
+        }
         if (dataType === "os-items" && records.length) {
             const manufacturerIds = new Set(
                 records.map((record) => record.fabricante_id)

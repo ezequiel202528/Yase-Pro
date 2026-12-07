@@ -100,4 +100,6 @@ BEGIN
 END;
 $install_optional_audit_triggers$;
 
+NOTIFY pgrst, 'reload schema';
+
 COMMIT;

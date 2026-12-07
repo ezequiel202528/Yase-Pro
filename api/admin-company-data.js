@@ -170,12 +170,28 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ type: dataType, records });
     } catch (error) {
         console.error("Erro ao consultar dados administrativos por CNPJ:", error);
-        if (["42P01", "42703", "PGRST204", "PGRST205"].includes(error.code)
+        if (error.code === "PGRST204"
             && ["ordens_servico", "rem_essas", "itens_os"].includes(error.table)) {
             return sendError(
                 res,
                 503,
-                "A consulta por CNPJ ainda não está preparada no Supabase. Aplique 20261207200000_company_os_and_seal_remittances.sql para adicionar o vínculo nas tabelas existentes.",
+                "A API REST do Supabase ainda não reconhece uma coluna necessária no schema cache. Execute novamente 20261207200000_company_os_and_seal_remittances.sql no SQL Editor e confirme que concluiu sem erro; ela solicita a recarga do cache ao finalizar.",
+            );
+        }
+        if (error.code === "42703"
+            && ["ordens_servico", "rem_essas", "itens_os"].includes(error.table)) {
+            return sendError(
+                res,
+                503,
+                "O banco ainda não encontrou uma coluna necessária para a consulta por CNPJ. Aplique 20261207200000_company_os_and_seal_remittances.sql e verifique se a execução terminou sem erro.",
+            );
+        }
+        if (["42P01", "PGRST205"].includes(error.code)
+            && ["ordens_servico", "rem_essas", "itens_os"].includes(error.table)) {
+            return sendError(
+                res,
+                503,
+                `O Supabase não encontrou a tabela ${error.table} usada nesta consulta. Confirme se ela existe no schema public antes de reaplicar a migração.`,
             );
         }
         if ([401, 403].includes(error.upstreamStatus)) {

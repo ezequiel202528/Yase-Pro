@@ -376,6 +376,7 @@
             STORAGE_LIDOS_KEY: "yase_avisos_lidos_ids",
             itensAtivos: [],
             erroCarga: false,
+            expirationTimer: null,
 
             categoriasConfig: {
                 TREINAMENTO: {
@@ -397,8 +398,13 @@
             },
 
             async init() {
+                clearTimeout(this.expirationTimer);
+                this.expirationTimer = null;
                 try {
-                    this.itensAtivos = await this.buscarDoBanco();
+                    this.itensAtivos = (await this.buscarDoBanco()).filter(item => {
+                        const expiration = new Date(item.expira_em).getTime();
+                        return Number.isFinite(expiration) && expiration > Date.now();
+                    });
                     this.erroCarga = false;
                 } catch (error) {
                     console.error("Não foi possível carregar os avisos do sino:", error);
@@ -407,6 +413,7 @@
                 }
                 this.render();
                 this.atualizarBadge();
+                this.agendarExpiracao();
             },
 
             async buscarDoBanco() {
@@ -422,14 +429,7 @@
                     descricao: row.descricao,
                     link_url: row.link_url,
                     link_label: row.link_label,
-                    data_exibicao: row.expira_em
-                        ? `Até ${new Date(row.expira_em).toLocaleString("pt-BR", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                        })}`
-                        : "Sem prazo"
+                    expira_em: row.expira_em,
                 }));
             },
 
@@ -450,6 +450,24 @@
                 } catch {
                     return "";
                 }
+            },
+
+            agendarExpiracao() {
+                const nextExpiration = this.itensAtivos
+                    .map(item => new Date(item.expira_em).getTime())
+                    .filter(expiration => Number.isFinite(expiration) && expiration > Date.now())
+                    .sort((left, right) => left - right)[0];
+                if (!nextExpiration) return;
+
+                const delay = Math.min(nextExpiration - Date.now() + 50, 2147483647);
+                this.expirationTimer = setTimeout(() => {
+                    this.itensAtivos = this.itensAtivos.filter(item =>
+                        new Date(item.expira_em).getTime() > Date.now()
+                    );
+                    this.render();
+                    this.atualizarBadge();
+                    this.agendarExpiracao();
+                }, delay);
             },
 
             render() {
@@ -477,7 +495,6 @@
                                 <span class="inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${estilo.badge}">
                                     <i class="fas ${estilo.icone}"></i> ${this.escapeHtml(catKey)}
                                 </span>
-                                <span class="text-[10px] text-slate-500">${this.escapeHtml(item.data_exibicao || "")}</span>
                             </div>
                             <p class="text-xs font-bold text-slate-100">${this.escapeHtml(item.titulo)}</p>
                             <p class="whitespace-pre-line text-[11px] text-slate-400 mt-0.5 leading-relaxed">${this.escapeHtml(item.descricao)}</p>

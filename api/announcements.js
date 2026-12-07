@@ -1,3 +1,5 @@
+const { getAnnouncementStorageError } = require("../lib/announcement-error");
+
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
 }
@@ -43,12 +45,14 @@ module.exports = async function handler(req, res) {
         const avisos = await readJson(response);
         if (!response.ok || !Array.isArray(avisos)) {
             console.error("Falha ao consultar avisos ativos:", avisos);
-            return sendError(res, 502, "Não foi possível carregar os avisos.");
+            const failure = getAnnouncementStorageError(avisos);
+            return sendError(res, failure.status, failure.message);
         }
 
         return res.status(200).json({ avisos });
     } catch (error) {
         console.error("Erro ao consultar avisos ativos:", error);
-        return sendError(res, 502, "Não foi possível carregar os avisos.");
+        const failure = getAnnouncementStorageError(error);
+        return sendError(res, failure.status, failure.message);
     }
 };

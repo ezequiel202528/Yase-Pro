@@ -1,4 +1,5 @@
 const ANNOUNCEMENT_CATEGORIES = new Set(["TREINAMENTO", "MANUTENCAO", "SISTEMA", "AVISO"]);
+const { getAnnouncementStorageError } = require("../lib/announcement-error");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -96,7 +97,8 @@ module.exports = async function handler(req, res) {
             const avisos = await readJson(response);
             if (!response.ok || !Array.isArray(avisos)) {
                 console.error("Falha ao consultar avisos administrativos:", avisos);
-                return sendError(res, 502, "Não foi possível carregar os avisos.");
+                const failure = getAnnouncementStorageError(avisos);
+                return sendError(res, failure.status, failure.message);
             }
             return res.status(200).json({ avisos });
         }
@@ -123,7 +125,8 @@ module.exports = async function handler(req, res) {
             const rows = await readJson(response);
             if (!response.ok || !Array.isArray(rows)) {
                 console.error("Falha ao encerrar aviso:", rows);
-                return sendError(res, 502, "Não foi possível encerrar o aviso.");
+                const failure = getAnnouncementStorageError(rows);
+                return sendError(res, failure.status, failure.message);
             }
             if (!rows.length) return sendError(res, 404, "O aviso não foi encontrado ou já foi encerrado.");
             return res.status(200).json({ message: "Aviso encerrado." });
@@ -183,11 +186,13 @@ module.exports = async function handler(req, res) {
         const rows = await readJson(response);
         if (!response.ok || !Array.isArray(rows) || !rows.length) {
             console.error("Falha ao criar aviso:", rows);
-            return sendError(res, 502, "Não foi possível publicar o aviso.");
+            const failure = getAnnouncementStorageError(rows);
+            return sendError(res, failure.status, failure.message);
         }
         return res.status(201).json({ aviso: rows[0] });
     } catch (error) {
         console.error("Erro ao administrar avisos:", error);
-        return sendError(res, 502, "Não foi possível concluir a operação com o aviso.");
+        const failure = getAnnouncementStorageError(error);
+        return sendError(res, failure.status, failure.message);
     }
 };

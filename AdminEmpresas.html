@@ -466,6 +466,44 @@
             `).join("");
         }
 
+        function getMatchingActivityClients(rawQuery) {
+            const query = String(rawQuery || "").trim().toLowerCase();
+            const queryDigits = query.replace(/\D/g, "");
+            if (!query) return [];
+            return adminClients.filter((client) => {
+                const cnpj = String(client.cnpj || "");
+                const cnpjDigits = cnpj.replace(/\D/g, "");
+                const name = String(client.nomeFantasia || "").toLowerCase();
+                return cnpj.toLowerCase().includes(query)
+                    || (queryDigits && cnpjDigits.includes(queryDigits))
+                    || name.includes(query);
+            });
+        }
+
+        function syncActivityCompanyByTypedValue() {
+            const search = document.getElementById("activityCompanySearch");
+            const companyId = document.getElementById("activityCompanyId");
+            const rawValue = search.value.trim();
+            if (!rawValue) {
+                companyId.value = "";
+                return;
+            }
+
+            const digits = rawValue.replace(/\D/g, "");
+            const exactCnpjMatch = digits.length === 14
+                ? adminClients.find((client) => String(client.cnpj || "").replace(/\D/g, "") === digits)
+                : null;
+            const matches = getMatchingActivityClients(rawValue);
+
+            if (exactCnpjMatch) {
+                companyId.value = exactCnpjMatch.id;
+            } else if (matches.length === 1) {
+                companyId.value = matches[0].id;
+            } else {
+                companyId.value = "";
+            }
+        }
+
         function renderActivityCompanyOptions() {
             const search = document.getElementById("activityCompanySearch");
             const companyId = document.getElementById("activityCompanyId");
@@ -482,25 +520,30 @@
                 return;
             }
 
-            const query = search.value.trim().toLowerCase();
-            const queryDigits = query.replace(/\D/g, "");
-            const matchingClients = query
-                ? adminClients.filter((client) => {
-                    const cnpj = String(client.cnpj || "");
-                    const name = String(client.nomeFantasia || "").toLowerCase();
-                    return cnpj.toLowerCase().includes(query)
-                        || (queryDigits && cnpj.replace(/\D/g, "").includes(queryDigits))
-                        || name.includes(query);
-                })
-                : [];
+            const query = search.value.trim();
+            const matchingClients = getMatchingActivityClients(query);
+            if (!query) {
+                options.innerHTML = "";
+                options.classList.add("hidden");
+                search.setAttribute("aria-expanded", "false");
+                return;
+            }
+
+            if (!matchingClients.length) {
+                options.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">CNPJ não encontrado.</div>';
+                options.classList.remove("hidden");
+                search.setAttribute("aria-expanded", "true");
+                return;
+            }
+
             options.innerHTML = matchingClients.map((client) => `
                 <button type="button" role="option" aria-selected="false" data-select-activity-company="${escapeHtml(client.id)}" class="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/10">
                     <span class="font-mono text-amber-300">${escapeHtml(formatCnpj(client.cnpj))}</span>
                     <span class="ml-2 text-slate-400">${escapeHtml(client.nomeFantasia || "Sem nome fantasia")}</span>
                 </button>
             `).join("");
-            options.classList.toggle("hidden", matchingClients.length === 0);
-            search.setAttribute("aria-expanded", String(matchingClients.length > 0));
+            options.classList.remove("hidden");
+            search.setAttribute("aria-expanded", "true");
         }
 
         function selectActivityCompany(companyId) {
@@ -764,7 +807,26 @@
             return readApiResponse(response, "/api/admin-company-data");
         }
 
+        function renderCnpjNotFoundInCard(type) {
+            const dataPanel = document.getElementById("companyDataPanel");
+            const osDetailPanel = document.getElementById("osDetailPanel");
+            const tableWrap = document.getElementById("companyDataTableWrap");
+            const head = document.getElementById("companyDataTableHead");
+            const body = document.getElementById("companyDataTableBody");
+
+            companyDataRows = [];
+            companyDataAllRows = [];
+            dataPanel.classList.remove("hidden");
+            osDetailPanel.classList.add("hidden");
+            tableWrap.classList.remove("hidden");
+            document.getElementById("companyDataTitle").textContent = companyDataTypeLabel(type) || "Consulta por CNPJ";
+            document.getElementById("companyDataCount").textContent = "0 registro(s)";
+            head.innerHTML = "";
+            body.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">CNPJ não encontrado.</td></tr>';
+        }
+
         async function loadSelectedCompanyData() {
+            const typedSearch = document.getElementById("activityCompanySearch").value.trim();
             const companyId = document.getElementById("activityCompanyId").value;
             const type = document.getElementById("companyDataType").value;
             updateCompanyDataStatusOptions();
@@ -772,8 +834,13 @@
             const osDetailPanel = document.getElementById("osDetailPanel");
             const tableWrap = document.getElementById("companyDataTableWrap");
 
-            if (!companyId || !type) {
+            if (!typedSearch || !type) {
                 dataPanel.classList.add("hidden");
+                return;
+            }
+
+            if (!companyId) {
+                renderCnpjNotFoundInCard(type);
                 return;
             }
 
@@ -880,6 +947,7 @@
             document.getElementById("statActiveUsers").textContent = numberFormat.format(result.resumo.usuariosAtivos);
             document.getElementById("statBlockedUsers").textContent = numberFormat.format(result.resumo.usuariosBloqueados);
             adminClients = result.clientes;
+            syncActivityCompanyByTypedValue();
             renderActivityCompanyOptions();
             renderAdminClients();
         }
@@ -950,7 +1018,7 @@
             if (button) openCompanyData(button.dataset.activityCompany);
         });
         document.getElementById("activityCompanySearch").addEventListener("input", () => {
-            document.getElementById("activityCompanyId").value = "";
+            syncActivityCompanyByTypedValue();
             renderActivityCompanyOptions();
             loadSelectedCompanyData().catch((error) => {
                 showStatus(error.message || "Não foi possível carregar os dados deste cliente.", false);

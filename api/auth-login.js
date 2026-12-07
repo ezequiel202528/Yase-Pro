@@ -1,4 +1,5 @@
 const { createHash, randomUUID, timingSafeEqual } = require("node:crypto");
+const { insertAdminActivity } = require("../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -140,6 +141,18 @@ module.exports = async function handler(req, res) {
         }
         if (companies.length !== 1) return sendError(res, 401, "CNPJ, código ou senha inválidos.");
         const company = companies[0];
+        const logLogin = async (action, profile = null, authUserId = profile?.auth_user_id) => {
+            await insertAdminActivity(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+                company_id: company.id,
+                actor_auth_user_id: authUserId || null,
+                actor_name: profile?.nome_completo || "Tentativa não identificada",
+                source: "access",
+                action,
+                entity_table: profile ? "usu_arios" : null,
+                record_id: profile?.id || null,
+                page: "/login.html",
+            });
+        };
 
         const users = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
             select: "id,empresa_id,nome_completo,codigo_id,nivel_permissao,status,permissoes_telas,auth_user_id,senha",
@@ -147,21 +160,30 @@ module.exports = async function handler(req, res) {
             codigo_id: `eq.${codigo}`,
             limit: "2",
         });
-        if (users.length !== 1) return sendError(res, 401, "CNPJ, código ou senha inválidos.");
+        if (users.length !== 1) {
+            await logLogin("LOGIN_FAILURE");
+            return sendError(res, 401, "CNPJ, código ou senha inválidos.");
+        }
         const profile = users[0];
-        if (profile.status === "bloqueado") return sendError(res, 403, "O acesso deste usuário está bloqueado.");
+        if (profile.status === "bloqueado") {
+            await logLogin("LOGIN_FAILURE", profile);
+            return sendError(res, 403, "O acesso deste usuário está bloqueado.");
+        }
         if (input?.portal === "seller" && !String(profile.nivel_permissao || "").toLowerCase().includes("vendedor")) {
+            await logLogin("LOGIN_FAILURE", profile);
             return sendError(res, 403, "Este usuário não tem acesso ao portal do vendedor.");
         }
         let authUserId = profile.auth_user_id;
         let senhaAuth = senha;
         if (!authUserId) {
             if (!sameSecret(profile.senha, senha)) {
+                await logLogin("LOGIN_FAILURE", profile);
                 return sendError(res, 401, "CNPJ, código ou senha inválidos.");
             }
             if (novaSenha) {
                 senhaAuth = novaSenha;
             } else if (senha.length < 8) {
+                await logLogin("LOGIN_FAILURE", profile);
                 return res.status(409).json({
                     error: "Defina uma nova senha com pelo menos 8 caracteres para concluir a migração da conta.",
                     requiresPasswordReset: true,
@@ -201,6 +223,8 @@ module.exports = async function handler(req, res) {
                         apikey: SUPABASE_SERVICE_ROLE_KEY,
                         Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
                         "Content-Type": "application/json",
+                        "x-admin-actor-id": authUserId,
+                        "x-admin-actor-name": profile.nome_completo || "Usuário",
                         Prefer: "return=representation",
                     },
                     body: JSON.stringify({
@@ -259,9 +283,11 @@ module.exports = async function handler(req, res) {
         const session = await readJson(signInResponse);
         if (!signInResponse.ok || !session?.access_token || !session?.refresh_token) {
             console.error("Supabase Auth rejeitou a autenticação:", session?.error || session?.msg || signInResponse.status);
+            await logLogin("LOGIN_FAILURE", profile, authUserId);
             return sendError(res, 401, "CNPJ, código ou senha inválidos.");
         }
 
+        await logLogin("LOGIN_SUCCESS", profile, authUserId);
         const safeProfile = {
             id: profile.id,
             empresa_id: profile.empresa_id,

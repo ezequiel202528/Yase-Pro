@@ -109,6 +109,9 @@
                         <button type="button" data-admin-view="clients" onclick="showAdminView('clients')" class="admin-nav-link">
                             <i class="fa-solid fa-building w-5 text-center"></i><span>Clientes / CNPJs</span>
                         </button>
+                        <button type="button" data-admin-view="activity" onclick="showAdminView('activity')" class="admin-nav-link">
+                            <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i><span>Atividades</span>
+                        </button>
                         <button type="button" data-admin-view="create" onclick="showAdminView('create')" class="admin-nav-link">
                             <i class="fa-solid fa-circle-plus w-5 text-center"></i><span>Criar unidade</span>
                         </button>
@@ -199,7 +202,7 @@
                                 <span id="clientResultCount" class="text-[11px] text-slate-500">Carregando...</span>
                             </div>
                             <div class="overflow-x-auto">
-                                <table class="w-full min-w-[720px] text-left">
+                                <table class="w-full min-w-[850px] text-left">
                                     <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
                                         <tr>
                                             <th class="px-5 py-3">CNPJ</th>
@@ -207,12 +210,57 @@
                                             <th class="px-5 py-3 text-right">Usuários</th>
                                             <th class="px-5 py-3 text-right">Ativos</th>
                                             <th class="px-5 py-3 text-right">Bloqueados</th>
+                                            <th class="px-5 py-3 text-right">Acompanhamento</th>
                                         </tr>
                                     </thead>
                                     <tbody id="clientTableBody" class="divide-y divide-white/5 text-sm">
-                                        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
+                                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="activityView" class="hidden">
+                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <h2 class="text-xl font-black">Atividades por cliente</h2>
+                                <p class="mt-1 text-sm text-slate-400">Acompanhe acessos, consultas e alterações registradas para cada CNPJ.</p>
+                            </div>
+                            <button id="refreshActivityButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar histórico
+                            </button>
+                        </div>
+                        <label class="mb-5 block w-full sm:max-w-xl">
+                            <span class="mb-2 block text-xs font-bold text-slate-300">Cliente / CNPJ</span>
+                            <select id="activityCompanySelect" class="field w-full rounded-xl px-4 py-3 text-sm">
+                                <option value="">Selecione um cliente para ver as atividades</option>
+                            </select>
+                        </label>
+                        <div class="glass overflow-hidden rounded-2xl">
+                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                <p id="activityCompanyLabel" class="text-xs font-bold text-slate-300">Selecione um cliente</p>
+                                <span id="activityResultCount" class="text-[11px] text-slate-500">—</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full min-w-[850px] text-left">
+                                    <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
+                                        <tr>
+                                            <th class="px-5 py-3">Data e hora</th>
+                                            <th class="px-5 py-3">Usuário</th>
+                                            <th class="px-5 py-3">Atividade</th>
+                                            <th class="px-5 py-3">Tela / tabela</th>
+                                            <th class="px-5 py-3">Registro</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="activityTableBody" class="divide-y divide-white/5 text-sm">
+                                        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Selecione um CNPJ para consultar o histórico.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="flex items-center justify-between border-t border-white/10 px-5 py-4">
+                                <button id="activityPreviousButton" type="button" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-slate-300 disabled:cursor-not-allowed disabled:opacity-40">Anterior</button>
+                                <button id="activityNextButton" type="button" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-slate-300 disabled:cursor-not-allowed disabled:opacity-40">Próxima</button>
                             </div>
                         </div>
                     </section>
@@ -270,6 +318,8 @@
         const loginButton = document.getElementById("loginButton");
         const createButton = document.getElementById("createButton");
         let adminClients = [];
+        let activityOffset = 0;
+        let activityHasMore = false;
 
         function showStatus(message, success) {
             statusMessage.textContent = message;
@@ -355,7 +405,7 @@
 
             resultCount.textContent = `${filteredClients.length} de ${adminClients.length}`;
             if (!filteredClients.length) {
-                tbody.innerHTML = '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum cliente encontrado.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhum cliente encontrado.</td></tr>';
                 return;
             }
 
@@ -366,8 +416,128 @@
                     <td class="px-5 py-4 text-right text-slate-300">${Number(client.totalUsuarios) || 0}</td>
                     <td class="px-5 py-4 text-right text-emerald-300">${Number(client.usuariosAtivos) || 0}</td>
                     <td class="px-5 py-4 text-right text-rose-300">${Number(client.usuariosBloqueados) || 0}</td>
+                    <td class="px-5 py-4 text-right">
+                        <button type="button" data-activity-company="${escapeHtml(client.id)}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Ver atividades</button>
+                    </td>
                 </tr>
             `).join("");
+        }
+
+        function renderActivityCompanyOptions() {
+            const select = document.getElementById("activityCompanySelect");
+            const selectedCompanyId = select.value;
+            select.innerHTML = '<option value="">Selecione um cliente para ver as atividades</option>'
+                + adminClients.map((client) => `
+                    <option value="${escapeHtml(client.id)}">${escapeHtml(formatCnpj(client.cnpj))} — ${escapeHtml(client.nomeFantasia || "Sem nome fantasia")}</option>
+                `).join("");
+            if (adminClients.some((client) => client.id === selectedCompanyId)) {
+                select.value = selectedCompanyId;
+            }
+        }
+
+        function activityDescription(action) {
+            return ({
+                INSERT: "Criou um registro",
+                UPDATE: "Alterou um registro",
+                DELETE: "Excluiu um registro",
+                PASSWORD_RESET: "Redefiniu a senha",
+                LOGIN_SUCCESS: "Entrou no sistema",
+                LOGIN_FAILURE: "Tentativa de acesso sem sucesso",
+                PAGE_VIEW: "Abriu uma tela",
+                DATA_READ: "Consultou dados",
+            })[action] || action;
+        }
+
+        function activityLocation(activity) {
+            if (activity.entity_table) return activity.entity_table;
+            return String(activity.page || "—").split("/").filter(Boolean).pop() || "—";
+        }
+
+        function renderAdminActivity(entries) {
+            const tbody = document.getElementById("activityTableBody");
+            if (!entries.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhuma atividade registrada para este cliente.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = entries.map((activity) => {
+                const timestamp = new Date(activity.created_at);
+                const formattedDate = Number.isNaN(timestamp.getTime())
+                    ? "—"
+                    : timestamp.toLocaleString("pt-BR");
+                const viewedIds = Array.isArray(activity.record_ids) ? activity.record_ids : [];
+                const recordSummary = activity.action === "DATA_READ"
+                    ? activity.record_count
+                        ? `${activity.record_count} registro(s): ${viewedIds.slice(0, 3).join(", ")}${activity.record_count > viewedIds.length ? "…" : ""}`
+                        : "Nenhum registro"
+                    : activity.record_id || "—";
+                return `
+                    <tr class="hover:bg-white/[0.03]">
+                        <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formattedDate)}</td>
+                        <td class="px-5 py-4 font-semibold text-white">${escapeHtml(activity.actor_name || "Usuário")}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(activityDescription(activity.action))}</td>
+                        <td class="px-5 py-4 text-slate-400">${escapeHtml(activityLocation(activity))}</td>
+                        <td class="max-w-[200px] truncate px-5 py-4 font-mono text-[10px] text-slate-500" title="${escapeHtml(viewedIds.join(", ") || activity.record_id || "")}">${escapeHtml(recordSummary)}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        async function loadCompanyActivity(reset = true) {
+            const companyId = document.getElementById("activityCompanySelect").value;
+            const resultCount = document.getElementById("activityResultCount");
+            const companyLabel = document.getElementById("activityCompanyLabel");
+            if (!companyId) {
+                activityOffset = 0;
+                activityHasMore = false;
+                companyLabel.textContent = "Selecione um cliente";
+                resultCount.textContent = "—";
+                renderAdminActivity([]);
+                document.getElementById("activityPreviousButton").disabled = true;
+                document.getElementById("activityNextButton").disabled = true;
+                return;
+            }
+
+            const client = adminClients.find((item) => item.id === companyId);
+            companyLabel.textContent = client
+                ? `${formatCnpj(client.cnpj)} — ${client.nomeFantasia || "Sem nome fantasia"}`
+                : "Atividades do cliente";
+            if (reset) activityOffset = 0;
+            resultCount.textContent = "Carregando...";
+            document.getElementById("activityTableBody").innerHTML =
+                '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Carregando histórico...</td></tr>';
+
+            const { data, error } = await supabaseClient.auth.getSession();
+            if (error) throw error;
+            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+
+            const query = new URLSearchParams({
+                companyId,
+                offset: String(activityOffset),
+            });
+            const response = await fetch(`/api/admin-activity?${query}`, {
+                headers: { Authorization: `Bearer ${data.session.access_token}` },
+            });
+            const result = await readApiResponse(response, "/api/admin-activity");
+            if (document.getElementById("activityCompanySelect").value !== companyId) return;
+
+            renderAdminActivity(result.atividades);
+            activityHasMore = result.hasMore;
+            resultCount.textContent = result.atividades.length
+                ? `${activityOffset + 1}–${activityOffset + result.atividades.length}${activityHasMore ? "+" : ""}`
+                : "0 atividades";
+            document.getElementById("activityPreviousButton").disabled = activityOffset === 0;
+            document.getElementById("activityNextButton").disabled = !activityHasMore;
+        }
+
+        async function openCompanyActivity(companyId) {
+            document.getElementById("activityCompanySelect").value = companyId;
+            showAdminView("activity");
+            try {
+                await loadCompanyActivity();
+            } catch (error) {
+                showStatus(error.message || "Não foi possível carregar o histórico deste cliente.", false);
+            }
         }
 
         async function loadAdminOverview() {
@@ -386,6 +556,7 @@
             document.getElementById("statActiveUsers").textContent = numberFormat.format(result.resumo.usuariosAtivos);
             document.getElementById("statBlockedUsers").textContent = numberFormat.format(result.resumo.usuariosBloqueados);
             adminClients = result.clientes;
+            renderActivityCompanyOptions();
             renderAdminClients();
         }
 
@@ -393,6 +564,7 @@
             const views = {
                 overview: document.getElementById("overviewView"),
                 clients: document.getElementById("clientsView"),
+                activity: document.getElementById("activityView"),
                 create: document.getElementById("createView"),
             };
             if (!views[viewName]) return;
@@ -449,6 +621,33 @@
         });
 
         document.getElementById("clientSearch").addEventListener("input", renderAdminClients);
+        document.getElementById("clientTableBody").addEventListener("click", (event) => {
+            const button = event.target.closest("[data-activity-company]");
+            if (button) openCompanyActivity(button.dataset.activityCompany);
+        });
+        document.getElementById("activityCompanySelect").addEventListener("change", () => {
+            loadCompanyActivity().catch((error) => {
+                showStatus(error.message || "Não foi possível carregar o histórico deste cliente.", false);
+            });
+        });
+        document.getElementById("refreshActivityButton").addEventListener("click", () => {
+            loadCompanyActivity().catch((error) => {
+                showStatus(error.message || "Não foi possível atualizar o histórico.", false);
+            });
+        });
+        document.getElementById("activityPreviousButton").addEventListener("click", () => {
+            activityOffset = Math.max(0, activityOffset - 50);
+            loadCompanyActivity(false).catch((error) => {
+                showStatus(error.message || "Não foi possível carregar a página anterior.", false);
+            });
+        });
+        document.getElementById("activityNextButton").addEventListener("click", () => {
+            if (!activityHasMore) return;
+            activityOffset += 50;
+            loadCompanyActivity(false).catch((error) => {
+                showStatus(error.message || "Não foi possível carregar a próxima página.", false);
+            });
+        });
         document.getElementById("refreshOverviewButton").addEventListener("click", async () => {
             try {
                 await loadAdminOverview();

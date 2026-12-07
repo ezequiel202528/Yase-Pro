@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { insertAdminActivity } = require("../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -96,7 +97,7 @@ module.exports = async function handler(req, res) {
         }
 
         const managerProfiles = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
-            select: "id,empresa_id,nivel_permissao,status",
+            select: "id,empresa_id,nome_completo,nivel_permissao,status",
             auth_user_id: `eq.${authenticatedUser.id}`,
             limit: "2",
         });
@@ -113,7 +114,7 @@ module.exports = async function handler(req, res) {
 
         const manager = managerProfiles[0];
         const targetProfiles = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
-            select: "id,empresa_id,auth_user_id,nivel_permissao",
+            select: "id,empresa_id,auth_user_id,nome_completo,nivel_permissao",
             id: `eq.${userId}`,
             empresa_id: `eq.${manager.empresa_id}`,
             limit: "2",
@@ -131,6 +132,8 @@ module.exports = async function handler(req, res) {
                             apikey: SUPABASE_SERVICE_ROLE_KEY,
                             Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
                             "Content-Type": "application/json",
+                            "x-admin-actor-id": authenticatedUser.id,
+                            "x-admin-actor-name": manager.nome_completo || "Gestor",
                         },
                         body: JSON.stringify({ password: newPassword }),
                     },
@@ -172,6 +175,8 @@ module.exports = async function handler(req, res) {
                             apikey: SUPABASE_SERVICE_ROLE_KEY,
                             Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
                             "Content-Type": "application/json",
+                            "x-admin-actor-id": authenticatedUser.id,
+                            "x-admin-actor-name": manager.nome_completo || "Gestor",
                             Prefer: "return=representation",
                         },
                         body: JSON.stringify({
@@ -192,6 +197,15 @@ module.exports = async function handler(req, res) {
                 }
             }
 
+            await insertAdminActivity(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+                company_id: manager.empresa_id,
+                actor_auth_user_id: authenticatedUser.id,
+                actor_name: manager.nome_completo || "Gestor",
+                source: "data",
+                action: "PASSWORD_RESET",
+                entity_table: "usu_arios",
+                record_id: target.id,
+            });
             return res.status(200).json({ message: "Senha atualizada com sucesso." });
         }
 
@@ -210,6 +224,8 @@ module.exports = async function handler(req, res) {
                 headers: {
                     apikey: SUPABASE_SERVICE_ROLE_KEY,
                     Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                    "x-admin-actor-id": authenticatedUser.id,
+                    "x-admin-actor-name": manager.nome_completo || "Gestor",
                     Prefer: "return=representation",
                 },
             },

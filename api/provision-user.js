@@ -103,7 +103,7 @@ module.exports = async function handler(req, res) {
         if (!authResponse.ok || !authUser?.id) return sendError(res, 401, "Sua sessão expirou. Entre novamente.");
 
         const managerProfiles = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
-            select: "id,empresa_id,nivel_permissao,status",
+            select: "id,empresa_id,nome_completo,nivel_permissao,status",
             auth_user_id: `eq.${authUser.id}`,
             limit: "2",
         });
@@ -159,6 +159,8 @@ module.exports = async function handler(req, res) {
                 apikey: SUPABASE_SERVICE_ROLE_KEY,
                 Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
                 "Content-Type": "application/json",
+                "x-admin-actor-id": authUser.id,
+                "x-admin-actor-name": manager.nome_completo || "Gestor",
                 Prefer: "return=representation",
             },
             body: JSON.stringify([{

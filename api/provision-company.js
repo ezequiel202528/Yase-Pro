@@ -123,6 +123,8 @@ module.exports = async function handler(req, res) {
                 apikey: SUPABASE_SERVICE_ROLE_KEY,
                 Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
                 "Content-Type": "application/json",
+                "x-admin-actor-id": authenticatedUser.id,
+                "x-admin-actor-name": "Proprietário",
             },
             body: JSON.stringify({
                 email: loginEmail(cnpj, codigoId),

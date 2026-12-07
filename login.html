@@ -251,9 +251,14 @@
                         <span class="text-xs font-extrabold uppercase tracking-widest text-white">
                             <i class="fas fa-bullhorn text-[#fbbf24] mr-1.5"></i> Avisos &amp; Treinamentos
                         </span>
-                        <button type="button" onclick="AvisosManager.toggle(event)" class="text-slate-400 hover:text-white text-xs cursor-pointer" aria-label="Fechar avisos">
-                            <i class="fas fa-times"></i>
-                        </button>
+                        <div class="flex items-center gap-3">
+                            <button type="button" onclick="AvisosManager.init()" class="text-slate-400 hover:text-white text-xs cursor-pointer" aria-label="Atualizar avisos" title="Atualizar avisos">
+                                <i class="fas fa-rotate"></i>
+                            </button>
+                            <button type="button" onclick="AvisosManager.toggle(event)" class="text-slate-400 hover:text-white text-xs cursor-pointer" aria-label="Fechar avisos">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div id="listaAvisos" class="space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
@@ -368,10 +373,9 @@
         // MÓDULO DO SINO DINÂMICO (Pronto para conectar com a Tela Admin Geral)
         // =========================================================================
         const AvisosManager = {
-            USAR_BANCO_DE_DADOS: false,
-            TABELA_SUPABASE: "avisos_globais",
             STORAGE_LIDOS_KEY: "yase_avisos_lidos_ids",
             itensAtivos: [],
+            erroCarga: false,
 
             categoriasConfig: {
                 TREINAMENTO: {
@@ -393,37 +397,58 @@
             },
 
             async init() {
-                if (this.USAR_BANCO_DE_DADOS) {
+                try {
                     this.itensAtivos = await this.buscarDoBanco();
-                } else {
+                    this.erroCarga = false;
+                } catch (error) {
+                    console.error("Não foi possível carregar os avisos do sino:", error);
                     this.itensAtivos = [];
+                    this.erroCarga = true;
                 }
                 this.render();
                 this.atualizarBadge();
             },
 
             async buscarDoBanco() {
+                const response = await fetch("/api/announcements");
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Não foi possível consultar os avisos.");
+                if (!Array.isArray(result.avisos)) throw new Error("A resposta dos avisos é inválida.");
+
+                return result.avisos.map(row => ({
+                    id: row.id,
+                    categoria: (row.categoria || "AVISO").toUpperCase(),
+                    titulo: row.titulo,
+                    descricao: row.descricao,
+                    link_url: row.link_url,
+                    link_label: row.link_label,
+                    data_exibicao: row.expira_em
+                        ? `Até ${new Date(row.expira_em).toLocaleString("pt-BR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                        })}`
+                        : "Sem prazo"
+                }));
+            },
+
+            escapeHtml(value) {
+                return String(value ?? "").replace(/[&<>"']/g, character => ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;",
+                })[character]);
+            },
+
+            safeLink(value) {
                 try {
-                    const { data, error } = await sb
-                        .from(this.TABELA_SUPABASE)
-                        .select("id, categoria, titulo, descricao, criado_em")
-                        .eq("ativo", true)
-                        .order("criado_em", { ascending: false })
-                        .limit(10);
-
-                    if (error || !data) return [];
-
-                    return data.map(row => ({
-                        id: row.id,
-                        categoria: (row.categoria || "AVISO").toUpperCase(),
-                        titulo: row.titulo,
-                        descricao: row.descricao,
-                        data_exibicao: row.criado_em
-                            ? new Date(row.criado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
-                            : "Recente"
-                    }));
-                } catch (_) {
-                    return [];
+                    const url = new URL(String(value || ""));
+                    return url.protocol === "https:" ? url.href : "";
+                } catch {
+                    return "";
                 }
             },
 
@@ -434,9 +459,9 @@
                 if (!this.itensAtivos.length) {
                     container.innerHTML = `
                         <div class="rounded-xl bg-slate-900/60 border border-slate-800/80 p-5 text-center">
-                            <i class="fas fa-calendar-check text-slate-600 text-lg mb-2"></i>
-                            <p class="text-xs font-semibold text-slate-300">Sem agendas no momento</p>
-                            <p class="text-[11px] text-slate-500 mt-1">Não há avisos ou treinamentos ativos em geral.</p>
+                            <i class="fas ${this.erroCarga ? "fa-triangle-exclamation text-amber-400" : "fa-calendar-check text-slate-600"} text-lg mb-2"></i>
+                            <p class="text-xs font-semibold text-slate-300">${this.erroCarga ? "Não foi possível carregar os avisos" : "Sem avisos no momento"}</p>
+                            <p class="text-[11px] text-slate-500 mt-1">${this.erroCarga ? "Tente atualizar o painel mais tarde." : "Não há avisos ou treinamentos ativos."}</p>
                         </div>
                     `;
                     return;
@@ -445,16 +470,18 @@
                 container.innerHTML = this.itensAtivos.map(item => {
                     const catKey = this.categoriasConfig[item.categoria] ? item.categoria : "AVISO";
                     const estilo = this.categoriasConfig[catKey];
+                    const link = this.safeLink(item.link_url);
                     return `
                         <div class="rounded-xl bg-slate-900/80 border border-slate-800/90 p-3 hover:border-slate-700 transition">
                             <div class="flex items-center justify-between gap-2 mb-1.5">
                                 <span class="inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded border ${estilo.badge}">
-                                    <i class="fas ${estilo.icone}"></i> ${catKey}
+                                    <i class="fas ${estilo.icone}"></i> ${this.escapeHtml(catKey)}
                                 </span>
-                                <span class="text-[10px] text-slate-500">${item.data_exibicao || ""}</span>
+                                <span class="text-[10px] text-slate-500">${this.escapeHtml(item.data_exibicao || "")}</span>
                             </div>
-                            <p class="text-xs font-bold text-slate-100">${item.titulo}</p>
-                            <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">${item.descricao}</p>
+                            <p class="text-xs font-bold text-slate-100">${this.escapeHtml(item.titulo)}</p>
+                            <p class="whitespace-pre-line text-[11px] text-slate-400 mt-0.5 leading-relaxed">${this.escapeHtml(item.descricao)}</p>
+                            ${link ? `<a href="${this.escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-300 hover:text-sky-200"><i class="fas fa-video"></i>${this.escapeHtml(item.link_label || "Acessar link")}</a>` : ""}
                         </div>
                     `;
                 }).join("");

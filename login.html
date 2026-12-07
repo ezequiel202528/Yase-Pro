@@ -304,7 +304,7 @@
 
                 <div class="input-group">
                     <div class="label-row">
-                        <span class="input-label">Senha de Segurança</span>
+                        <span id="senhaLabel" class="input-label">Senha de Segurança</span>
                         <i class="fas fa-lock"></i>
                     </div>
                     <div class="input-wrapper">
@@ -312,6 +312,26 @@
                         <button type="button" onclick="togglePasswordVisibility()" class="toggle-pass-btn" aria-label="Mostrar ou ocultar senha">
                             <i id="eyeIcon" class="fas fa-eye text-xs"></i>
                         </button>
+                    </div>
+                </div>
+
+                <p id="avisoTrocaSenha" class="hidden text-xs text-slate-300 mb-4 text-center">
+                    Sua senha atual foi validada. Para concluir a migração da conta, defina uma nova senha com pelo menos 8 caracteres.
+                </p>
+                <div id="camposNovaSenha" class="hidden">
+                    <div class="input-group">
+                        <div class="label-row">
+                            <span class="input-label">Nova senha</span>
+                            <i class="fas fa-key"></i>
+                        </div>
+                        <input type="password" id="novaSenha" class="login-input" minlength="8" maxlength="128" autocomplete="new-password" />
+                    </div>
+                    <div class="input-group">
+                        <div class="label-row">
+                            <span class="input-label">Confirme a nova senha</span>
+                            <i class="fas fa-key"></i>
+                        </div>
+                        <input type="password" id="confirmarNovaSenha" class="login-input" minlength="8" maxlength="128" autocomplete="new-password" />
                     </div>
                 </div>
 
@@ -537,7 +557,19 @@
         }
         applyCnpjMask('cnpj_login');
 
+        async function lerRespostaLogin(response) {
+            try {
+                return await response.json();
+            } catch {
+                if (response.status === 404) {
+                    throw new Error("A rota /api/auth-login não foi encontrada. Abra o sistema pela URL publicada na Vercel; o Live Server do VS Code não executa essa API.");
+                }
+                throw new Error(`O servidor de login retornou uma resposta inválida (HTTP ${response.status}). Verifique a implantação da rota /api/auth-login.`);
+            }
+        }
+
         // 3. Lógica de Login Multi-Tenant
+        let exigeTrocaSenha = false;
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('btnLogin');
@@ -545,6 +577,14 @@
             const cnpjLimpo = cnpjDigitado.replace(/\D/g, '');
             const cid = document.getElementById('codigo_id').value.trim();
             const pass = document.getElementById('senha').value;
+            const novaSenha = document.getElementById('novaSenha').value;
+            const confirmarNovaSenha = document.getElementById('confirmarNovaSenha').value;
+            let etapaAutenticacao = "servidor de login";
+
+            if (exigeTrocaSenha && novaSenha !== confirmarNovaSenha) {
+                Dialog.show("Senhas diferentes", "Confirme a nova senha exatamente como foi digitada.", "error");
+                return;
+            }
 
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-2"></i> AUTENTICANDO...';
@@ -565,11 +605,29 @@
                 const response = await fetch("/api/auth-login", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ cnpj: cnpjLimpo, codigoId: cid, senha: pass }),
+                    body: JSON.stringify({
+                        cnpj: cnpjLimpo,
+                        codigoId: cid,
+                        senha: pass,
+                        ...(exigeTrocaSenha ? { novaSenha } : {}),
+                    }),
                 });
-                const result = await response.json();
+                const result = await lerRespostaLogin(response);
+                if (result.requiresPasswordReset) {
+                    exigeTrocaSenha = true;
+                    document.getElementById('senhaLabel').textContent = "Senha atual";
+                    document.getElementById('avisoTrocaSenha').classList.remove('hidden');
+                    document.getElementById('camposNovaSenha').classList.remove('hidden');
+                    document.getElementById('novaSenha').required = true;
+                    document.getElementById('confirmarNovaSenha').required = true;
+                    btn.disabled = false;
+                    btn.innerHTML = 'DEFINIR NOVA SENHA <i class="fas fa-arrow-right ml-2"></i>';
+                    Dialog.show("Atualize sua senha", result.error, "info");
+                    return;
+                }
                 if (!response.ok) throw new Error(result.error || "CNPJ, código ou senha inválidos.");
 
+                etapaAutenticacao = "Supabase";
                 const { error: sessionError } = await sb.auth.setSession(result.session);
                 if (sessionError) throw sessionError;
 
@@ -594,12 +652,14 @@
                     localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
                 }
                 const mensagemErro = err.message === 'Failed to fetch'
-                    ? "Erro de conexão com o servidor Supabase. Verifique sua internet ou se o projeto está ativo."
+                    ? `Falha de conexão com o ${etapaAutenticacao}. Verifique sua internet e se o serviço está disponível.`
                     : err.message;
 
                 Dialog.show("Falha de Login", mensagemErro, "error");
                 btn.disabled = false;
-                btn.innerHTML = 'ENTRAR NO SISTEMA <i class="fas fa-arrow-right ml-2"></i>';
+                btn.innerHTML = exigeTrocaSenha
+                    ? 'DEFINIR NOVA SENHA <i class="fas fa-arrow-right ml-2"></i>'
+                    : 'ENTRAR NO SISTEMA <i class="fas fa-arrow-right ml-2"></i>';
             }
         });
 

@@ -86,8 +86,12 @@ module.exports = async function handler(req, res) {
     const empresaId = String(input?.empresaId || "").trim();
     const codigo = String(input?.codigoId || "").trim();
     const senha = String(input?.senha || "");
+    const novaSenha = String(input?.novaSenha || "");
     if ((!validCnpj(cnpj) && !empresaId) || !codigo || codigo.length > 80 || !senha || senha.length > 128) {
         return sendError(res, 401, "CNPJ, código ou senha inválidos.");
+    }
+    if (novaSenha && (novaSenha.length < 8 || novaSenha.length > 128)) {
+        return sendError(res, 400, "A nova senha deve ter entre 8 e 128 caracteres.");
     }
 
     const clientIp = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
@@ -149,14 +153,19 @@ module.exports = async function handler(req, res) {
         if (input?.portal === "seller" && !String(profile.nivel_permissao || "").toLowerCase().includes("vendedor")) {
             return sendError(res, 403, "Este usuário não tem acesso ao portal do vendedor.");
         }
-
         let authUserId = profile.auth_user_id;
+        let senhaAuth = senha;
         if (!authUserId) {
             if (!sameSecret(profile.senha, senha)) {
                 return sendError(res, 401, "CNPJ, código ou senha inválidos.");
             }
-            if (senha.length < 8) {
-                return sendError(res, 400, "A senha atual precisa ser redefinida antes de migrar esta conta (mínimo 8 caracteres).");
+            if (novaSenha) {
+                senhaAuth = novaSenha;
+            } else if (senha.length < 8) {
+                return res.status(409).json({
+                    error: "Defina uma nova senha com pelo menos 8 caracteres para concluir a migração da conta.",
+                    requiresPasswordReset: true,
+                });
             }
 
             const syntheticEmail = `u-${randomUUID()}@auth.yase-pro.invalid`;
@@ -169,7 +178,7 @@ module.exports = async function handler(req, res) {
                 },
                 body: JSON.stringify({
                     email: syntheticEmail,
-                    password: senha,
+                    password: senhaAuth,
                     email_confirm: true,
                     app_metadata: {
                         empresa_id: profile.empresa_id,
@@ -207,6 +216,8 @@ module.exports = async function handler(req, res) {
                 return sendError(res, 409, "Não foi possível migrar a conta. Faça uma nova tentativa.");
             }
         } else {
+            // Retry with the replacement password if migration finished but session creation failed.
+            if (novaSenha) senhaAuth = novaSenha;
             const authUserResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
                 headers: {
                     apikey: SUPABASE_SERVICE_ROLE_KEY,
@@ -243,7 +254,7 @@ module.exports = async function handler(req, res) {
                 apikey: SUPABASE_ANON_KEY,
                 "Content-Type": "application/json",
             },
-            body: JSON.stringify({ email, password: senha }),
+            body: JSON.stringify({ email, password: senhaAuth }),
         });
         const session = await readJson(signInResponse);
         if (!signInResponse.ok || !session?.access_token || !session?.refresh_token) {

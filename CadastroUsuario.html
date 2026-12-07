@@ -666,8 +666,40 @@
             />
           </div>
           <p class="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-slate-400">
-            Senhas não são exibidas nem alteradas por este formulário.
+            Para redefinir a senha, informe e confirme uma nova senha. Deixe os campos vazios para manter a senha atual.
           </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                for="edit_senha"
+                >Nova senha (mínimo 12 caracteres)</label
+              >
+              <input
+                type="password"
+                id="edit_senha"
+                minlength="12"
+                maxlength="128"
+                autocomplete="new-password"
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                for="edit_confirmar_senha"
+                >Confirmar nova senha</label
+              >
+              <input
+                type="password"
+                id="edit_confirmar_senha"
+                minlength="12"
+                maxlength="128"
+                autocomplete="new-password"
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+              />
+            </div>
+          </div>
           <div>
             <label
               class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
@@ -957,7 +989,7 @@
             <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
               <td class="py-4 px-4 font-bold text-white">${user.nome_completo || "-"}</td>
               <td class="py-4 px-4 text-slate-400">${user.codigo_id || "-"}</td>
-              <td class="py-4 px-4 text-xs text-slate-500">Não exibida</td>
+              <td class="py-4 px-4 text-xs text-slate-500">Alterar em Editar</td>
               <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 whitespace-nowrap">${user.nivel_permissao || "Operador"}</span></td>
               <td class="py-4 px-4"><span class="px-3 py-1 rounded-full text-xs font-bold ${isAtivo ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-red-500/10 text-red-400 border border-red-500/20"}">${isAtivo ? "Ativo" : "Bloqueado"}</span></td>
               <td class="py-4 px-4 text-center space-x-1">
@@ -1211,12 +1243,40 @@
         }, 3500);
       }
 
+      async function executarAcaoAdminUsuario(action, payload) {
+        const { data, error } = await sb.auth.getSession();
+        if (error) throw error;
+        if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+
+        const response = await fetch("/api/manage-user", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${data.session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ action, ...payload }),
+        });
+        const responseText = await response.text();
+        let result = null;
+        try {
+          result = responseText ? JSON.parse(responseText) : null;
+        } catch {
+          throw new Error(`Resposta inválida do servidor (HTTP ${response.status}).`);
+        }
+        if (!response.ok) {
+          throw new Error(result?.error || `Falha ao gerenciar usuário (HTTP ${response.status}).`);
+        }
+        return result;
+      }
+
       function abrirEdicao(id) {
         const user = usuariosCache.find((u) => u.id == id);
         if (!user) return;
         document.getElementById("edit_id").value = user.id;
         document.getElementById("edit_nome").value = user.nome_completo || "";
         document.getElementById("edit_codigo").value = user.codigo_id || "";
+        document.getElementById("edit_senha").value = "";
+        document.getElementById("edit_confirmar_senha").value = "";
         document.getElementById("edit_nivel").value =
           user.nivel_permissao || "Operador";
         document.getElementById("modalEdicao").classList.remove("hidden");
@@ -1232,6 +1292,26 @@
         formEdicaoEl.addEventListener("submit", async (e) => {
           e.preventDefault();
           const id = document.getElementById("edit_id").value;
+          const newPassword = document.getElementById("edit_senha").value;
+          const confirmPassword = document.getElementById("edit_confirmar_senha").value;
+          const saveButton = formEdicaoEl.querySelector('button[type="submit"]');
+
+          if (newPassword || confirmPassword) {
+            if (newPassword.length < 12 || newPassword.length > 128) {
+              mostrarToast("A nova senha deve ter entre 12 e 128 caracteres.", "erro");
+              return;
+            }
+            if (newPassword !== confirmPassword) {
+              mostrarToast("As novas senhas não conferem.", "erro");
+              return;
+            }
+          }
+
+          if (saveButton) {
+            saveButton.disabled = true;
+            saveButton.textContent = "Salvando...";
+          }
+          let profileUpdated = false;
           try {
             const { error } = await sb
               .from("usu_arios")
@@ -1242,27 +1322,45 @@
               })
               .eq("id", id);
             if (error) throw error;
-            mostrarToast("✅ Usuário atualizado com sucesso!");
+
+            profileUpdated = true;
+            if (newPassword) {
+              await executarAcaoAdminUsuario("reset_password", { userId: id, newPassword });
+            }
+
+            mostrarToast(newPassword
+              ? "✅ Usuário atualizado e senha redefinida."
+              : "✅ Usuário atualizado com sucesso!");
             fecharModal();
             carregarUsuarios();
           } catch (err) {
-            mostrarToast("❌ Erro ao atualizar usuário.", "erro");
+            if (profileUpdated) carregarUsuarios();
+            mostrarToast(
+              profileUpdated && newPassword
+                ? `Os dados foram salvos, mas a senha não foi alterada: ${err.message}`
+                : `❌ Erro ao atualizar usuário: ${err.message}`,
+              "erro",
+            );
+          } finally {
+            if (saveButton) {
+              saveButton.disabled = false;
+              saveButton.textContent = "Salvar";
+            }
           }
         });
       }
 
       async function excluirUsuario(id) {
         if (
-          !confirm("Tem certeza que deseja excluir permanentemente este usuário?")
+          !confirm("Excluir este usuário e sua conta de acesso permanentemente?")
         )
           return;
         try {
-          const { error } = await sb.from("usu_arios").delete().eq("id", id);
-          if (error) throw error;
+          await executarAcaoAdminUsuario("delete", { userId: id });
           mostrarToast("✅ Usuário excluído com sucesso!");
           carregarUsuarios();
         } catch (err) {
-          mostrarToast("❌ Erro ao excluir.", "erro");
+          mostrarToast(`❌ Erro ao excluir: ${err.message}`, "erro");
         }
       }
 

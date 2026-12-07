@@ -105,19 +105,24 @@ module.exports = async function handler(req, res) {
             table = "rem_essas";
             select = "*";
             order = "id.desc";
+            const status = String(req.query?.status || "");
+            if (status && !["ABERTO", "FECHADO"].includes(status)) {
+                return sendError(res, 400, "Situação de remessa inválida.");
+            }
+            if (status) filters.status_lote = `eq.${status}`;
         } else if (dataType === "users") {
             table = "usu_arios";
             select = "id,nome_completo,codigo_id,nivel_permissao,status";
             order = "id.asc";
         } else if (dataType === "os") {
             const status = String(req.query?.status || "");
-            if (!["ABERTA", "ENCERRADA", "CANCELADA"].includes(status)) {
+            if (status && !["ABERTA", "ENCERRADA", "CANCELADA"].includes(status)) {
                 return sendError(res, 400, "Status de OS inválido.");
             }
             table = "ordens_servico";
             select = "*";
             order = "numero_os.asc,id.asc";
-            filters.status = `eq.${status}`;
+            if (status) filters.status = `eq.${status}`;
         } else if (dataType === "os-items") {
             const numeroOs = String(req.query?.numeroOs || "").trim();
             if (!numeroOs || numeroOs.length > 100) {
@@ -132,13 +137,36 @@ module.exports = async function handler(req, res) {
         }
         filters.select = select;
 
-        const records = await fetchAllRows(
+        let records = await fetchAllRows(
             SUPABASE_URL,
             SUPABASE_SERVICE_ROLE_KEY,
             table,
             filters,
             order,
         );
+        if (dataType === "os-items" && records.length) {
+            const manufacturerIds = new Set(
+                records.map((record) => record.fabricante_id)
+                    .filter((id) => id !== null && id !== undefined && String(id) !== "")
+                    .map(String),
+            );
+            if (manufacturerIds.size) {
+                const manufacturers = await fetchAllRows(
+                    SUPABASE_URL,
+                    SUPABASE_SERVICE_ROLE_KEY,
+                    "fabricantes",
+                    { select: "id,nome" },
+                    "id.asc",
+                );
+                const namesById = new Map(
+                    manufacturers.map((manufacturer) => [String(manufacturer.id), manufacturer.nome]),
+                );
+                records = records.map((record) => ({
+                    ...record,
+                    fabricante_nome: namesById.get(String(record.fabricante_id)) || null,
+                }));
+            }
+        }
         return res.status(200).json({ type: dataType, records });
     } catch (error) {
         console.error("Erro ao consultar dados administrativos por CNPJ:", error);

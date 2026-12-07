@@ -231,7 +231,7 @@
                                 <i class="fa-solid fa-rotate mr-2"></i>Atualizar consulta
                             </button>
                         </div>
-                        <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-4">
                             <label class="block">
                                 <span class="mb-2 block text-xs font-bold text-slate-300">Cliente / CNPJ</span>
                                 <select id="activityCompanySelect" class="field w-full rounded-xl px-4 py-3 text-sm">
@@ -244,11 +244,17 @@
                                     <option value="">Selecione uma informação</option>
                                     <option value="remittances">REMESSAS DE SELOS</option>
                                     <option value="users">USUÁRIOS CADASTRADOS</option>
-                                    <option value="os-active">OS ATIVAS</option>
-                                    <option value="os-closed">OS ENCERRADAS</option>
-                                    <option value="os-cancelled">OS CANCELADAS</option>
+                                    <option value="os">ORDENS DE SERVIÇO</option>
                                     <option value="activity-history">HISTÓRICO DE ATIVIDADES</option>
                                 </select>
+                            </label>
+                            <label id="companyDataStatusFilter" class="hidden">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar situação</span>
+                                <select id="companyDataStatus" class="field w-full rounded-xl px-4 py-3 text-sm"></select>
+                            </label>
+                            <label id="companyOsNumberFilter" class="hidden">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar número da OS</span>
+                                <input id="companyOsNumber" type="search" inputmode="numeric" autocomplete="off" placeholder="Digite o número da OS" class="field w-full rounded-xl px-4 py-3 text-sm">
                             </label>
                         </div>
                         <div id="companyDataPanel" class="glass hidden overflow-hidden rounded-2xl">
@@ -382,6 +388,7 @@
         let activityOffset = 0;
         let activityHasMore = false;
         let companyDataRows = [];
+        let companyDataAllRows = [];
         let resetTargetUserId = "";
 
         function showStatus(message, success) {
@@ -502,16 +509,51 @@
             return ({
                 remittances: "Remessas de selos",
                 users: "Usuários cadastrados",
-                "os-active": "OS ativas",
-                "os-closed": "OS encerradas",
-                "os-cancelled": "OS canceladas",
+                os: "Ordens de serviço",
             })[type] || "";
+        }
+
+        function updateCompanyDataStatusOptions() {
+            const type = document.getElementById("companyDataType").value;
+            const wrapper = document.getElementById("companyDataStatusFilter");
+            const select = document.getElementById("companyDataStatus");
+            const osNumberWrapper = document.getElementById("companyOsNumberFilter");
+            const osNumberInput = document.getElementById("companyOsNumber");
+            const options = type === "remittances"
+                ? [["", "Todas as remessas"], ["ABERTO", "Ativas"], ["FECHADO", "Encerradas"]]
+                : type === "os"
+                    ? [["", "Todas as OS"], ["ABERTA", "Ativas"], ["ENCERRADA", "Encerradas"], ["CANCELADA", "Canceladas"]]
+                    : [];
+            const selectedValue = select.value;
+            wrapper.classList.toggle("hidden", options.length === 0);
+            osNumberWrapper.classList.toggle("hidden", type !== "os");
+            if (type !== "os") osNumberInput.value = "";
+            select.innerHTML = options.map(([value, label]) =>
+                `<option value="${value}">${label}</option>`
+            ).join("");
+            select.value = options.some(([value]) => value === selectedValue)
+                ? selectedValue
+                : "";
         }
 
         function displayDataValue(value) {
             if (value === null || value === undefined || value === "") return "—";
             if (typeof value === "object") return JSON.stringify(value);
             return String(value);
+        }
+
+        function formatAdminDate(value, includeTime = false) {
+            if (!value) return "—";
+            const raw = String(value);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                return raw.split("-").reverse().join("/");
+            }
+            const date = new Date(raw);
+            return Number.isNaN(date.getTime())
+                ? raw
+                : date.toLocaleString("pt-BR", includeTime
+                    ? { dateStyle: "short", timeStyle: "short" }
+                    : { dateStyle: "short" });
         }
 
         function renderObjectRows(records, head, body) {
@@ -530,11 +572,104 @@
             `).join("");
         }
 
+        function renderRemittanceRows(records, head, body) {
+            head.innerHTML = `<tr>
+                <th class="px-5 py-3">Cadastro</th>
+                <th class="px-5 py-3">Data da remessa</th>
+                <th class="px-5 py-3">Prefixo</th>
+                <th class="px-5 py-3">Selos</th>
+                <th class="px-5 py-3">Quantidade</th>
+                <th class="px-5 py-3">Solicitação / NF-e</th>
+                <th class="px-5 py-3">Situação</th>
+            </tr>`;
+            body.innerHTML = records.length ? records.map((remittance) => {
+                const status = String(remittance.status_lote || "").toUpperCase();
+                const statusLabel = status === "ABERTO" ? "Ativa"
+                    : status === "FECHADO" ? "Encerrada" : status || "—";
+                return `<tr class="hover:bg-white/[0.03]">
+                    <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formatAdminDate(remittance.created_at, true))}</td>
+                    <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-300">${escapeHtml(formatAdminDate(remittance.data_rec))}</td>
+                    <td class="px-5 py-4 font-bold text-amber-300">${escapeHtml(remittance.prefixo || "—")}</td>
+                    <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(remittance.selo_inicio ?? "—")} – ${escapeHtml(remittance.selo_fim ?? "—")}</td>
+                    <td class="px-5 py-4 text-center font-black text-white">${escapeHtml(remittance.qtd_selos ?? "—")}</td>
+                    <td class="px-5 py-4 text-slate-300">${escapeHtml(remittance.documento || "—")}</td>
+                    <td class="px-5 py-4 font-bold ${status === "ABERTO" ? "text-emerald-300" : status === "FECHADO" ? "text-slate-400" : "text-slate-300"}">${escapeHtml(statusLabel)}</td>
+                </tr>`;
+            }).join("") : '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">Nenhuma remessa encontrada para este CNPJ e situação.</td></tr>';
+        }
+
+        function renderOrderItemRows(records, head, body) {
+            const difference = (first, second) => {
+                if (first === null || first === undefined || first === ""
+                    || second === null || second === undefined || second === "") return null;
+                const left = Number(first);
+                const right = Number(second);
+                return Number.isFinite(left) && Number.isFinite(right)
+                    ? Number((left - right).toFixed(2))
+                    : null;
+            };
+            const columns = [
+                ["ID", (item, index) => index + 1],
+                ["Nº Selo", (item) => `${item.prefixo_selo ? `${item.prefixo_selo}-` : ""}${item.selo_inmetro ?? "—"}`],
+                ["Nº Cilindro", (item) => item.nr_cilindro || "—"],
+                ["NBR", (item) => item.nbr ?? "—"],
+                ["Fabricante", (item) => item.fabricante_nome || item.fabricante_id || "—"],
+                ["Ano Fab.", (item) => item.ano_fab ?? "—"],
+                ["Últ. Reteste", (item) => item.ult_reteste ?? "—"],
+                ["Próx. Reteste", (item) => item.prox_reteste ?? "—"],
+                ["Próx. Recarga", (item) => item.prox_recarga ?? "—"],
+                ["Tipo / Capacidade", (item) => [item.tipo_carga, item.capacidade].filter(Boolean).join(" / ") || "—"],
+                ["Operador", (item) => item.usuario_lancamento ?? "—"],
+                ["Nível", (item) => item.nivel_manutencao ?? "—"],
+                ["Status", (item) => item.status_servico || item.status || "APROVADO"],
+                ["P. Vazio", (item) => item.p_vazio_valvula ?? "—"],
+                ["P. Cheio", (item) => item.p_cheio_valvula ?? "—"],
+                ["P. Atual", (item) => item.p_atual ?? "—"],
+                ["% Dif", (item) => item.porcent_dif == null || item.porcent_dif === "" ? "—" : `${item.porcent_dif}%`],
+                ["Tara", (item) => item.tara_cilindro ?? "—"],
+                ["P. Cil. Vazio", (item) => item.p_cil_vazio_kg ?? "—"],
+                ["% Perda", (item) => item.perda_massa_porcent == null || item.perda_massa_porcent === "" ? "—" : `${item.perda_massa_porcent}%`],
+                ["Vol.", (item) => item.vol_litros ?? "—"],
+                ["DVH", (item) => item.dvh_cubagem ?? item.dvh ?? item.dvm_et ?? "—"],
+                ["DVP", (item) => item.dvp_cubagem ?? item.dvp ?? item.dvp_ep ?? "—"],
+                ["EE", (item) => item.ee_cubagem ?? item.ee ?? item.ee_resultado ?? difference(item.dvh_cubagem ?? item.dvh ?? item.dvm_et, item.dvp_cubagem ?? item.dvp ?? item.dvp_ep) ?? "—"],
+                ["DVM=ET", (item) => item.et_ensaio ?? item.dvm_et ?? "—"],
+                ["DVP=EP", (item) => item.ep_ensaio ?? item.dvp_ep ?? "—"],
+                ["EE Calc", (item) => item.ee_calculado ?? difference(item.et_ensaio ?? item.dvm_et, item.ep_ensaio ?? item.dvp_ep) ?? "—"],
+                ["EP (%)", (item) => item.ep_porcent_final == null || item.ep_porcent_final === "" ? "—" : `${item.ep_porcent_final}%`],
+                ["Data Lanç.", (item) => formatAdminDate(item.created_at, true)],
+                ["Cód. Barras", (item) => item.cod_barras || "—"],
+                ["Lote N2", (item) => item.lote_nitrogenio || "—"],
+                ["Ampola", (item) => item.ampola_vinculada || "—"],
+                ["Depósito", (item) => item.deposito_galpao || "—"],
+                ["Nº Patrimônio", (item) => item.num_patrimonio || "—"],
+                ["Local Espec.", (item) => item.local_especifico || item.local_extintor || "—"],
+                ["Data Alt.", (item) => item.updated_at ? formatAdminDate(item.updated_at, true) : "—"],
+                ["Usuário Alt.", (item) => item.usuario_alteracao || "—"],
+            ];
+            head.innerHTML = `<tr>${columns.map(([label]) => `<th class="whitespace-nowrap px-4 py-3">${escapeHtml(label)}</th>`).join("")}</tr>`;
+            body.innerHTML = records.length ? records.map((item, index) => `
+                <tr class="hover:bg-white/[0.03]">
+                    ${columns.map(([, getValue]) => `<td class="whitespace-nowrap px-4 py-3 text-xs text-slate-300">${escapeHtml(displayDataValue(getValue(item, index)))}</td>`).join("")}
+                </tr>
+            `).join("") : '<tr><td colspan="37" class="px-5 py-8 text-center text-slate-500">Nenhum registro lançado nesta OS.</td></tr>';
+        }
+
         function renderCompanyData(records, type) {
             const head = document.getElementById("companyDataTableHead");
             const body = document.getElementById("companyDataTableBody");
-            companyDataRows = records;
-            document.getElementById("companyDataCount").textContent = `${records.length} registro(s)`;
+            companyDataAllRows = records;
+            const osNumberFilter = document.getElementById("companyOsNumber").value.trim().toLowerCase();
+            const visibleRecords = type === "os" && osNumberFilter
+                ? records.filter((os) => String(os.numero_os || "").toLowerCase().includes(osNumberFilter))
+                : records;
+            companyDataRows = visibleRecords;
+            document.getElementById("companyDataCount").textContent = `${visibleRecords.length} registro(s)`;
+
+            if (type === "remittances") {
+                renderRemittanceRows(visibleRecords, head, body);
+                return;
+            }
 
             if (type === "users") {
                 head.innerHTML = `<tr>
@@ -544,7 +679,7 @@
                     <th class="px-5 py-3">Status</th>
                     <th class="px-5 py-3 text-right">Acesso</th>
                 </tr>`;
-                body.innerHTML = records.length ? records.map((user) => `
+                body.innerHTML = visibleRecords.length ? visibleRecords.map((user) => `
                     <tr class="hover:bg-white/[0.03]">
                         <td class="px-5 py-4 font-semibold text-white">${escapeHtml(user.nome_completo || "—")}</td>
                         <td class="px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(user.codigo_id || "—")}</td>
@@ -558,7 +693,7 @@
                 return;
             }
 
-            if (type.startsWith("os-")) {
+            if (type === "os") {
                 head.innerHTML = `<tr>
                     <th class="px-5 py-3">Número da OS</th>
                     <th class="px-5 py-3">Cliente</th>
@@ -567,22 +702,22 @@
                     <th class="px-5 py-3">Status</th>
                     <th class="px-5 py-3 text-right">Detalhes</th>
                 </tr>`;
-                body.innerHTML = records.length ? records.map((os, index) => `
+                body.innerHTML = visibleRecords.length ? visibleRecords.map((os, index) => `
                     <tr class="hover:bg-white/[0.03]">
                         <td class="px-5 py-4 font-black text-amber-300">#${escapeHtml(os.numero_os || "—")}</td>
                         <td class="px-5 py-4 text-slate-300">${escapeHtml(os.cliente || "—")}</td>
                         <td class="px-5 py-4 text-slate-300">${escapeHtml(os.mes_referencia || "—")}</td>
-                        <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(os.data_abertura || "—")}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.status || "—")}</td>
+                        <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formatAdminDate(os.data_abertura, true))}</td>
+                        <td class="px-5 py-4 text-slate-300">${escapeHtml(({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[os.status] || os.status || "—")}</td>
                         <td class="px-5 py-4 text-right">
                             <button type="button" data-os-index="${index}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Ver OS e itens</button>
                         </td>
                     </tr>
-                `).join("") : '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhuma OS encontrada para este CNPJ e status.</td></tr>';
+                `).join("") : '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhuma OS encontrada para este CNPJ e filtro.</td></tr>';
                 return;
             }
 
-            renderObjectRows(records, head, body);
+            renderObjectRows(visibleRecords, head, body);
         }
 
         async function fetchCompanyData(type, extra = {}) {
@@ -604,6 +739,7 @@
         async function loadSelectedCompanyData() {
             const companyId = document.getElementById("activityCompanySelect").value;
             const type = document.getElementById("companyDataType").value;
+            updateCompanyDataStatusOptions();
             const dataPanel = document.getElementById("companyDataPanel");
             const historyPanel = document.getElementById("activityHistoryPanel");
             const osDetailPanel = document.getElementById("osDetailPanel");
@@ -631,15 +767,11 @@
             document.getElementById("companyDataTableBody").innerHTML =
                 '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando dados...</td></tr>';
 
-            const statusByType = {
-                "os-active": "ABERTA",
-                "os-closed": "ENCERRADA",
-                "os-cancelled": "CANCELADA",
-            };
+            const status = document.getElementById("companyDataStatus").value;
             try {
                 const result = await fetchCompanyData(
-                    type.startsWith("os-") ? "os" : type,
-                    statusByType[type] ? { status: statusByType[type] } : {},
+                    type,
+                    status && ["os", "remittances"].includes(type) ? { status } : {},
                 );
                 if (document.getElementById("activityCompanySelect").value !== companyId
                     || document.getElementById("companyDataType").value !== type) return;
@@ -687,9 +819,9 @@
             const result = await fetchCompanyData("os-items", { numeroOs: osNumber });
             if (document.getElementById("activityCompanySelect").value !== companyId
                 || document.getElementById("companyDataType").value !== type
-                || !type.startsWith("os-")) return;
+                || type !== "os") return;
             document.getElementById("companyDataCount").textContent = `${result.records.length} item(ns) na OS`;
-            renderObjectRows(result.records, itemsHead, itemsBody);
+            renderOrderItemRows(result.records, itemsHead, itemsBody);
         }
 
         function openResetPassword(userId, userName) {
@@ -922,6 +1054,16 @@
             loadSelectedCompanyData().catch((error) => {
                 showStatus(error.message || "Não foi possível carregar esta consulta.", false);
             });
+        });
+        document.getElementById("companyDataStatus").addEventListener("change", () => {
+            loadSelectedCompanyData().catch((error) => {
+                showStatus(error.message || "Não foi possível filtrar esta consulta.", false);
+            });
+        });
+        document.getElementById("companyOsNumber").addEventListener("input", () => {
+            if (document.getElementById("companyDataType").value === "os") {
+                renderCompanyData(companyDataAllRows, "os");
+            }
         });
         document.getElementById("refreshActivityButton").addEventListener("click", () => {
             loadSelectedCompanyData().catch((error) => {

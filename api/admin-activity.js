@@ -24,7 +24,11 @@ async function fetchRows(url, serviceKey, table, filters) {
     });
     const data = await readJson(response);
     if (!response.ok || !Array.isArray(data)) {
-        throw new Error(data?.message || `Falha ao consultar ${table}.`);
+        const error = new Error(data?.message || `Falha ao consultar ${table}.`);
+        error.code = data?.code;
+        error.table = table;
+        error.upstreamStatus = response.status;
+        throw error;
     }
     return data;
 }
@@ -55,6 +59,7 @@ function validOrigin(req, res) {
 }
 
 module.exports = async function handler(req, res) {
+    res.setHeader("Cache-Control", "no-store");
     if (req.method !== "GET" && req.method !== "POST") {
         res.setHeader("Allow", "GET, POST");
         return sendError(res, 405, "Método não permitido.");
@@ -158,6 +163,21 @@ module.exports = async function handler(req, res) {
         return res.status(202).json({ recorded: true });
     } catch (error) {
         console.error("Erro ao consultar ou registrar atividade administrativa:", error);
+        if (error.table === "admin_activity"
+            && ["42P01", "42703", "PGRST204", "PGRST205"].includes(error.code)) {
+            return sendError(
+                res,
+                503,
+                "O histórico administrativo ainda não está pronto no Supabase. Aplique a migração 20261207190000_admin_activity_audit.sql e atualize o schema cache.",
+            );
+        }
+        if (error.table === "admin_activity" && [401, 403].includes(error.upstreamStatus)) {
+            return sendError(
+                res,
+                503,
+                "O Supabase negou o acesso ao histórico. Verifique a chave de serviço configurada na Vercel.",
+            );
+        }
         return sendError(res, 502, "Não foi possível registrar ou carregar o histórico.");
     }
 };

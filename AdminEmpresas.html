@@ -636,13 +636,25 @@
                 "os-closed": "ENCERRADA",
                 "os-cancelled": "CANCELADA",
             };
-            const result = await fetchCompanyData(
-                type.startsWith("os-") ? "os" : type,
-                statusByType[type] ? { status: statusByType[type] } : {},
-            );
-            if (document.getElementById("activityCompanySelect").value !== companyId
-                || document.getElementById("companyDataType").value !== type) return;
-            renderCompanyData(result.records, type);
+            try {
+                const result = await fetchCompanyData(
+                    type.startsWith("os-") ? "os" : type,
+                    statusByType[type] ? { status: statusByType[type] } : {},
+                );
+                if (document.getElementById("activityCompanySelect").value !== companyId
+                    || document.getElementById("companyDataType").value !== type) return;
+                renderCompanyData(result.records, type);
+            } catch (error) {
+                if (document.getElementById("activityCompanySelect").value === companyId
+                    && document.getElementById("companyDataType").value === type) {
+                    document.getElementById("companyDataCount").textContent = "Falha ao carregar";
+                    document.getElementById("companyDataTableBody").innerHTML = `
+                        <tr><td class="px-5 py-8 text-center text-rose-300">
+                            ${escapeHtml(error.message || "Não foi possível carregar os dados deste CNPJ.")}
+                        </td></tr>`;
+                }
+                throw error;
+            }
         }
 
         async function showOrderDetails(index) {
@@ -767,28 +779,42 @@
             document.getElementById("activityTableBody").innerHTML =
                 '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Carregando histórico...</td></tr>';
 
-            const { data, error } = await supabaseClient.auth.getSession();
-            if (error) throw error;
-            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
+            try {
+                const { data, error } = await supabaseClient.auth.getSession();
+                if (error) throw error;
+                if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
 
-            const query = new URLSearchParams({
-                companyId,
-                offset: String(activityOffset),
-            });
-            const response = await fetch(`/api/admin-activity?${query}`, {
-                headers: { Authorization: `Bearer ${data.session.access_token}` },
-            });
-            const result = await readApiResponse(response, "/api/admin-activity");
-            if (document.getElementById("activityCompanySelect").value !== companyId
-                || document.getElementById("companyDataType").value !== "activity-history") return;
+                const query = new URLSearchParams({
+                    companyId,
+                    offset: String(activityOffset),
+                });
+                const response = await fetch(`/api/admin-activity?${query}`, {
+                    headers: { Authorization: `Bearer ${data.session.access_token}` },
+                });
+                const result = await readApiResponse(response, "/api/admin-activity");
+                if (document.getElementById("activityCompanySelect").value !== companyId
+                    || document.getElementById("companyDataType").value !== "activity-history") return;
 
-            renderAdminActivity(result.atividades);
-            activityHasMore = result.hasMore;
-            resultCount.textContent = result.atividades.length
-                ? `${activityOffset + 1}–${activityOffset + result.atividades.length}${activityHasMore ? "+" : ""}`
-                : "0 atividades";
-            document.getElementById("activityPreviousButton").disabled = activityOffset === 0;
-            document.getElementById("activityNextButton").disabled = !activityHasMore;
+                renderAdminActivity(result.atividades);
+                activityHasMore = result.hasMore;
+                resultCount.textContent = result.atividades.length
+                    ? `${activityOffset + 1}–${activityOffset + result.atividades.length}${activityHasMore ? "+" : ""}`
+                    : "0 atividades";
+                document.getElementById("activityPreviousButton").disabled = activityOffset === 0;
+                document.getElementById("activityNextButton").disabled = !activityHasMore;
+            } catch (error) {
+                if (document.getElementById("activityCompanySelect").value === companyId
+                    && document.getElementById("companyDataType").value === "activity-history") {
+                    resultCount.textContent = "Falha ao carregar";
+                    document.getElementById("activityTableBody").innerHTML = `
+                        <tr><td colspan="5" class="px-5 py-8 text-center text-rose-300">
+                            ${escapeHtml(error.message || "Não foi possível carregar o histórico.")}
+                        </td></tr>`;
+                    document.getElementById("activityPreviousButton").disabled = true;
+                    document.getElementById("activityNextButton").disabled = true;
+                }
+                throw error;
+            }
         }
 
         async function openCompanyActivity(companyId) {

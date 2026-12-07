@@ -36,7 +36,11 @@ async function fetchAllRows(url, serviceKey, table, filters, order) {
         });
         const data = await readJson(response);
         if (!response.ok || !Array.isArray(data)) {
-            throw new Error(data?.message || `Falha ao consultar ${table}.`);
+            const error = new Error(data?.message || `Falha ao consultar ${table}.`);
+            error.code = data?.code;
+            error.table = table;
+            error.upstreamStatus = response.status;
+            throw error;
         }
 
         rows.push(...data);
@@ -138,6 +142,21 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ type: dataType, records });
     } catch (error) {
         console.error("Erro ao consultar dados administrativos por CNPJ:", error);
+        if (["42P01", "42703", "PGRST204", "PGRST205"].includes(error.code)
+            && ["ordens_servico", "rem_essas", "itens_os"].includes(error.table)) {
+            return sendError(
+                res,
+                503,
+                "A consulta por CNPJ ainda não está preparada no Supabase. Aplique primeiro 20261207190000_admin_activity_audit.sql e depois 20261207200000_company_os_and_seal_remittances.sql.",
+            );
+        }
+        if ([401, 403].includes(error.upstreamStatus)) {
+            return sendError(
+                res,
+                503,
+                "O Supabase negou a consulta administrativa. Verifique a chave de serviço configurada na Vercel.",
+            );
+        }
         return sendError(res, 502, "Não foi possível carregar os dados deste CNPJ.");
     }
 };

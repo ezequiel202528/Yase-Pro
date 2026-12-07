@@ -147,7 +147,7 @@ module.exports = async function handler(req, res) {
             return sendError(
                 res,
                 503,
-                "A consulta por CNPJ ainda não está preparada no Supabase. Aplique primeiro 20261207190000_admin_activity_audit.sql e depois 20261207200000_company_os_and_seal_remittances.sql.",
+                "A consulta por CNPJ ainda não está preparada no Supabase. Aplique 20261207200000_company_os_and_seal_remittances.sql para adicionar o vínculo nas tabelas existentes.",
             );
         }
         if ([401, 403].includes(error.upstreamStatus)) {

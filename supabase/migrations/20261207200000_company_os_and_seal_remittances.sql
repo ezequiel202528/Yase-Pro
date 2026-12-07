@@ -35,11 +35,6 @@ BEGIN
             v_missing;
     END IF;
 
-    IF to_regprocedure('public.capture_admin_activity()') IS NULL THEN
-        RAISE EXCEPTION
-            'Migração cancelada: aplique primeiro a migração de auditoria administrativa.';
-    END IF;
-
     IF EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -89,14 +84,20 @@ CREATE INDEX IF NOT EXISTS ordens_servico_empresa_status_numero_idx
 CREATE INDEX IF NOT EXISTS rem_essas_empresa_created_idx
     ON public.rem_essas (empresa_id, created_at DESC);
 
-DROP TRIGGER IF EXISTS admin_activity_audit_changes ON public.ordens_servico;
-CREATE TRIGGER admin_activity_audit_changes
-    AFTER INSERT OR UPDATE OR DELETE ON public.ordens_servico
-    FOR EACH ROW EXECUTE FUNCTION public.capture_admin_activity();
+DO $install_optional_audit_triggers$
+BEGIN
+    IF to_regprocedure('public.capture_admin_activity()') IS NOT NULL THEN
+        EXECUTE 'DROP TRIGGER IF EXISTS admin_activity_audit_changes ON public.ordens_servico';
+        EXECUTE 'CREATE TRIGGER admin_activity_audit_changes
+            AFTER INSERT OR UPDATE OR DELETE ON public.ordens_servico
+            FOR EACH ROW EXECUTE FUNCTION public.capture_admin_activity()';
 
-DROP TRIGGER IF EXISTS admin_activity_audit_changes ON public.rem_essas;
-CREATE TRIGGER admin_activity_audit_changes
-    AFTER INSERT OR UPDATE OR DELETE ON public.rem_essas
-    FOR EACH ROW EXECUTE FUNCTION public.capture_admin_activity();
+        EXECUTE 'DROP TRIGGER IF EXISTS admin_activity_audit_changes ON public.rem_essas';
+        EXECUTE 'CREATE TRIGGER admin_activity_audit_changes
+            AFTER INSERT OR UPDATE OR DELETE ON public.rem_essas
+            FOR EACH ROW EXECUTE FUNCTION public.capture_admin_activity()';
+    END IF;
+END;
+$install_optional_audit_triggers$;
 
 COMMIT;

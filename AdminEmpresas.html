@@ -425,10 +425,30 @@
         let resetTargetUserId = "";
 
         function showStatus(message, success) {
-            statusMessage.textContent = message;
+            statusMessage.replaceChildren();
+            const messageText = document.createElement("span");
+            messageText.className = "block whitespace-pre-wrap break-words";
+            messageText.textContent = message;
+            statusMessage.appendChild(messageText);
             statusMessage.className = success
-                ? "fixed bottom-5 right-5 z-[60] max-w-lg rounded-xl border border-emerald-500/30 bg-emerald-950/95 px-4 py-3 text-sm text-emerald-300 shadow-xl"
-                : "fixed bottom-5 right-5 z-[60] max-w-lg rounded-xl border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-300 shadow-xl";
+                ? "fixed bottom-5 right-5 z-[60] max-w-3xl rounded-xl border border-emerald-500/30 bg-emerald-950/95 px-4 py-3 text-sm text-emerald-300 shadow-xl"
+                : "fixed bottom-5 right-5 z-[60] max-w-3xl rounded-xl border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-300 shadow-xl";
+
+            if (!success) {
+                const copyButton = document.createElement("button");
+                copyButton.type = "button";
+                copyButton.className = "mt-2 rounded-lg border border-red-300/30 px-3 py-1 text-xs font-bold text-red-100 transition hover:bg-red-400/10";
+                copyButton.textContent = "Copiar erro";
+                copyButton.addEventListener("click", async () => {
+                    try {
+                        await navigator.clipboard.writeText(message);
+                        copyButton.textContent = "Erro copiado";
+                    } catch {
+                        copyButton.textContent = "Selecione o texto e copie";
+                    }
+                });
+                statusMessage.appendChild(copyButton);
+            }
         }
 
         function formatAdminRequestFailure(stage, endpoint, error) {

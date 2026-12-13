@@ -5,6 +5,25 @@ function sendError(res, status, message) {
     return res.status(status).json({ error: message });
 }
 
+function formatSupabaseFailure(stage, response, payload) {
+    const lines = [`Etapa: ${stage}`, `HTTP: ${response.status}`];
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+        const fields = [
+            ["code", payload.code || payload.error_code],
+            ["message", payload.message || payload.msg || payload.error_description],
+            ["details", payload.details],
+            ["hint", payload.hint],
+        ];
+        fields.forEach(([label, value]) => {
+            if (typeof value !== "string" || !value.trim()) return;
+            lines.push(`${label}: ${value.replace(/\s+/g, " ").trim().slice(0, 300)}`);
+        });
+    } else if (typeof payload === "string" && payload.trim()) {
+        lines.push(`response: ${payload.replace(/\s+/g, " ").trim().slice(0, 300)}`);
+    }
+    return lines.join("\n");
+}
+
 async function readJson(response) {
     const text = await response.text();
     if (!text) return null;
@@ -22,17 +41,29 @@ async function fetchRows(url, serviceKey, table, filters) {
     });
     const data = await readJson(response);
     if (!response.ok || !Array.isArray(data)) {
-        throw new Error(data?.message || `Falha ao consultar ${table}.`);
+        throw new Error(formatSupabaseFailure(`Consultar ${table}`, response, data));
     }
     return data;
 }
 
 async function removeAuthUser(url, serviceKey, userId) {
-    const response = await fetch(`${url}/auth/v1/admin/users/${userId}`, {
-        method: "DELETE",
-        headers: getServiceKeyHeaders(serviceKey),
-    });
-    if (!response.ok) console.error("Falha ao remover usuário Auth após erro na redefinição.");
+    try {
+        const response = await fetch(`${url}/auth/v1/admin/users/${userId}`, {
+            method: "DELETE",
+            headers: getServiceKeyHeaders(serviceKey),
+        });
+        if (!response.ok) {
+            const error = await readJson(response);
+            const diagnostic = formatSupabaseFailure("Remover conta Auth criada", response, error);
+            console.error("Falha ao remover usuário Auth após erro na redefinição:", diagnostic);
+            return { ok: false, diagnostic };
+        }
+        return { ok: true, diagnostic: "" };
+    } catch (error) {
+        const diagnostic = error instanceof Error ? error.message : String(error);
+        console.error("Falha de rede ao remover usuário Auth após erro na redefinição:", diagnostic);
+        return { ok: false, diagnostic };
+    }
 }
 
 module.exports = async function handler(req, res) {
@@ -79,7 +110,9 @@ module.exports = async function handler(req, res) {
         return sendError(res, 400, "A nova senha deve ter entre 12 e 128 caracteres.");
     }
 
+    let currentStep = "validar a sessão do proprietário";
     try {
+        currentStep = "validar a sessão do proprietário";
         const authResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
             headers: {
                 apikey: SUPABASE_ANON_KEY,
@@ -91,6 +124,7 @@ module.exports = async function handler(req, res) {
             return sendError(res, 403, "Esta conta não pode redefinir senhas dos clientes.");
         }
 
+        currentStep = "consultar o perfil do usuário";
         const profiles = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
             select: "id,empresa_id,auth_user_id,nome_completo,nivel_permissao,codigo_id",
             id: `eq.${userId}`,
@@ -104,6 +138,7 @@ module.exports = async function handler(req, res) {
         let authUserId = profile.auth_user_id;
         let createAuthUser = !authUserId;
         if (authUserId) {
+            currentStep = "atualizar a senha no Supabase Auth";
             const updateResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
                 method: "PUT",
                 headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
@@ -115,10 +150,9 @@ module.exports = async function handler(req, res) {
                 const error = await readJson(updateResponse);
                 const errorCode = String(error?.code || error?.error_code || "");
                 const errorMessage = String(error?.message || error?.msg || "");
+                const diagnostic = formatSupabaseFailure("Atualizar senha no Supabase Auth", updateResponse, error);
                 console.error("Falha ao redefinir senha de usuário pelo proprietário:", {
-                    status: updateResponse.status,
-                    code: errorCode,
-                    message: errorMessage,
+                    diagnostic,
                 });
                 if (updateResponse.status === 404) {
                     console.warn("auth_user_id não existe neste projeto; será criada uma nova conta Auth.");
@@ -127,19 +161,20 @@ module.exports = async function handler(req, res) {
                     return sendError(
                         res,
                         502,
-                        "Supabase Auth recusou a chave administrativa. Verifique SUPABASE_SERVICE_ROLE_KEY nas variáveis da Vercel.",
+                        `Supabase Auth recusou a chave administrativa. Verifique SUPABASE_SERVICE_ROLE_KEY nas variáveis da Vercel.\n${diagnostic}`,
                     );
                 } else {
                     return sendError(
                         res,
                         502,
-                        `Supabase Auth recusou a redefinição (HTTP ${updateResponse.status}${errorCode ? `, ${errorCode}` : ""}).`,
+                        `Supabase Auth recusou a redefinição${errorCode ? ` (${errorCode})` : ""}.\n${diagnostic}`,
                     );
                 }
             }
         }
 
         if (createAuthUser) {
+            currentStep = "criar a conta no Supabase Auth";
             const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
                 method: "POST",
                 headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
@@ -157,14 +192,16 @@ module.exports = async function handler(req, res) {
             });
             const createdUser = await readJson(createResponse);
             if (!createResponse.ok || !createdUser?.id) {
-                console.error("Falha ao criar conta Auth para usuário legado:", createdUser);
-                return sendError(res, 502, "Não foi possível criar a conta de autenticação.");
+                const diagnostic = formatSupabaseFailure("Criar conta no Supabase Auth", createResponse, createdUser);
+                console.error("Falha ao criar conta Auth para usuário legado:", diagnostic);
+                return sendError(res, 502, `Não foi possível criar a conta de autenticação.\n${diagnostic}`);
             }
             authUserId = createdUser.id;
             const previousAuthUserFilter = profile.auth_user_id
                 ? `auth_user_id=eq.${encodeURIComponent(profile.auth_user_id)}`
                 : "auth_user_id=is.null";
 
+            currentStep = "vincular a conta Auth ao perfil";
             const linkResponse = await fetch(
                 `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&${previousAuthUserFilter}`,
                 {
@@ -183,12 +220,20 @@ module.exports = async function handler(req, res) {
             );
             const linkedProfiles = await readJson(linkResponse);
             if (!linkResponse.ok || !Array.isArray(linkedProfiles) || linkedProfiles.length !== 1) {
-                await removeAuthUser(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, authUserId);
-                console.error("Falha ao vincular conta Auth redefinida ao perfil:", linkedProfiles);
-                return sendError(res, 409, "Não foi possível vincular a conta. Atualize os dados e tente novamente.");
+                const cleanup = await removeAuthUser(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, authUserId);
+                const rowCount = Array.isArray(linkedProfiles) ? linkedProfiles.length : "resposta inválida";
+                const diagnostic = [
+                    formatSupabaseFailure("Vincular auth_user_id em public.usu_arios", linkResponse, linkedProfiles),
+                    `Linhas vinculadas: ${rowCount} (esperado: 1)`,
+                    `Filtro esperado: perfil e empresa selecionados, auth_user_id ${profile.auth_user_id ? "igual ao vínculo anterior" : "nulo"}.`,
+                    `Limpeza da conta Auth criada: ${cleanup.ok ? "concluída" : `falhou (${cleanup.diagnostic})`}`,
+                ].join("\n");
+                console.error("Falha ao vincular conta Auth redefinida ao perfil:", diagnostic);
+                return sendError(res, 409, `Não foi possível vincular a conta ao perfil.\n${diagnostic}`);
             }
         }
 
+        currentStep = "registrar a auditoria da redefinição";
         await insertAdminActivity(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
             company_id: profile.empresa_id,
             actor_auth_user_id: authenticatedUser.id,
@@ -200,7 +245,8 @@ module.exports = async function handler(req, res) {
         });
         return res.status(200).json({ message: "Senha redefinida. A senha anterior não pode ser consultada." });
     } catch (error) {
-        console.error("Erro na redefinição administrativa de senha:", error);
-        return sendError(res, 502, "Não foi possível concluir a redefinição de senha.");
+        const detail = error instanceof Error ? error.message : String(error);
+        console.error(`Erro na redefinição administrativa ao ${currentStep}:`, detail);
+        return sendError(res, 502, `Falha ao ${currentStep}.\n${detail}`);
     }
 };

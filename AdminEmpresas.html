@@ -431,6 +431,14 @@
                 : "fixed bottom-5 right-5 z-[60] max-w-lg rounded-xl border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-300 shadow-xl";
         }
 
+        function formatAdminRequestFailure(stage, endpoint, error) {
+            const detail = error?.message || String(error || "Erro desconhecido.");
+            if (/failed to fetch|networkerror|load failed/i.test(detail)) {
+                return `${stage}: o navegador não conseguiu conectar a ${endpoint}. Verifique a URL do serviço, se ele está ativo e os detalhes de rede/CORS no navegador.`;
+            }
+            return `${stage}: ${detail}`;
+        }
+
         async function readApiResponse(response, endpoint = "/api/provision-company") {
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.toLowerCase().includes("json")) {
@@ -472,7 +480,10 @@
             try {
                 await loadAdminOverview();
             } catch (error) {
-                showStatus(error.message || "Não foi possível carregar a visão administrativa.", false);
+                showStatus(
+                    formatAdminRequestFailure("Carregar a visão geral", "/api/admin-overview", error),
+                    false,
+                );
             }
         }
 
@@ -1128,18 +1139,22 @@
             loginButton.textContent = "VALIDANDO...";
             statusMessage.classList.add("hidden");
 
+            let stage = "Autenticar no Supabase";
+            let endpoint = `${SUPABASE_URL}/auth/v1/token?grant_type=password`;
             try {
                 const { data, error } = await supabaseClient.auth.signInWithPassword({
                     email: document.getElementById("ownerEmail").value.trim(),
                     password: document.getElementById("ownerPassword").value,
                 });
                 if (error) throw error;
+                stage = "Validar a autorização do proprietário";
+                endpoint = "/api/provision-company";
                 await showOwnerPanel(data.session);
             } catch (error) {
                 if (error.status === 401 || error.status === 403) {
                     await supabaseClient.auth.signOut({ scope: "local" });
                 }
-                showStatus(error.message || "Não foi possível validar o acesso.", false);
+                showStatus(formatAdminRequestFailure(stage, endpoint, error), false);
             } finally {
                 loginButton.disabled = false;
                 loginButton.textContent = "Entrar";

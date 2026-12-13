@@ -19,6 +19,24 @@ html, body {
     width: 100vw;
 }
 
+.app-container.aside-hidden > aside {
+    width: 64px;
+    padding: 10px;
+}
+
+.app-container.aside-hidden > aside > *:not(.aside-header) {
+    display: none;
+}
+
+.app-container.aside-hidden .aside-header {
+    justify-content: center;
+    margin-bottom: 0;
+}
+
+.app-container.aside-hidden .aside-brand {
+    display: none;
+}
+
 /* SIDEBAR MANTIDA FIXA */
 aside {
     width: 240px;

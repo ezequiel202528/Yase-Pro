@@ -230,7 +230,8 @@ module.exports = async function handler(req, res) {
             if (!linkResponse.ok || !Array.isArray(linkedProfiles) || linkedProfiles.length !== 1) {
                 await deleteAuthUser(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, authUserId);
                 console.error("Falha ao vincular usuário legado ao Supabase Auth:", linkedProfiles);
-                return sendError(res, 409, "Não foi possível migrar a conta. Faça uma nova tentativa.");
+                const status = !linkResponse.ok && linkResponse.status !== 409 ? 502 : 409;
+                return sendError(res, status, "Não foi possível migrar a conta. Faça uma nova tentativa.");
             }
         } else {
             // Retry with the replacement password if migration finished but session creation failed.

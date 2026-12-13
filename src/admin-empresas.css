@@ -1,0 +1,42 @@
+body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background: #020617 url("../img/fundo-yase-pro.jpg") center / cover fixed no-repeat;
+            color: #f8fafc;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            backdrop-filter: blur(14px);
+        }
+        .field {
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .field:focus {
+            border-color: #fbbf24;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.12);
+        }
+        .admin-nav-link {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            gap: 0.75rem;
+            border: 1px solid transparent;
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            color: #cbd5e1;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-align: left;
+            transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+        }
+        .admin-nav-link:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #fff;
+        }
+        .admin-nav-link.active {
+            border-color: rgba(251, 191, 36, 0.25);
+            background: rgba(251, 191, 36, 0.12);
+            color: #fbbf24;
+        }

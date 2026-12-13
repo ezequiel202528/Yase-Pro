@@ -233,7 +233,8 @@ module.exports = async function handler(req, res) {
                     `Limpeza da conta Auth criada: ${cleanup.ok ? "concluída" : `falhou (${cleanup.diagnostic})`}`,
                 ].join("\n");
                 console.error("Falha ao vincular conta Auth redefinida ao perfil:", diagnostic);
-                return sendError(res, 409, `Não foi possível vincular a conta ao perfil.\n${diagnostic}`);
+                const status = !linkResponse.ok && linkResponse.status !== 409 ? 502 : 409;
+                return sendError(res, status, `Não foi possível vincular a conta ao perfil.\n${diagnostic}`);
             }
         }
 

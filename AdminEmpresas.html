@@ -8,50 +8,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        body {
-            font-family: "Plus Jakarta Sans", sans-serif;
-            background: #020617 url("img/fundo-yase-pro.jpg") center / cover fixed no-repeat;
-            color: #f8fafc;
-        }
-        .glass {
-            background: rgba(15, 23, 42, 0.88);
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            backdrop-filter: blur(14px);
-        }
-        .field {
-            background: rgba(2, 6, 23, 0.78);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-        }
-        .field:focus {
-            border-color: #fbbf24;
-            outline: none;
-            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.12);
-        }
-        .admin-nav-link {
-            display: flex;
-            width: 100%;
-            align-items: center;
-            gap: 0.75rem;
-            border: 1px solid transparent;
-            border-radius: 0.75rem;
-            padding: 0.75rem 1rem;
-            color: #cbd5e1;
-            font-size: 0.8rem;
-            font-weight: 700;
-            text-align: left;
-            transition: background-color 0.2s, color 0.2s, border-color 0.2s;
-        }
-        .admin-nav-link:hover {
-            background: rgba(255, 255, 255, 0.06);
-            color: #fff;
-        }
-        .admin-nav-link.active {
-            border-color: rgba(251, 191, 36, 0.25);
-            background: rgba(251, 191, 36, 0.12);
-            color: #fbbf24;
-        }
-    </style>
+    <link rel="stylesheet" href="/src/admin-empresas.css">
 </head>
 <body class="min-h-screen">
     <div class="mx-auto max-w-3xl p-4 md:p-8">
@@ -87,8 +44,8 @@
 
         <section id="companyPanel" class="hidden fixed inset-0 z-30 overflow-y-auto bg-[#020617]/95">
             <div class="min-h-full flex">
-                <div id="adminSidebarBackdrop" onclick="toggleAdminSidebar(false)" class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"></div>
-                <aside id="adminSidebar" class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-r border-white/10 bg-slate-950/95 p-5 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
+                <div id="adminSidebarBackdrop" data-sidebar-close class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"></div>
+                <aside id="adminSidebar" class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col overflow-y-auto border-r border-white/10 bg-slate-950/95 p-5 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
                     <div class="mb-8 flex items-center gap-3 border-b border-white/10 pb-5">
                         <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
                             <i class="fa-solid fa-building-shield"></i>
@@ -97,25 +54,31 @@
                             <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
                             <span class="block text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Proprietário</span>
                         </div>
-                        <button type="button" onclick="toggleAdminSidebar(false)" class="ml-auto text-slate-400 hover:text-white lg:hidden" aria-label="Fechar menu">
+                        <button type="button" data-sidebar-close class="ml-auto text-slate-400 hover:text-white lg:hidden" aria-label="Fechar menu">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
 
                     <nav class="space-y-2" aria-label="Menu administrativo">
-                        <button type="button" data-admin-view="overview" onclick="showAdminView('overview')" class="admin-nav-link active">
+                        <button type="button" data-admin-view="overview" class="admin-nav-link active">
                             <i class="fa-solid fa-chart-pie w-5 text-center"></i><span>Visão geral</span>
                         </button>
-                        <button type="button" data-admin-view="clients" onclick="showAdminView('clients')" class="admin-nav-link">
+                        <button type="button" data-admin-view="clients" class="admin-nav-link">
                             <i class="fa-solid fa-building w-5 text-center"></i><span>Clientes / CNPJs</span>
                         </button>
-                        <button type="button" data-admin-view="activity" onclick="showAdminView('activity')" class="admin-nav-link">
+                        <button type="button" data-admin-view="activity" class="admin-nav-link">
                             <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i><span>Atividades</span>
                         </button>
-                        <button type="button" data-admin-view="announcements" onclick="showAdminView('announcements')" class="admin-nav-link">
+                        <button type="button" data-admin-view="users" class="admin-nav-link">
+                            <i class="fa-solid fa-users-gear w-5 text-center"></i><span>Gestão de usuários</span>
+                        </button>
+                        <button type="button" data-admin-view="passwords" class="admin-nav-link">
+                            <i class="fa-solid fa-key w-5 text-center"></i><span>Redefinir senhas</span>
+                        </button>
+                        <button type="button" data-admin-view="announcements" class="admin-nav-link">
                             <i class="fa-solid fa-bell w-5 text-center"></i><span>Avisos do sino</span>
                         </button>
-                        <button type="button" data-admin-view="create" onclick="showAdminView('create')" class="admin-nav-link">
+                        <button type="button" data-admin-view="create" class="admin-nav-link">
                             <i class="fa-solid fa-circle-plus w-5 text-center"></i><span>Criar unidade</span>
                         </button>
                     </nav>
@@ -130,7 +93,7 @@
                 <main class="min-w-0 flex-1 p-4 md:p-8 lg:p-10">
                     <div class="mb-8 flex items-center justify-between gap-4">
                         <div class="flex items-center gap-3">
-                            <button type="button" onclick="toggleAdminSidebar(true)" class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-400 lg:hidden" aria-label="Abrir menu">
+                            <button type="button" data-sidebar-open class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-400 lg:hidden" aria-label="Abrir menu">
                                 <i class="fa-solid fa-bars"></i>
                             </button>
                             <div>
@@ -182,7 +145,7 @@
                                 <h3 class="font-bold">Localizar um cliente</h3>
                                 <p class="mt-1 text-xs text-slate-400">Pesquise a lista completa pelo CNPJ ou nome fantasia.</p>
                             </div>
-                            <button type="button" onclick="showAdminView('clients')" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
+                            <button type="button" data-admin-view="clients" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
                                 <i class="fa-solid fa-magnifying-glass mr-2"></i>Buscar clientes
                             </button>
                         </div>
@@ -289,6 +252,175 @@
                         </div>
                     </section>
 
+                    <section id="usersView" class="hidden">
+                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Equipe e acessos</p>
+                                <h2 class="text-xl font-black">Gestão de usuários</h2>
+                                <p class="mt-1 text-sm text-slate-400">Edite perfis e bloqueie ou reative acessos sem apagar históricos. Use “Redefinir senhas” para atualizar uma senha.</p>
+                            </div>
+                            <button id="refreshManagedUsersButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar lista
+                            </button>
+                        </div>
+
+                        <div class="glass mb-5 rounded-2xl p-5">
+                            <label for="managementCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">Unidade / CNPJ</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                                <input id="managementCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="managementCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Pesquise por CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
+                                <input id="managementCompanyId" type="hidden">
+                                <div id="managementCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
+                            </div>
+                            <p class="mt-2 text-[11px] text-slate-500">A lista só carrega depois que uma unidade for selecionada.</p>
+                        </div>
+
+                        <div id="managedUsersPanel" class="hidden">
+                            <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <article class="glass rounded-2xl p-4">
+                                    <p class="text-[11px] font-bold text-slate-400">Total de usuários</p>
+                                    <p id="managedUsersTotal" class="mt-2 text-2xl font-black text-white">0</p>
+                                </article>
+                                <article class="glass rounded-2xl p-4">
+                                    <p class="text-[11px] font-bold text-slate-400">Ativos</p>
+                                    <p id="managedUsersActive" class="mt-2 text-2xl font-black text-emerald-300">0</p>
+                                </article>
+                                <article class="glass rounded-2xl p-4">
+                                    <p class="text-[11px] font-bold text-slate-400">Bloqueados</p>
+                                    <p id="managedUsersBlocked" class="mt-2 text-2xl font-black text-rose-300">0</p>
+                                </article>
+                            </div>
+
+                            <div class="glass overflow-hidden rounded-2xl">
+                                <div class="flex flex-col gap-4 border-b border-white/10 p-4 md:flex-row md:items-center md:justify-between">
+                                    <div>
+                                        <h3 id="managedUsersCompanyTitle" class="font-bold text-white">Usuários da unidade</h3>
+                                        <p id="managedUsersResultCount" class="mt-1 text-[11px] text-slate-500">Selecione uma unidade para começar.</p>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                        <label class="sr-only" for="managedUserSearch">Buscar usuário</label>
+                                        <input id="managedUserSearch" type="search" autocomplete="off" placeholder="Nome ou código" class="field rounded-lg px-3 py-2 text-xs">
+                                        <label class="sr-only" for="managedUserStatusFilter">Filtrar por status</label>
+                                        <select id="managedUserStatusFilter" class="field rounded-lg px-3 py-2 text-xs">
+                                            <option value="">Todos os status</option>
+                                            <option value="ativo">Ativos</option>
+                                            <option value="bloqueado">Bloqueados</option>
+                                        </select>
+                                        <label class="sr-only" for="managedUserRoleFilter">Filtrar por permissão</label>
+                                        <select id="managedUserRoleFilter" class="field rounded-lg px-3 py-2 text-xs">
+                                            <option value="">Todas as permissões</option>
+                                            <option value="gestor">Gestor</option>
+                                            <option value="gerente">Gerente</option>
+                                            <option value="operador">Operador</option>
+                                            <option value="vendedor">Vendedor</option>
+                                            <option value="admin">Admin</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full min-w-[900px] text-left">
+                                        <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
+                                            <tr>
+                                                <th class="px-5 py-3">Usuário</th>
+                                                <th class="px-5 py-3">Código</th>
+                                                <th class="px-5 py-3">Permissão</th>
+                                                <th class="px-5 py-3">Status</th>
+                                                <th class="px-5 py-3 text-right">Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="managedUsersTableBody" class="divide-y divide-white/5 text-sm">
+                                            <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Selecione uma unidade para carregar os usuários.</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <p class="mt-3 text-[11px] text-slate-500">Bloquear mantém o perfil e todos os registros vinculados; o acesso pode ser reativado a qualquer momento.</p>
+                        </div>
+
+                        <div id="managedUsersEmptyState" class="glass rounded-2xl px-5 py-10 text-center">
+                            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><i class="fa-solid fa-users"></i></span>
+                            <h3 class="mt-4 font-bold text-white">Escolha uma unidade</h3>
+                            <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">Pesquise acima por CNPJ ou nome fantasia para administrar a equipe daquela empresa.</p>
+                        </div>
+                    </section>
+
+                    <section id="passwordsView" class="hidden">
+                        <div class="mb-6">
+                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Segurança da conta</p>
+                            <h2 class="text-xl font-black">Redefinir senha de usuário</h2>
+                            <p class="mt-1 max-w-2xl text-sm text-slate-400">Escolha a unidade e o usuário para cadastrar uma nova senha. A senha atual não pode ser consultada e nenhum dado ou histórico do perfil será apagado.</p>
+                        </div>
+
+                        <div class="glass rounded-2xl p-5">
+                            <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                                <div>
+                                    <label for="passwordCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">1. Unidade / CNPJ</label>
+                                    <div class="relative">
+                                        <i class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                                        <input id="passwordCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="passwordCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Pesquise por CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
+                                        <input id="passwordCompanyId" type="hidden">
+                                        <div id="passwordCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="passwordUserSelect" class="mb-2 block text-xs font-bold text-slate-300">2. Usuário</label>
+                                    <select id="passwordUserSelect" disabled class="field w-full rounded-xl px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
+                                        <option value="">Selecione primeiro uma unidade</option>
+                                    </select>
+                                    <p id="passwordUserListStatus" class="mt-2 text-[11px] text-slate-500" aria-live="polite">A lista de usuários será carregada após selecionar a unidade.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <article id="passwordSelectedUserCard" class="glass mt-5 hidden rounded-2xl p-5" aria-live="polite">
+                            <div class="flex flex-wrap items-center gap-4">
+                                <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-lg font-black text-amber-300"><i class="fa-solid fa-user-shield"></i></span>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[10px] font-black uppercase tracking-wider text-slate-500">Senha sendo redefinida para</p>
+                                    <h3 id="passwordSelectedUserName" class="mt-1 truncate font-bold text-white"></h3>
+                                    <p id="passwordSelectedUserDetails" class="mt-1 text-xs text-slate-400"></p>
+                                </div>
+                                <span id="passwordSelectedUserStatus" class="rounded-full border px-3 py-1 text-[10px] font-bold"></span>
+                            </div>
+                        </article>
+
+                        <form id="passwordResetForm" class="glass mt-5 hidden max-w-3xl rounded-2xl p-5 md:p-7">
+                            <div class="mb-6">
+                                <h3 class="font-bold text-white">Cadastrar nova senha</h3>
+                                <p class="mt-1 text-xs text-slate-400">Use pelo menos 12 caracteres. A senha será atualizada imediatamente.</p>
+                            </div>
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <label class="block">
+                                    <span class="mb-2 block text-xs font-bold text-slate-300">Nova senha</span>
+                                    <span class="relative block">
+                                        <input id="passwordNewValue" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 pr-12 text-sm">
+                                        <button type="button" data-toggle-password="passwordNewValue" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300" aria-label="Mostrar senha"><i class="fa-solid fa-eye"></i></button>
+                                    </span>
+                                    <span id="passwordLengthStatus" class="mt-2 block text-[11px] text-slate-500" aria-live="polite">0 / 12 caracteres mínimos</span>
+                                </label>
+                                <label class="block">
+                                    <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar nova senha</span>
+                                    <span class="relative block">
+                                        <input id="passwordConfirmValue" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 pr-12 text-sm">
+                                        <button type="button" data-toggle-password="passwordConfirmValue" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300" aria-label="Mostrar confirmação"><i class="fa-solid fa-eye"></i></button>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="mt-7 flex flex-wrap items-center justify-between gap-3">
+                                <p class="text-[11px] text-slate-500"><i class="fa-solid fa-circle-info mr-1 text-amber-300"></i>Não é possível recuperar ou visualizar a senha anterior.</p>
+                                <button id="savePasswordButton" type="submit" class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">
+                                    <i class="fa-solid fa-key mr-2"></i>Salvar nova senha
+                                </button>
+                            </div>
+                        </form>
+
+                        <div id="passwordUsersEmptyState" class="glass mt-5 rounded-2xl px-5 py-10 text-center">
+                            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><i class="fa-solid fa-key"></i></span>
+                            <h3 class="mt-4 font-bold text-white">Selecione uma unidade e um usuário</h3>
+                            <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">A redefinição acontece somente depois que você escolher a conta correta.</p>
+                        </div>
+                    </section>
+
                     <section id="announcementsView" class="hidden">
                         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                             <div>
@@ -387,1079 +519,65 @@
         </section>
     </div>
     <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
-    <div id="resetPasswordModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4">
-        <form id="resetPasswordForm" class="glass w-full max-w-md rounded-2xl p-6">
-            <div class="mb-5 flex items-start justify-between gap-4">
+    <div id="editUserModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
+        <form id="editUserForm" class="glass my-auto w-full max-w-xl rounded-3xl p-6 shadow-2xl md:p-8">
+            <div class="mb-6 flex items-start justify-between gap-4">
                 <div>
-                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Acesso do usuário</p>
-                    <h2 class="mt-1 text-xl font-black">Redefinir senha</h2>
-                    <p id="resetPasswordUserName" class="mt-1 text-sm text-slate-400"></p>
+                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Perfil da equipe</p>
+                    <h2 id="editUserTitle" class="mt-1 text-2xl font-black">Editar usuário</h2>
+                    <p class="mt-2 text-sm text-slate-400">Atualize os dados de acesso sem alterar os registros já vinculados.</p>
                 </div>
-                <button id="closeResetPasswordButton" type="button" class="text-slate-400 hover:text-white" aria-label="Fechar">✕</button>
+                <button type="button" data-close-edit-user class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white" aria-label="Fechar">✕</button>
             </div>
-            <label class="mb-4 block">
-                <span class="mb-2 block text-xs font-bold text-slate-300">Nova senha (mínimo 12 caracteres)</span>
-                <input id="adminResetPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-            </label>
-            <label class="mb-6 block">
-                <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar nova senha</span>
-                <input id="adminResetPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-            </label>
-            <button id="adminResetPasswordButton" type="submit" class="w-full rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">Redefinir senha</button>
+            <input id="editUserId" type="hidden">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label class="block sm:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome completo</span>
+                    <input id="editUserName" type="text" minlength="2" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
+                    <input id="editUserCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                    <span class="mt-1 block text-[10px] text-slate-500">3 a 40 caracteres: letras, números, ponto, traço ou sublinhado.</span>
+                </label>
+                <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Nível de permissão</span>
+                    <select id="editUserPermission" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                        <option value="Gestor">Gestor</option>
+                        <option value="Gerente">Gerente</option>
+                        <option value="Operador">Operador</option>
+                        <option value="Vendedor Externo">Vendedor Externo</option>
+                        <option value="Admin">Admin</option>
+                    </select>
+                </label>
+                <label class="block sm:col-span-2">
+                    <span class="mb-2 block text-xs font-bold text-slate-300">Status do acesso</span>
+                    <select id="editUserStatus" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                        <option value="ativo">Ativo</option>
+                        <option value="bloqueado">Bloqueado</option>
+                    </select>
+                </label>
+            </div>
+            <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button type="button" data-close-edit-user class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5">Cancelar</button>
+                <button id="saveEditedUserButton" type="submit" class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">Salvar alterações</button>
+            </div>
         </form>
     </div>
 
-    <script>
-        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-        const loginPanel = document.getElementById("loginPanel");
-        const companyPanel = document.getElementById("companyPanel");
-        const statusMessage = document.getElementById("statusMessage");
-        const loginButton = document.getElementById("loginButton");
-        const createButton = document.getElementById("createButton");
-        let adminClients = [];
-        let companyDataRows = [];
-        let companyDataAllRows = [];
-        let resetTargetUserId = "";
-
-        function showStatus(message, success) {
-            statusMessage.replaceChildren();
-            const messageText = document.createElement("span");
-            messageText.className = "block whitespace-pre-wrap break-words";
-            messageText.textContent = message;
-            statusMessage.appendChild(messageText);
-            statusMessage.className = success
-                ? "fixed bottom-5 right-5 z-[60] max-w-3xl rounded-xl border border-emerald-500/30 bg-emerald-950/95 px-4 py-3 text-sm text-emerald-300 shadow-xl"
-                : "fixed bottom-5 right-5 z-[60] max-w-3xl rounded-xl border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-300 shadow-xl";
-
-            if (!success) {
-                const copyButton = document.createElement("button");
-                copyButton.type = "button";
-                copyButton.className = "mt-2 rounded-lg border border-red-300/30 px-3 py-1 text-xs font-bold text-red-100 transition hover:bg-red-400/10";
-                copyButton.textContent = "Copiar erro";
-                copyButton.addEventListener("click", async () => {
-                    try {
-                        await navigator.clipboard.writeText(message);
-                        copyButton.textContent = "Erro copiado";
-                    } catch {
-                        copyButton.textContent = "Selecione o texto e copie";
-                    }
-                });
-                statusMessage.appendChild(copyButton);
-            }
-        }
-
-        function formatAdminRequestFailure(stage, endpoint, error) {
-            const detail = error?.message || String(error || "Erro desconhecido.");
-            if (/failed to fetch|networkerror|load failed/i.test(detail)) {
-                return `${stage}: o navegador não conseguiu conectar a ${endpoint}. Verifique a URL do serviço, se ele está ativo e os detalhes de rede/CORS no navegador.`;
-            }
-            return `${stage}: ${detail}`;
-        }
-
-        function logAdminRequestFailure(stage, endpoint, error) {
-            const detail = error?.message || String(error || "Erro desconhecido.");
-            const status = Number.isInteger(error?.status) ? ` HTTP ${error.status}` : "";
-            console.error(`[AdminEmpresas] ${stage} - ${endpoint}${status}: ${detail}`);
-        }
-
-        async function readApiResponse(response, endpoint = "/api/provision-company") {
-            const contentType = response.headers.get("content-type") || "";
-            if (!contentType.toLowerCase().includes("json")) {
-                const message = response.status === 404
-                    ? `A rota ${endpoint} não está publicada nesta implantação da Vercel.`
-                    : `A API respondeu em formato inesperado (HTTP ${response.status}).`;
-                const error = new Error(message);
-                error.status = response.status;
-                throw error;
-            }
-
-            const result = await response.json();
-            if (!response.ok) {
-                const error = new Error(result.error || `Falha na API (HTTP ${response.status}).`);
-                error.status = response.status;
-                throw error;
-            }
-            return result;
-        }
-
-        async function validateOwnerSession(accessToken) {
-            const response = await fetch("/api/provision-company", {
-                headers: { Authorization: `Bearer ${accessToken}` },
-            });
-            const result = await readApiResponse(response);
-            if (result.authorized !== true) {
-                const error = new Error("Esta conta não tem acesso ao painel.");
-                error.status = 403;
-                throw error;
-            }
-        }
-
-        async function showOwnerPanel(session) {
-            await validateOwnerSession(session.access_token);
-            loginPanel.classList.add("hidden");
-            companyPanel.classList.remove("hidden");
-            statusMessage.classList.add("hidden");
-            showAdminView("overview");
-            try {
-                await loadAdminOverview();
-            } catch (error) {
-                logAdminRequestFailure("Carregar a visão geral", "/api/admin-overview", error);
-                showStatus(
-                    formatAdminRequestFailure("Carregar a visão geral", "/api/admin-overview", error),
-                    false,
-                );
-            }
-        }
-
-        function escapeHtml(value) {
-            return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-                "&": "&amp;",
-                "<": "&lt;",
-                ">": "&gt;",
-                '"': "&quot;",
-                "'": "&#39;",
-            })[character]);
-        }
-
-        function formatCnpj(value) {
-            const digits = String(value || "").replace(/\D/g, "");
-            if (digits.length !== 14) return value || "—";
-            return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
-        }
-
-        function renderAdminClients() {
-            const tbody = document.getElementById("clientTableBody");
-            const resultCount = document.getElementById("clientResultCount");
-            const query = document.getElementById("clientSearch").value.trim().toLowerCase();
-            const queryDigits = query.replace(/\D/g, "");
-            const filteredClients = adminClients.filter((client) => {
-                const cnpj = String(client.cnpj || "");
-                const name = String(client.nomeFantasia || "").toLowerCase();
-                return !query
-                    || cnpj.toLowerCase().includes(query)
-                    || (queryDigits && cnpj.replace(/\D/g, "").includes(queryDigits))
-                    || name.includes(query);
-            });
-
-            resultCount.textContent = `${filteredClients.length} de ${adminClients.length}`;
-            if (!filteredClients.length) {
-                tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhum cliente encontrado.</td></tr>';
-                return;
-            }
-
-            tbody.innerHTML = filteredClients.map((client) => `
-                <tr class="hover:bg-white/[0.03]">
-                    <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(formatCnpj(client.cnpj))}</td>
-                    <td class="px-5 py-4 font-semibold text-white">${escapeHtml(client.nomeFantasia || "—")}</td>
-                    <td class="px-5 py-4 text-right text-slate-300">${Number(client.totalUsuarios) || 0}</td>
-                    <td class="px-5 py-4 text-right text-emerald-300">${Number(client.usuariosAtivos) || 0}</td>
-                    <td class="px-5 py-4 text-right text-rose-300">${Number(client.usuariosBloqueados) || 0}</td>
-                    <td class="px-5 py-4 text-right">
-                        <button type="button" data-activity-company="${escapeHtml(client.id)}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Consultar dados</button>
-                    </td>
-                </tr>
-            `).join("");
-        }
-
-        function getMatchingActivityClients(rawQuery) {
-            const query = String(rawQuery || "").trim().toLowerCase();
-            const queryDigits = query.replace(/\D/g, "");
-            if (!query) return [];
-            return adminClients.filter((client) => {
-                const cnpj = String(client.cnpj || "");
-                const cnpjDigits = cnpj.replace(/\D/g, "");
-                const name = String(client.nomeFantasia || "").toLowerCase();
-                return cnpj.toLowerCase().includes(query)
-                    || (queryDigits && cnpjDigits.includes(queryDigits))
-                    || name.includes(query);
-            });
-        }
-
-        function syncActivityCompanyByTypedValue() {
-            const search = document.getElementById("activityCompanySearch");
-            const companyId = document.getElementById("activityCompanyId");
-            const rawValue = search.value.trim();
-            if (!rawValue) {
-                companyId.value = "";
-                return;
-            }
-
-            const digits = rawValue.replace(/\D/g, "");
-            const exactCnpjMatch = digits.length === 14
-                ? adminClients.find((client) => String(client.cnpj || "").replace(/\D/g, "") === digits)
-                : null;
-            const matches = getMatchingActivityClients(rawValue);
-
-            if (exactCnpjMatch) {
-                companyId.value = exactCnpjMatch.id;
-            } else if (matches.length === 1) {
-                companyId.value = matches[0].id;
-            } else {
-                companyId.value = "";
-            }
-        }
-
-        function renderActivityCompanyOptions() {
-            const search = document.getElementById("activityCompanySearch");
-            const companyId = document.getElementById("activityCompanyId");
-            const options = document.getElementById("activityCompanyOptions");
-            const selectedClient = adminClients.find((client) => client.id === companyId.value);
-            if (companyId.value && !selectedClient) {
-                companyId.value = "";
-                search.value = "";
-            }
-            if (companyId.value && selectedClient) {
-                options.innerHTML = "";
-                options.classList.add("hidden");
-                search.setAttribute("aria-expanded", "false");
-                return;
-            }
-
-            const query = search.value.trim();
-            const matchingClients = getMatchingActivityClients(query);
-            if (!query) {
-                options.innerHTML = "";
-                options.classList.add("hidden");
-                search.setAttribute("aria-expanded", "false");
-                return;
-            }
-
-            if (!matchingClients.length) {
-                options.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">CNPJ não encontrado.</div>';
-                options.classList.remove("hidden");
-                search.setAttribute("aria-expanded", "true");
-                return;
-            }
-
-            options.innerHTML = matchingClients.map((client) => `
-                <button type="button" role="option" aria-selected="false" data-select-activity-company="${escapeHtml(client.id)}" class="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-white/10">
-                    <span class="font-mono text-amber-300">${escapeHtml(formatCnpj(client.cnpj))}</span>
-                    <span class="ml-2 text-slate-400">${escapeHtml(client.nomeFantasia || "Sem nome fantasia")}</span>
-                </button>
-            `).join("");
-            options.classList.remove("hidden");
-            search.setAttribute("aria-expanded", "true");
-        }
-
-        function selectActivityCompany(companyId) {
-            const client = adminClients.find((item) => item.id === companyId);
-            if (!client) return;
-            document.getElementById("activityCompanyId").value = client.id;
-            document.getElementById("activityCompanySearch").value = formatCnpj(client.cnpj);
-            renderActivityCompanyOptions();
-        }
-
-        function companyDataTypeLabel(type) {
-            return ({
-                remittances: "Remessas de selos",
-                users: "Usuários cadastrados",
-                os: "Ordens de serviço",
-            })[type] || "";
-        }
-
-        function updateCompanyDataStatusOptions() {
-            const type = document.getElementById("companyDataType").value;
-            const wrapper = document.getElementById("companyDataStatusFilter");
-            const select = document.getElementById("companyDataStatus");
-            const osNumberWrapper = document.getElementById("companyOsNumberFilter");
-            const osNumberInput = document.getElementById("companyOsNumber");
-            const options = type === "remittances"
-                ? [["", "Todas as remessas"], ["ABERTO", "Ativas"], ["FECHADO", "Encerradas"]]
-                : type === "os"
-                    ? [["", "Todas as OS"], ["ABERTA", "Ativas"], ["ENCERRADA", "Encerradas"], ["CANCELADA", "Canceladas"]]
-                    : [];
-            const selectedValue = select.value;
-            wrapper.classList.toggle("hidden", options.length === 0);
-            osNumberWrapper.classList.toggle("hidden", type !== "os");
-            if (type !== "os") osNumberInput.value = "";
-            select.innerHTML = options.map(([value, label]) =>
-                `<option value="${value}">${label}</option>`
-            ).join("");
-            select.value = options.some(([value]) => value === selectedValue)
-                ? selectedValue
-                : "";
-        }
-
-        function displayDataValue(value) {
-            if (value === null || value === undefined || value === "") return "—";
-            if (typeof value === "object") return JSON.stringify(value);
-            return String(value);
-        }
-
-        function formatAdminDate(value, includeTime = false) {
-            if (!value) return "—";
-            const raw = String(value);
-            if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-                return raw.split("-").reverse().join("/");
-            }
-            const date = new Date(raw);
-            return Number.isNaN(date.getTime())
-                ? raw
-                : date.toLocaleString("pt-BR", includeTime
-                    ? { dateStyle: "short", timeStyle: "short" }
-                    : { dateStyle: "short" });
-        }
-
-        function renderObjectRows(records, head, body) {
-            if (!records.length) {
-                head.innerHTML = "";
-                body.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
-                return;
-            }
-
-            const columns = [...new Set(records.flatMap((record) => Object.keys(record)))];
-            head.innerHTML = `<tr>${columns.map((column) => `<th class="whitespace-nowrap px-4 py-3">${escapeHtml(column)}</th>`).join("")}</tr>`;
-            body.innerHTML = records.map((record) => `
-                <tr class="hover:bg-white/[0.03]">
-                    ${columns.map((column) => `<td class="max-w-[360px] whitespace-nowrap px-4 py-3 text-xs text-slate-300">${escapeHtml(displayDataValue(record[column]))}</td>`).join("")}
-                </tr>
-            `).join("");
-        }
-
-        function renderRemittanceRows(records, head, body) {
-            head.innerHTML = `<tr>
-                <th class="px-5 py-3">Cadastro</th>
-                <th class="px-5 py-3">Data da remessa</th>
-                <th class="px-5 py-3">Prefixo</th>
-                <th class="px-5 py-3">Selos</th>
-                <th class="px-5 py-3">Quantidade</th>
-                <th class="px-5 py-3">Solicitação / NF-e</th>
-                <th class="px-5 py-3">Situação</th>
-            </tr>`;
-            body.innerHTML = records.length ? records.map((remittance) => {
-                const status = String(remittance.status_lote || "").toUpperCase();
-                const statusLabel = status === "ABERTO" ? "Ativa"
-                    : status === "FECHADO" ? "Encerrada" : status || "—";
-                return `<tr class="hover:bg-white/[0.03]">
-                    <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formatAdminDate(remittance.created_at, true))}</td>
-                    <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-300">${escapeHtml(formatAdminDate(remittance.data_rec))}</td>
-                    <td class="px-5 py-4 font-bold text-amber-300">${escapeHtml(remittance.prefixo || "—")}</td>
-                    <td class="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(remittance.selo_inicio ?? "—")} – ${escapeHtml(remittance.selo_fim ?? "—")}</td>
-                    <td class="px-5 py-4 text-center font-black text-white">${escapeHtml(remittance.qtd_selos ?? "—")}</td>
-                    <td class="px-5 py-4 text-slate-300">${escapeHtml(remittance.documento || "—")}</td>
-                    <td class="px-5 py-4 font-bold ${status === "ABERTO" ? "text-emerald-300" : status === "FECHADO" ? "text-slate-400" : "text-slate-300"}">${escapeHtml(statusLabel)}</td>
-                </tr>`;
-            }).join("") : '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">Nenhuma remessa encontrada para este CNPJ e situação.</td></tr>';
-        }
-
-        function renderOrderItemRows(records, head, body) {
-            const difference = (first, second) => {
-                if (first === null || first === undefined || first === ""
-                    || second === null || second === undefined || second === "") return null;
-                const left = Number(first);
-                const right = Number(second);
-                return Number.isFinite(left) && Number.isFinite(right)
-                    ? Number((left - right).toFixed(2))
-                    : null;
-            };
-            const columns = [
-                ["ID", (item, index) => index + 1],
-                ["Nº Selo", (item) => `${item.prefixo_selo ? `${item.prefixo_selo}-` : ""}${item.selo_inmetro ?? "—"}`],
-                ["Nº Cilindro", (item) => item.nr_cilindro || "—"],
-                ["NBR", (item) => item.nbr ?? "—"],
-                ["Fabricante", (item) => item.fabricante_nome || item.fabricante_id || "—"],
-                ["Ano Fab.", (item) => item.ano_fab ?? "—"],
-                ["Últ. Reteste", (item) => item.ult_reteste ?? "—"],
-                ["Próx. Reteste", (item) => item.prox_reteste ?? "—"],
-                ["Próx. Recarga", (item) => item.prox_recarga ?? "—"],
-                ["Tipo / Capacidade", (item) => [item.tipo_carga, item.capacidade].filter(Boolean).join(" / ") || "—"],
-                ["Operador", (item) => item.usuario_lancamento ?? "—"],
-                ["Nível", (item) => item.nivel_manutencao ?? "—"],
-                ["Status", (item) => item.status_servico || item.status || "APROVADO"],
-                ["P. Vazio", (item) => item.p_vazio_valvula ?? "—"],
-                ["P. Cheio", (item) => item.p_cheio_valvula ?? "—"],
-                ["P. Atual", (item) => item.p_atual ?? "—"],
-                ["% Dif", (item) => item.porcent_dif == null || item.porcent_dif === "" ? "—" : `${item.porcent_dif}%`],
-                ["Tara", (item) => item.tara_cilindro ?? "—"],
-                ["P. Cil. Vazio", (item) => item.p_cil_vazio_kg ?? "—"],
-                ["% Perda", (item) => item.perda_massa_porcent == null || item.perda_massa_porcent === "" ? "—" : `${item.perda_massa_porcent}%`],
-                ["Vol.", (item) => item.vol_litros ?? "—"],
-                ["DVH", (item) => item.dvh_cubagem ?? item.dvh ?? item.dvm_et ?? "—"],
-                ["DVP", (item) => item.dvp_cubagem ?? item.dvp ?? item.dvp_ep ?? "—"],
-                ["EE", (item) => item.ee_cubagem ?? item.ee ?? item.ee_resultado ?? difference(item.dvh_cubagem ?? item.dvh ?? item.dvm_et, item.dvp_cubagem ?? item.dvp ?? item.dvp_ep) ?? "—"],
-                ["DVM=ET", (item) => item.et_ensaio ?? item.dvm_et ?? "—"],
-                ["DVP=EP", (item) => item.ep_ensaio ?? item.dvp_ep ?? "—"],
-                ["EE Calc", (item) => item.ee_calculado ?? difference(item.et_ensaio ?? item.dvm_et, item.ep_ensaio ?? item.dvp_ep) ?? "—"],
-                ["EP (%)", (item) => item.ep_porcent_final == null || item.ep_porcent_final === "" ? "—" : `${item.ep_porcent_final}%`],
-                ["Data Lanç.", (item) => formatAdminDate(item.created_at, true)],
-                ["Cód. Barras", (item) => item.cod_barras || "—"],
-                ["Lote N2", (item) => item.lote_nitrogenio || "—"],
-                ["Ampola", (item) => item.ampola_vinculada || "—"],
-                ["Depósito", (item) => item.deposito_galpao || "—"],
-                ["Nº Patrimônio", (item) => item.num_patrimonio || "—"],
-                ["Local Espec.", (item) => item.local_especifico || item.local_extintor || "—"],
-                ["Data Alt.", (item) => item.updated_at ? formatAdminDate(item.updated_at, true) : "—"],
-                ["Usuário Alt.", (item) => item.usuario_alteracao || "—"],
-            ];
-            head.innerHTML = `<tr>${columns.map(([label]) => `<th class="whitespace-nowrap px-4 py-3">${escapeHtml(label)}</th>`).join("")}</tr>`;
-            body.innerHTML = records.length ? records.map((item, index) => `
-                <tr class="hover:bg-white/[0.03]">
-                    ${columns.map(([, getValue]) => `<td class="whitespace-nowrap px-4 py-3 text-xs text-slate-300">${escapeHtml(displayDataValue(getValue(item, index)))}</td>`).join("")}
-                </tr>
-            `).join("") : '<tr><td colspan="37" class="px-5 py-8 text-center text-slate-500">Nenhum registro lançado nesta OS.</td></tr>';
-        }
-
-        function renderOrderHeaderDetails(os) {
-            const status = String(os.status || "").trim().toUpperCase();
-            const statusLabel = ({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[status]
-                || os.status
-                || "—";
-            const details = [
-                ["Número da OS", os.numero_os],
-                ["Cliente", os.cliente],
-                ["Código do cliente", os.cod_cliente],
-                ["Mês de referência", os.mes_referencia],
-                ["Data de abertura", formatAdminDate(os.data_abertura, true)],
-                ["Data de encerramento", formatAdminDate(os.data_encerramento, true)],
-                ["Situação", statusLabel],
-            ];
-            return details.map(([label, value]) => `
-                <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
-                    <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${escapeHtml(label)}</dt>
-                    <dd class="mt-1 break-words text-xs text-slate-200">${escapeHtml(displayDataValue(value))}</dd>
-                </div>
-            `).join("");
-        }
-
-        function renderCompanyData(records, type) {
-            const head = document.getElementById("companyDataTableHead");
-            const body = document.getElementById("companyDataTableBody");
-            companyDataAllRows = records;
-            const osNumberFilter = document.getElementById("companyOsNumber").value.trim().toLowerCase();
-            const visibleRecords = type === "os" && osNumberFilter
-                ? records.filter((os) => String(os.numero_os || "").toLowerCase().includes(osNumberFilter))
-                : records;
-            companyDataRows = visibleRecords;
-            document.getElementById("companyDataCount").textContent = `${visibleRecords.length} registro(s)`;
-
-            if (type === "remittances") {
-                renderRemittanceRows(visibleRecords, head, body);
-                return;
-            }
-
-            if (type === "users") {
-                head.innerHTML = `<tr>
-                    <th class="px-5 py-3">Nome</th>
-                    <th class="px-5 py-3">Código</th>
-                    <th class="px-5 py-3">Nível</th>
-                    <th class="px-5 py-3">Status</th>
-                    <th class="px-5 py-3 text-right">Acesso</th>
-                </tr>`;
-                body.innerHTML = visibleRecords.length ? visibleRecords.map((user) => `
-                    <tr class="hover:bg-white/[0.03]">
-                        <td class="px-5 py-4 font-semibold text-white">${escapeHtml(user.nome_completo || "—")}</td>
-                        <td class="px-5 py-4 font-mono text-xs text-slate-300">${escapeHtml(user.codigo_id || "—")}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(user.nivel_permissao || "—")}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(user.status || "—")}</td>
-                        <td class="px-5 py-4 text-right">
-                            <button type="button" data-reset-user="${escapeHtml(user.id)}" data-reset-name="${escapeHtml(user.nome_completo || "Usuário")}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Redefinir senha</button>
-                        </td>
-                    </tr>
-                `).join("") : '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum usuário cadastrado.</td></tr>';
-                return;
-            }
-
-            if (type === "os") {
-                head.innerHTML = `<tr>
-                    <th class="px-5 py-3">Número da OS</th>
-                    <th class="px-5 py-3">Cliente</th>
-                    <th class="px-5 py-3">Mês de referência</th>
-                    <th class="px-5 py-3">Abertura</th>
-                    <th class="px-5 py-3">Status</th>
-                    <th class="px-5 py-3 text-right">Detalhes</th>
-                </tr>`;
-                body.innerHTML = visibleRecords.length ? visibleRecords.map((os, index) => `
-                    <tr class="hover:bg-white/[0.03]">
-                        <td class="px-5 py-4 font-black text-amber-300">#${escapeHtml(os.numero_os || "—")}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.cliente || "—")}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(os.mes_referencia || "—")}</td>
-                        <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-400">${escapeHtml(formatAdminDate(os.data_abertura, true))}</td>
-                        <td class="px-5 py-4 text-slate-300">${escapeHtml(({ ABERTA: "Ativa", ENCERRADA: "Encerrada", CANCELADA: "Cancelada" })[String(os.status || "").trim().toUpperCase()] || os.status || "—")}</td>
-                        <td class="px-5 py-4 text-right">
-                            <button type="button" data-os-index="${index}" class="rounded-lg border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">Ver OS e itens</button>
-                        </td>
-                    </tr>
-                `).join("") : '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Nenhuma OS encontrada para este CNPJ e filtro.</td></tr>';
-                return;
-            }
-
-            renderObjectRows(visibleRecords, head, body);
-        }
-
-        async function fetchCompanyData(type, extra = {}) {
-            const { data, error } = await supabaseClient.auth.getSession();
-            if (error) throw error;
-            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
-
-            const query = new URLSearchParams({
-                companyId: document.getElementById("activityCompanyId").value,
-                type,
-                ...extra,
-            });
-            const response = await fetch(`/api/admin-company-data?${query}`, {
-                headers: { Authorization: `Bearer ${data.session.access_token}` },
-            });
-            return readApiResponse(response, "/api/admin-company-data");
-        }
-
-        function renderCnpjNotFoundInCard(type) {
-            const dataPanel = document.getElementById("companyDataPanel");
-            const osDetailPanel = document.getElementById("osDetailPanel");
-            const tableWrap = document.getElementById("companyDataTableWrap");
-            const head = document.getElementById("companyDataTableHead");
-            const body = document.getElementById("companyDataTableBody");
-
-            companyDataRows = [];
-            companyDataAllRows = [];
-            dataPanel.classList.remove("hidden");
-            osDetailPanel.classList.add("hidden");
-            tableWrap.classList.remove("hidden");
-            document.getElementById("companyDataTitle").textContent = companyDataTypeLabel(type) || "Consulta por CNPJ";
-            document.getElementById("companyDataCount").textContent = "0 registro(s)";
-            head.innerHTML = "";
-            body.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">CNPJ não encontrado.</td></tr>';
-        }
-
-        async function loadSelectedCompanyData() {
-            const typedSearch = document.getElementById("activityCompanySearch").value.trim();
-            const companyId = document.getElementById("activityCompanyId").value;
-            const type = document.getElementById("companyDataType").value;
-            updateCompanyDataStatusOptions();
-            const dataPanel = document.getElementById("companyDataPanel");
-            const osDetailPanel = document.getElementById("osDetailPanel");
-            const tableWrap = document.getElementById("companyDataTableWrap");
-
-            if (!typedSearch || !type) {
-                dataPanel.classList.add("hidden");
-                return;
-            }
-
-            if (!companyId) {
-                renderCnpjNotFoundInCard(type);
-                return;
-            }
-
-            dataPanel.classList.remove("hidden");
-            osDetailPanel.classList.add("hidden");
-            tableWrap.classList.remove("hidden");
-            const title = companyDataTypeLabel(type);
-            document.getElementById("companyDataTitle").textContent = title;
-            document.getElementById("companyDataCount").textContent = "Carregando...";
-            document.getElementById("companyDataTableBody").innerHTML =
-                '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando dados...</td></tr>';
-
-            const status = document.getElementById("companyDataStatus").value;
-            try {
-                const result = await fetchCompanyData(
-                    type,
-                    status && ["os", "remittances"].includes(type) ? { status } : {},
-                );
-                if (document.getElementById("activityCompanyId").value !== companyId
-                    || document.getElementById("companyDataType").value !== type) return;
-                renderCompanyData(result.records, type);
-            } catch (error) {
-                if (document.getElementById("activityCompanyId").value === companyId
-                    && document.getElementById("companyDataType").value === type) {
-                    document.getElementById("companyDataCount").textContent = "Falha ao carregar";
-                    document.getElementById("companyDataTableBody").innerHTML = `
-                        <tr><td class="px-5 py-8 text-center text-rose-300">
-                            ${escapeHtml(error.message || "Não foi possível carregar os dados deste CNPJ.")}
-                        </td></tr>`;
-                }
-                throw error;
-            }
-        }
-
-        async function showOrderDetails(index) {
-            const os = companyDataRows[Number(index)];
-            if (!os) return;
-            const panel = document.getElementById("osDetailPanel");
-            const tableWrap = document.getElementById("companyDataTableWrap");
-            const itemsHead = document.getElementById("osItemsTableHead");
-            const itemsBody = document.getElementById("osItemsTableBody");
-            const osNumber = String(os.numero_os || "");
-            if (!osNumber) {
-                showStatus("A OS selecionada não possui número para localizar os itens.", false);
-                return;
-            }
-
-            panel.classList.remove("hidden");
-            tableWrap.classList.add("hidden");
-            document.getElementById("osDetailTitle").textContent = `OS #${osNumber}`;
-            document.getElementById("companyDataCount").textContent = "Carregando itens...";
-            document.getElementById("osHeaderDetails").innerHTML = renderOrderHeaderDetails(os);
-            itemsBody.innerHTML = '<tr><td class="px-5 py-8 text-center text-slate-500">Carregando itens...</td></tr>';
-
-            const companyId = document.getElementById("activityCompanyId").value;
-            const type = document.getElementById("companyDataType").value;
-            const result = await fetchCompanyData("os-items", { numeroOs: osNumber });
-            if (document.getElementById("activityCompanyId").value !== companyId
-                || document.getElementById("companyDataType").value !== type
-                || type !== "os") return;
-            document.getElementById("companyDataCount").textContent = `${result.records.length} item(ns) na OS`;
-            renderOrderItemRows(result.records, itemsHead, itemsBody);
-        }
-
-        function openResetPassword(userId, userName) {
-            resetTargetUserId = userId;
-            document.getElementById("resetPasswordUserName").textContent = userName;
-            document.getElementById("resetPasswordForm").reset();
-            document.getElementById("resetPasswordModal").classList.remove("hidden");
-            document.getElementById("resetPasswordModal").classList.add("flex");
-        }
-
-        function closeResetPassword() {
-            resetTargetUserId = "";
-            document.getElementById("resetPasswordModal").classList.add("hidden");
-            document.getElementById("resetPasswordModal").classList.remove("flex");
-            document.getElementById("resetPasswordForm").reset();
-        }
-
-        async function openCompanyData(companyId) {
-            selectActivityCompany(companyId);
-            document.getElementById("companyDataType").value = "";
-            showAdminView("activity");
-            try {
-                await loadSelectedCompanyData();
-            } catch (error) {
-                showStatus(error.message || "Não foi possível carregar os dados deste cliente.", false);
-            }
-        }
-
-        function safeAnnouncementUrl(value) {
-            try {
-                const url = new URL(String(value || ""));
-                return url.protocol === "https:" ? url.href : "";
-            } catch {
-                return "";
-            }
-        }
-
-        function renderAdminAnnouncements(announcements) {
-            const list = document.getElementById("announcementList");
-            const resultCount = document.getElementById("announcementResultCount");
-            resultCount.textContent = `${announcements.length} aviso(s)`;
-            if (!announcements.length) {
-                list.innerHTML = '<p class="px-2 py-6 text-center text-sm text-slate-500">Nenhum aviso publicado.</p>';
-                return;
-            }
-
-            list.innerHTML = announcements.map((announcement) => {
-                const expiresAt = new Date(announcement.expira_em);
-                const expired = !Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now();
-                const active = announcement.ativo && !expired;
-                const category = String(announcement.categoria || "AVISO").toUpperCase();
-                const link = safeAnnouncementUrl(announcement.link_url);
-                return `
-                    <article class="rounded-xl border border-white/10 bg-slate-950/40 p-4">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0 flex-1">
-                                <div class="mb-2 flex flex-wrap items-center gap-2">
-                                    <span class="rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-amber-300">${escapeHtml(category)}</span>
-                                    <span class="text-[10px] ${active ? "text-emerald-300" : "text-slate-500"}">${active ? "Ativo" : "Expirado"}</span>
-                                </div>
-                                <h3 class="font-bold text-white">${escapeHtml(announcement.titulo)}</h3>
-                                <p class="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-400">${escapeHtml(announcement.descricao)}</p>
-                                <p class="mt-2 text-[10px] text-slate-500">Até ${escapeHtml(formatAdminDate(announcement.expira_em, true))}</p>
-                                ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 hover:text-sky-200"><i class="fa-solid fa-video"></i>${escapeHtml(announcement.link_label || "Acessar link")}</a>` : ""}
-                            </div>
-                            ${active ? `<button type="button" data-deactivate-announcement="${escapeHtml(announcement.id)}" class="rounded-lg border border-rose-400/20 px-3 py-2 text-[10px] font-bold text-rose-300 transition hover:bg-rose-400/10">Encerrar aviso</button>` : ""}
-                        </div>
-                    </article>
-                `;
-            }).join("");
-        }
-
-        async function getOwnerAccessToken() {
-            const { data, error } = await supabaseClient.auth.getSession();
-            if (error) throw error;
-            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
-            return data.session.access_token;
-        }
-
-        async function loadAdminAnnouncements() {
-            const list = document.getElementById("announcementList");
-            list.innerHTML = '<p class="px-2 py-6 text-center text-sm text-slate-500">Carregando avisos...</p>';
-            try {
-                const accessToken = await getOwnerAccessToken();
-                const response = await fetch("/api/admin-announcements", {
-                    headers: { Authorization: `Bearer ${accessToken}` },
-                });
-                const result = await readApiResponse(response, "/api/admin-announcements");
-                renderAdminAnnouncements(result.avisos);
-            } catch (error) {
-                list.innerHTML = `<p class="px-2 py-6 text-center text-sm text-rose-300">${escapeHtml(error.message || "Não foi possível carregar os avisos.")}</p>`;
-                throw error;
-            }
-        }
-
-        function setAnnouncementExpiryDefault() {
-            const input = document.getElementById("announcementExpiresAt");
-            const defaultDate = new Date(Date.now() + 60 * 60 * 1000);
-            const localDate = new Date(defaultDate.getTime() - defaultDate.getTimezoneOffset() * 60000)
-                .toISOString()
-                .slice(0, 16);
-            input.min = localDate;
-            if (!input.value) input.value = localDate;
-        }
-
-        async function loadAdminOverview() {
-            const { data, error } = await supabaseClient.auth.getSession();
-            if (error) throw error;
-            if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
-
-            const response = await fetch("/api/admin-overview", {
-                headers: { Authorization: `Bearer ${data.session.access_token}` },
-            });
-            const result = await readApiResponse(response, "/api/admin-overview");
-            const numberFormat = new Intl.NumberFormat("pt-BR");
-
-            document.getElementById("statTotalClients").textContent = numberFormat.format(result.resumo.totalClientes);
-            document.getElementById("statTotalUsers").textContent = numberFormat.format(result.resumo.totalUsuarios);
-            document.getElementById("statActiveUsers").textContent = numberFormat.format(result.resumo.usuariosAtivos);
-            document.getElementById("statBlockedUsers").textContent = numberFormat.format(result.resumo.usuariosBloqueados);
-            adminClients = result.clientes;
-            syncActivityCompanyByTypedValue();
-            renderActivityCompanyOptions();
-            renderAdminClients();
-        }
-
-        function showAdminView(viewName) {
-            const views = {
-                overview: document.getElementById("overviewView"),
-                clients: document.getElementById("clientsView"),
-                activity: document.getElementById("activityView"),
-                announcements: document.getElementById("announcementsView"),
-                create: document.getElementById("createView"),
-            };
-            if (!views[viewName]) return;
-
-            Object.entries(views).forEach(([name, element]) => {
-                element.classList.toggle("hidden", name !== viewName);
-            });
-            document.querySelectorAll("[data-admin-view]").forEach((button) => {
-                button.classList.toggle("active", button.dataset.adminView === viewName);
-            });
-            toggleAdminSidebar(false);
-            if (viewName === "clients") renderAdminClients();
-            if (viewName === "announcements") {
-                loadAdminAnnouncements().catch((error) => {
-                    showStatus(error.message || "Não foi possível carregar os avisos.", false);
-                });
-            }
-        }
-
-        function toggleAdminSidebar(open) {
-            const sidebar = document.getElementById("adminSidebar");
-            const backdrop = document.getElementById("adminSidebarBackdrop");
-            sidebar.classList.toggle("translate-x-0", open);
-            sidebar.classList.toggle("-translate-x-full", !open);
-            backdrop.classList.toggle("hidden", !open);
-        }
-
-        document.getElementById("loginForm").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            loginButton.disabled = true;
-            loginButton.textContent = "VALIDANDO...";
-            statusMessage.classList.add("hidden");
-
-            let stage = "Autenticar no Supabase";
-            let endpoint = `${SUPABASE_URL}/auth/v1/token?grant_type=password`;
-            try {
-                const { data, error } = await supabaseClient.auth.signInWithPassword({
-                    email: document.getElementById("ownerEmail").value.trim(),
-                    password: document.getElementById("ownerPassword").value,
-                });
-                if (error) throw error;
-                stage = "Validar a autorização do proprietário";
-                endpoint = "/api/provision-company";
-                await showOwnerPanel(data.session);
-            } catch (error) {
-                if (error.status === 401 || error.status === 403) {
-                    await supabaseClient.auth.signOut({ scope: "local" });
-                }
-                logAdminRequestFailure(stage, endpoint, error);
-                showStatus(formatAdminRequestFailure(stage, endpoint, error), false);
-            } finally {
-                loginButton.disabled = false;
-                loginButton.textContent = "Entrar";
-            }
-        });
-
-        document.getElementById("companyCnpj").addEventListener("input", (event) => {
-            const digits = event.target.value.replace(/\D/g, "").slice(0, 14);
-            event.target.value = digits
-                .replace(/^(\d{2})(\d)/, "$1.$2")
-                .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
-                .replace(/\.(\d{3})(\d)/, ".$1/$2")
-                .replace(/(\d{4})(\d)/, "$1-$2");
-        });
-
-        document.getElementById("clientSearch").addEventListener("input", renderAdminClients);
-        document.getElementById("clientTableBody").addEventListener("click", (event) => {
-            const button = event.target.closest("[data-activity-company]");
-            if (button) openCompanyData(button.dataset.activityCompany);
-        });
-        document.getElementById("activityCompanySearch").addEventListener("input", () => {
-            syncActivityCompanyByTypedValue();
-            renderActivityCompanyOptions();
-            loadSelectedCompanyData().catch((error) => {
-                showStatus(error.message || "Não foi possível carregar os dados deste cliente.", false);
-            });
-        });
-        document.getElementById("activityCompanyOptions").addEventListener("click", (event) => {
-            const option = event.target.closest("[data-select-activity-company]");
-            if (!option) return;
-            selectActivityCompany(option.dataset.selectActivityCompany);
-            loadSelectedCompanyData().catch((error) => {
-                showStatus(error.message || "Não foi possível carregar os dados deste cliente.", false);
-            });
-        });
-        document.addEventListener("click", (event) => {
-            const search = document.getElementById("activityCompanySearch");
-            const options = document.getElementById("activityCompanyOptions");
-            if (!search.contains(event.target) && !options.contains(event.target)) {
-                options.classList.add("hidden");
-                search.setAttribute("aria-expanded", "false");
-            }
-        });
-        document.getElementById("companyDataType").addEventListener("change", () => {
-            loadSelectedCompanyData().catch((error) => {
-                showStatus(error.message || "Não foi possível carregar esta consulta.", false);
-            });
-        });
-        document.getElementById("companyDataStatus").addEventListener("change", () => {
-            loadSelectedCompanyData().catch((error) => {
-                showStatus(error.message || "Não foi possível filtrar esta consulta.", false);
-            });
-        });
-        document.getElementById("companyOsNumber").addEventListener("input", () => {
-            if (document.getElementById("companyDataType").value === "os") {
-                renderCompanyData(companyDataAllRows, "os");
-            }
-        });
-        document.getElementById("refreshActivityButton").addEventListener("click", () => {
-            loadSelectedCompanyData().catch((error) => {
-                showStatus(error.message || "Não foi possível atualizar esta consulta.", false);
-            });
-        });
-        document.getElementById("companyDataTableBody").addEventListener("click", (event) => {
-            const resetButton = event.target.closest("[data-reset-user]");
-            if (resetButton) {
-                openResetPassword(resetButton.dataset.resetUser, resetButton.dataset.resetName);
-                return;
-            }
-            const osButton = event.target.closest("[data-os-index]");
-            if (osButton) {
-                showOrderDetails(osButton.dataset.osIndex).catch((error) => {
-                    showStatus(error.message || "Não foi possível carregar os itens desta OS.", false);
-                });
-            }
-        });
-        document.getElementById("osDetailBackButton").addEventListener("click", () => {
-            document.getElementById("osDetailPanel").classList.add("hidden");
-            document.getElementById("companyDataTableWrap").classList.remove("hidden");
-            document.getElementById("companyDataCount").textContent = `${companyDataRows.length} registro(s)`;
-        });
-        document.getElementById("closeResetPasswordButton").addEventListener("click", closeResetPassword);
-        document.getElementById("resetPasswordModal").addEventListener("click", (event) => {
-            if (event.target.id === "resetPasswordModal") closeResetPassword();
-        });
-        document.getElementById("resetPasswordForm").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const password = document.getElementById("adminResetPassword").value;
-            if (password.length < 12 || password !== document.getElementById("adminResetPasswordConfirm").value) {
-                showStatus("Confira a confirmação e use uma senha com pelo menos 12 caracteres.", false);
-                return;
-            }
-
-            const button = document.getElementById("adminResetPasswordButton");
-            button.disabled = true;
-            button.textContent = "REDEFININDO...";
-            try {
-                const { data, error } = await supabaseClient.auth.getSession();
-                if (error) throw error;
-                if (!data.session) throw new Error("Sua sessão expirou. Entre novamente.");
-                const response = await fetch("/api/admin-reset-user-password", {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${data.session.access_token}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ userId: resetTargetUserId, newPassword: password }),
-                });
-                const result = await readApiResponse(response, "/api/admin-reset-user-password");
-                closeResetPassword();
-                showStatus(result.message || "Senha redefinida com sucesso.", true);
-                if (document.getElementById("companyDataType").value === "users") {
-                    await loadSelectedCompanyData();
-                }
-            } catch (error) {
-                showStatus(error.message || "Não foi possível redefinir a senha.", false);
-            } finally {
-                button.disabled = false;
-                button.textContent = "Redefinir senha";
-            }
-        });
-        document.getElementById("refreshOverviewButton").addEventListener("click", async () => {
-            try {
-                await loadAdminOverview();
-                showStatus("Dados administrativos atualizados.", true);
-            } catch (error) {
-                showStatus(error.message || "Não foi possível atualizar os dados.", false);
-            }
-        });
-
-        setAnnouncementExpiryDefault();
-        document.getElementById("announcementForm").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const button = document.getElementById("publishAnnouncementButton");
-            const expiryValue = document.getElementById("announcementExpiresAt").value;
-            const expiryDate = new Date(expiryValue);
-            if (!Number.isFinite(expiryDate.getTime()) || expiryDate.getTime() <= Date.now()) {
-                showStatus("Defina uma data e hora futuras para o aviso.", false);
-                return;
-            }
-
-            button.disabled = true;
-            button.textContent = "PUBLICANDO...";
-            try {
-                const accessToken = await getOwnerAccessToken();
-                const response = await fetch("/api/admin-announcements", {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${accessToken}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        categoria: document.getElementById("announcementCategory").value,
-                        titulo: document.getElementById("announcementTitle").value,
-                        descricao: document.getElementById("announcementDescription").value,
-                        expiraEm: expiryDate.toISOString(),
-                        linkUrl: document.getElementById("announcementLinkUrl").value,
-                        linkLabel: document.getElementById("announcementLinkLabel").value,
-                    }),
-                });
-                await readApiResponse(response, "/api/admin-announcements");
-                document.getElementById("announcementForm").reset();
-                setAnnouncementExpiryDefault();
-                showStatus("Aviso publicado para todas as empresas.", true);
-                try {
-                    await loadAdminAnnouncements();
-                } catch (refreshError) {
-                    showStatus(`Aviso publicado, mas a lista não foi atualizada: ${refreshError.message}`, false);
-                }
-            } catch (error) {
-                showStatus(error.message || "Não foi possível publicar o aviso.", false);
-            } finally {
-                button.disabled = false;
-                button.innerHTML = '<i class="fa-solid fa-paper-plane mr-2"></i>Publicar aviso';
-            }
-        });
-        document.getElementById("refreshAnnouncementsButton").addEventListener("click", () => {
-            loadAdminAnnouncements().then(() => {
-                showStatus("Avisos atualizados.", true);
-            }).catch((error) => {
-                showStatus(error.message || "Não foi possível carregar os avisos.", false);
-            });
-        });
-        document.getElementById("announcementList").addEventListener("click", async (event) => {
-            const button = event.target.closest("[data-deactivate-announcement]");
-            if (!button) return;
-            button.disabled = true;
-            try {
-                const accessToken = await getOwnerAccessToken();
-                const response = await fetch("/api/admin-announcements", {
-                    method: "PATCH",
-                    headers: {
-                        Authorization: `Bearer ${accessToken}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ id: button.dataset.deactivateAnnouncement }),
-                });
-                const result = await readApiResponse(response, "/api/admin-announcements");
-                showStatus(result.message || "Aviso encerrado.", true);
-                try {
-                    await loadAdminAnnouncements();
-                } catch (refreshError) {
-                    showStatus(`Aviso encerrado, mas a lista não foi atualizada: ${refreshError.message}`, false);
-                }
-            } catch (error) {
-                button.disabled = false;
-                showStatus(error.message || "Não foi possível encerrar o aviso.", false);
-            }
-        });
-
-        document.getElementById("companyForm").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const password = document.getElementById("managerPassword").value;
-            if (password !== document.getElementById("managerPasswordConfirm").value) {
-                showStatus("As senhas não conferem.", false);
-                return;
-            }
-
-            const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
-            if (sessionError || !sessionData.session) {
-                showStatus("Sua sessão expirou. Entre novamente.", false);
-                loginPanel.classList.remove("hidden");
-                companyPanel.classList.add("hidden");
-                return;
-            }
-
-            createButton.disabled = true;
-            createButton.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i>CRIANDO...';
-            statusMessage.classList.add("hidden");
-
-            try {
-                const response = await fetch("/api/provision-company", {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${sessionData.session.access_token}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        cnpj: document.getElementById("companyCnpj").value,
-                        nomeFantasia: document.getElementById("companyName").value,
-                        nomeGestor: document.getElementById("managerName").value,
-                        codigoId: document.getElementById("managerCode").value,
-                        senha: password,
-                    }),
-                });
-                const result = await readApiResponse(response);
-
-                document.getElementById("companyForm").reset();
-                showStatus(`Unidade ${result.empresa.nomeFantasia} criada. O primeiro Gestor já pode entrar com o CNPJ, código e senha definidos.`, true);
-                try {
-                    await loadAdminOverview();
-                } catch (refreshError) {
-                    showStatus(`Unidade criada, mas a visão geral não foi atualizada: ${refreshError.message}`, false);
-                }
-            } catch (error) {
-                showStatus(error.message || "Falha ao criar a unidade.", false);
-            } finally {
-                createButton.disabled = false;
-                createButton.innerHTML = '<i class="fa-solid fa-plus mr-2"></i>Criar unidade';
-            }
-        });
-
-        document.getElementById("logoutButton").addEventListener("click", async () => {
-            const { error } = await supabaseClient.auth.signOut();
-            if (error) showStatus("Não foi possível encerrar a sessão.", false);
-            companyPanel.classList.add("hidden");
-            loginPanel.classList.remove("hidden");
-            if (!error) statusMessage.classList.add("hidden");
-        });
-
-        supabaseClient.auth.getSession().then(({ data, error }) => {
-            if (error || !data.session) return;
-            showOwnerPanel(data.session).catch(async (sessionError) => {
-                await supabaseClient.auth.signOut();
-                showStatus(sessionError.message, false);
-            });
-        });
-    </script>
+    <div id="userStatusModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="userStatusTitle">
+        <div class="glass w-full max-w-md rounded-3xl p-6 shadow-2xl md:p-8">
+            <span id="userStatusIcon" class="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-400/10 text-xl text-rose-300"><i class="fa-solid fa-user-lock"></i></span>
+            <p class="mt-5 text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Acesso do usuário</p>
+            <h2 id="userStatusTitle" class="mt-1 text-2xl font-black">Bloquear acesso?</h2>
+            <p id="userStatusDescription" class="mt-3 text-sm leading-6 text-slate-400"></p>
+            <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button id="cancelUserStatusButton" type="button" class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5">Cancelar</button>
+                <button id="confirmUserStatusButton" type="button" class="rounded-xl bg-rose-500 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition hover:bg-rose-400 disabled:cursor-wait disabled:opacity-60">Bloquear acesso</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/src/admin-empresas.js"></script>
 </body>
 </html>

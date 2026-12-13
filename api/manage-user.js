@@ -182,7 +182,8 @@ module.exports = async function handler(req, res) {
                         console.error("Falha ao remover conta Auth sem perfil:", cleanupError);
                     }
                     console.error("Falha ao vincular usuário legado ao Supabase Auth:", linkedProfiles);
-                    return sendError(res, 409, "Não foi possível vincular a conta. Atualize a lista e tente novamente.");
+                    const status = !linkResponse.ok && linkResponse.status !== 409 ? 502 : 409;
+                    return sendError(res, status, "Não foi possível vincular a conta. Atualize a lista e tente novamente.");
                 }
             }
 

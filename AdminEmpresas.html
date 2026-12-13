@@ -439,6 +439,12 @@
             return `${stage}: ${detail}`;
         }
 
+        function logAdminRequestFailure(stage, endpoint, error) {
+            const detail = error?.message || String(error || "Erro desconhecido.");
+            const status = Number.isInteger(error?.status) ? ` HTTP ${error.status}` : "";
+            console.error(`[AdminEmpresas] ${stage} - ${endpoint}${status}: ${detail}`);
+        }
+
         async function readApiResponse(response, endpoint = "/api/provision-company") {
             const contentType = response.headers.get("content-type") || "";
             if (!contentType.toLowerCase().includes("json")) {
@@ -480,6 +486,7 @@
             try {
                 await loadAdminOverview();
             } catch (error) {
+                logAdminRequestFailure("Carregar a visão geral", "/api/admin-overview", error);
                 showStatus(
                     formatAdminRequestFailure("Carregar a visão geral", "/api/admin-overview", error),
                     false,
@@ -1154,6 +1161,7 @@
                 if (error.status === 401 || error.status === 403) {
                     await supabaseClient.auth.signOut({ scope: "local" });
                 }
+                logAdminRequestFailure(stage, endpoint, error);
                 showStatus(formatAdminRequestFailure(stage, endpoint, error), false);
             } finally {
                 loginButton.disabled = false;

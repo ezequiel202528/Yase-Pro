@@ -204,24 +204,21 @@ module.exports = async function handler(req, res) {
                 return sendError(res, 502, `Não foi possível criar a conta de autenticação.\n${diagnostic}`);
             }
             authUserId = createdUser.id;
-            const previousAuthUserFilter = profile.auth_user_id
-                ? `auth_user_id=eq.${encodeURIComponent(profile.auth_user_id)}`
-                : "auth_user_id=is.null";
-
             currentStep = "vincular a conta Auth ao perfil";
             const linkResponse = await fetch(
-                `${SUPABASE_URL}/rest/v1/usu_arios?select=id&id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&${previousAuthUserFilter}`,
+                `${SUPABASE_URL}/rest/v1/rpc/link_auth_user_profile`,
                 {
-                    method: "PATCH",
+                    method: "POST",
                     headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                         "Content-Type": "application/json",
-                        Prefer: "return=representation",
                         "x-admin-actor-id": authenticatedUser.id,
                         "x-admin-actor-name": "Proprietário",
                     }),
                     body: JSON.stringify({
-                        auth_user_id: authUserId,
-                        senha: "AUTH_ONLY",
+                        p_profile_id: userId,
+                        p_company_id: profile.empresa_id,
+                        p_previous_auth_user_id: profile.auth_user_id,
+                        p_auth_user_id: authUserId,
                     }),
                 },
             );
@@ -230,7 +227,7 @@ module.exports = async function handler(req, res) {
                 const cleanup = await removeAuthUser(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, authUserId);
                 const rowCount = Array.isArray(linkedProfiles) ? linkedProfiles.length : "resposta inválida";
                 const diagnostic = [
-                    formatSupabaseFailure("Vincular auth_user_id em public.usu_arios", linkResponse, linkedProfiles),
+                    formatSupabaseFailure("Executar link_auth_user_profile", linkResponse, linkedProfiles),
                     `Linhas vinculadas: ${rowCount} (esperado: 1)`,
                     `Filtro esperado: perfil e empresa selecionados, auth_user_id ${profile.auth_user_id ? "igual ao vínculo anterior" : "nulo"}.`,
                     `Limpeza da conta Auth criada: ${cleanup.ok ? "concluída" : `falhou (${cleanup.diagnostic})`}`,

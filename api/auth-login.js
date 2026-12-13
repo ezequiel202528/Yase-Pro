@@ -210,18 +210,19 @@ module.exports = async function handler(req, res) {
             authUserId = createdAuthUser.id;
 
             const linkResponse = await fetch(
-                `${SUPABASE_URL}/rest/v1/usu_arios?select=id&id=eq.${encodeURIComponent(profile.id)}&auth_user_id=is.null`,
+                `${SUPABASE_URL}/rest/v1/rpc/link_auth_user_profile`,
                 {
-                    method: "PATCH",
+                    method: "POST",
                     headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                         "Content-Type": "application/json",
                         "x-admin-actor-id": authUserId,
                         "x-admin-actor-name": profile.nome_completo || "Usuário",
-                        Prefer: "return=representation",
                     }),
                     body: JSON.stringify({
-                        auth_user_id: authUserId,
-                        senha: "AUTH_ONLY",
+                        p_profile_id: profile.id,
+                        p_company_id: profile.empresa_id,
+                        p_previous_auth_user_id: null,
+                        p_auth_user_id: authUserId,
                     }),
                 },
             );

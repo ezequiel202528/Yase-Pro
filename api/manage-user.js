@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { insertAdminActivity } = require("../lib/admin-activity");
+const { getServiceKeyHeaders, insertAdminActivity } = require("../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -18,10 +18,7 @@ async function readJson(response) {
 async function fetchRows(url, serviceKey, table, filters) {
     const query = new URLSearchParams(filters);
     const response = await fetch(`${url}/rest/v1/${table}?${query}`, {
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     const data = await readJson(response);
     if (!response.ok) throw new Error(data?.message || `Falha ao consultar ${table}.`);
@@ -31,10 +28,7 @@ async function fetchRows(url, serviceKey, table, filters) {
 async function removeAuthUser(url, serviceKey, userId) {
     const response = await fetch(`${url}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     if (!response.ok && response.status !== 404) {
         throw new Error("Não foi possível remover a conta de autenticação.");
@@ -128,13 +122,11 @@ module.exports = async function handler(req, res) {
                     `${SUPABASE_URL}/auth/v1/admin/users/${target.auth_user_id}`,
                     {
                         method: "PUT",
-                        headers: {
-                            apikey: SUPABASE_SERVICE_ROLE_KEY,
-                            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                        headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                             "Content-Type": "application/json",
                             "x-admin-actor-id": authenticatedUser.id,
                             "x-admin-actor-name": manager.nome_completo || "Gestor",
-                        },
+                        }),
                         body: JSON.stringify({ password: newPassword }),
                     },
                 );
@@ -146,11 +138,9 @@ module.exports = async function handler(req, res) {
             } else {
                 const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
                     method: "POST",
-                    headers: {
-                        apikey: SUPABASE_SERVICE_ROLE_KEY,
-                        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                    headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                         "Content-Type": "application/json",
-                    },
+                    }),
                     body: JSON.stringify({
                         email: `u-${randomUUID()}@auth.yase-pro.invalid`,
                         password: newPassword,
@@ -171,14 +161,12 @@ module.exports = async function handler(req, res) {
                     `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(manager.empresa_id)}&auth_user_id=is.null`,
                     {
                         method: "PATCH",
-                        headers: {
-                            apikey: SUPABASE_SERVICE_ROLE_KEY,
-                            Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                        headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                             "Content-Type": "application/json",
                             "x-admin-actor-id": authenticatedUser.id,
                             "x-admin-actor-name": manager.nome_completo || "Gestor",
                             Prefer: "return=representation",
-                        },
+                        }),
                         body: JSON.stringify({
                             auth_user_id: createdAuthUser.id,
                             senha: `AUTH_ONLY:${randomUUID()}`,
@@ -221,13 +209,11 @@ module.exports = async function handler(req, res) {
             `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(manager.empresa_id)}`,
             {
                 method: "DELETE",
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                     "x-admin-actor-id": authenticatedUser.id,
                     "x-admin-actor-name": manager.nome_completo || "Gestor",
                     Prefer: "return=representation",
-                },
+                }),
             },
         );
         const deletedProfiles = await readJson(deleteResponse);

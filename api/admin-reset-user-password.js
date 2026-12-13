@@ -7,6 +7,10 @@ function sendError(res, status, message) {
 
 function formatSupabaseFailure(stage, response, payload) {
     const lines = [`Etapa: ${stage}`, `HTTP: ${response.status}`];
+    const requestId = response.headers?.get?.("sb-request-id")
+        || response.headers?.get?.("x-request-id")
+        || response.headers?.get?.("cf-ray");
+    if (requestId) lines.push(`request_id: ${requestId}`);
     if (payload && typeof payload === "object" && !Array.isArray(payload)) {
         const fields = [
             ["code", payload.code || payload.error_code],
@@ -20,6 +24,9 @@ function formatSupabaseFailure(stage, response, payload) {
         });
     } else if (typeof payload === "string" && payload.trim()) {
         lines.push(`response: ${payload.replace(/\s+/g, " ").trim().slice(0, 300)}`);
+    }
+    if (response.status >= 500) {
+        lines.push("O Supabase ocultou o erro interno; consulte Logs > Postgres no projeto.");
     }
     return lines.join("\n");
 }

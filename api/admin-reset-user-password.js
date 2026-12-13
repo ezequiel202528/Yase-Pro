@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { insertAdminActivity } = require("../lib/admin-activity");
+const { getServiceKeyHeaders, insertAdminActivity } = require("../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -18,10 +18,7 @@ async function readJson(response) {
 async function fetchRows(url, serviceKey, table, filters) {
     const query = new URLSearchParams(filters);
     const response = await fetch(`${url}/rest/v1/${table}?${query}`, {
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     const data = await readJson(response);
     if (!response.ok || !Array.isArray(data)) {
@@ -33,10 +30,7 @@ async function fetchRows(url, serviceKey, table, filters) {
 async function removeAuthUser(url, serviceKey, userId) {
     const response = await fetch(`${url}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     if (!response.ok) console.error("Falha ao remover usuário Auth após erro na redefinição.");
 }
@@ -111,26 +105,46 @@ module.exports = async function handler(req, res) {
         if (authUserId) {
             const updateResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
                 method: "PUT",
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                     "Content-Type": "application/json",
-                },
+                }),
                 body: JSON.stringify({ password: newPassword }),
             });
             if (!updateResponse.ok) {
                 const error = await readJson(updateResponse);
-                console.error("Falha ao redefinir senha de usuário pelo proprietário:", error);
-                return sendError(res, 502, "Não foi possível redefinir a senha no Supabase Auth.");
+                const errorCode = String(error?.code || error?.error_code || "");
+                const errorMessage = String(error?.message || error?.msg || "");
+                console.error("Falha ao redefinir senha de usuário pelo proprietário:", {
+                    status: updateResponse.status,
+                    code: errorCode,
+                    message: errorMessage,
+                });
+                if (updateResponse.status === 401 || /invalid jwt|invalid api key/i.test(errorMessage)) {
+                    return sendError(
+                        res,
+                        502,
+                        "Supabase Auth recusou a chave administrativa. Verifique SUPABASE_SERVICE_ROLE_KEY nas variáveis da Vercel.",
+                    );
+                }
+                if (updateResponse.status === 404) {
+                    return sendError(
+                        res,
+                        502,
+                        "A conta Auth vinculada ao usuário não foi encontrada neste projeto Supabase. Confira o auth_user_id.",
+                    );
+                }
+                return sendError(
+                    res,
+                    502,
+                    `Supabase Auth recusou a redefinição (HTTP ${updateResponse.status}${errorCode ? `, ${errorCode}` : ""}).`,
+                );
             }
         } else {
             const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
                 method: "POST",
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                     "Content-Type": "application/json",
-                },
+                }),
                 body: JSON.stringify({
                     email: `u-${randomUUID()}@auth.yase-pro.invalid`,
                     password: newPassword,
@@ -152,14 +166,12 @@ module.exports = async function handler(req, res) {
                 `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&auth_user_id=is.null`,
                 {
                     method: "PATCH",
-                    headers: {
-                        apikey: SUPABASE_SERVICE_ROLE_KEY,
-                        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                    headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                         "Content-Type": "application/json",
                         Prefer: "return=representation",
                         "x-admin-actor-id": authenticatedUser.id,
                         "x-admin-actor-name": "Proprietário",
-                    },
+                    }),
                     body: JSON.stringify({
                         auth_user_id: authUserId,
                         senha: `AUTH_ONLY:${randomUUID()}`,

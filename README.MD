@@ -143,5 +143,6 @@ Este documento é um guia de referência técnica baseado na estrutura atual do 
 - Configure na Vercel `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`. A chave `SERVICE_ROLE` deve permanecer somente no servidor.
 - Revise o esquema real do Supabase antes de aplicar `supabase/migrations/20261203200000_owner_company_provisioning.sql`. A migração pressupõe IDs UUID e as colunas utilizadas em `empresas` e `usu_arios`.
 - Para publicar avisos no sino do login, execute `supabase/migrations/20261207210000_global_announcements.sql` no SQL Editor do Supabase e implante as rotas da pasta `api`.
+- Para habilitar o tipo de selo nas remessas, execute `supabase/migrations/20261207220000_remessas_tipo_selo.sql` no SQL Editor do Supabase.
 - Novos usuários da equipe são criados por `api/provision-user.js` com Supabase Auth. Contas legadas são migradas para Auth no primeiro login válido; senhas legadas com menos de 8 caracteres precisarão ser redefinidas.
 

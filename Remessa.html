@@ -34,6 +34,184 @@
         margin: 0;
       }
 
+      html,
+      body {
+        height: 100%;
+        overflow: hidden;
+      }
+
+      .remittance-main {
+        height: 100vh;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        overflow: hidden;
+      }
+
+      .remittance-toolbar {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .toolbar-group {
+        display: flex;
+        align-items: stretch;
+        gap: 4px;
+        flex: 0 0 auto;
+      }
+
+      .toolbar-action {
+        min-width: 62px;
+        min-height: 56px;
+        padding: 7px 10px;
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        border: 1px solid transparent;
+        background: rgba(15, 23, 42, 0.62);
+        color: #cbd5e1;
+        font-size: 9px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        transition: all 0.2s ease;
+        cursor: pointer;
+      }
+
+      .toolbar-action i {
+        font-size: 15px;
+      }
+
+      .toolbar-action:hover:not(:disabled) {
+        border-color: rgba(251, 191, 36, 0.3);
+        background: rgba(251, 191, 36, 0.12);
+        color: #fbbf24;
+      }
+
+      .toolbar-action:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+      }
+
+      .toolbar-divider {
+        width: 1px;
+        align-self: center;
+        height: 36px;
+        margin: 0 3px;
+        background: rgba(148, 163, 184, 0.22);
+      }
+
+      .remittance-grid-frame {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .remittance-grid-scroll {
+        width: 100%;
+        height: 100%;
+        overflow: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #475569 #0f172a;
+      }
+
+      .remittance-grid {
+        min-width: 1180px;
+        border-collapse: separate;
+        border-spacing: 0;
+        table-layout: fixed;
+      }
+
+      .remittance-grid thead th {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        padding: 11px 8px;
+        background: rgba(15, 23, 42, 0.98);
+        border-right: 1px solid rgba(148, 163, 184, 0.16);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+        white-space: nowrap;
+      }
+
+      .remittance-grid tbody td {
+        padding: 4px;
+        border-right: 1px solid rgba(148, 163, 184, 0.12);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      }
+
+      .remittance-row {
+        background: rgba(15, 23, 42, 0.28);
+        cursor: pointer;
+        outline: none;
+        transition: background-color 0.15s ease;
+      }
+
+      .remittance-row:nth-child(even) {
+        background: rgba(30, 41, 59, 0.38);
+      }
+
+      .remittance-row:hover,
+      .remittance-row:focus-visible {
+        background: rgba(245, 158, 11, 0.12);
+      }
+
+      .remittance-row-selected {
+        background: rgba(245, 158, 11, 0.18) !important;
+        box-shadow: inset 3px 0 #fbbf24;
+      }
+
+      .remittance-editor {
+        background: rgba(30, 41, 59, 0.75);
+        box-shadow: inset 3px 0 #fbbf24;
+      }
+
+      .grid-cell-input {
+        width: 100%;
+        min-width: 0;
+        height: 34px;
+        padding: 0 8px;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .grid-cell-input[readonly] {
+        color: #fbbf24;
+        background: rgba(2, 6, 23, 0.85);
+        text-align: center;
+      }
+
+      .stock-summary {
+        flex: 0 0 auto;
+      }
+
+      .business-note {
+        flex: 0 0 auto;
+        border: 1px solid rgba(244, 63, 94, 0.24);
+        background: rgba(136, 19, 55, 0.12);
+      }
+
+      @media (max-width: 850px) {
+        .remittance-toolbar {
+          flex-wrap: wrap;
+        }
+
+        .toolbar-search {
+          order: 3;
+          flex-basis: 100%;
+        }
+
+        .remittance-main {
+          padding: 10px;
+        }
+      }
+
       .glass-card {
         background: rgba(15, 23, 42, 0.72);
         backdrop-filter: blur(12px);
@@ -298,180 +476,226 @@
     </aside>
 
     <!-- CONTEÚDO PRINCIPAL -->
-    <main class="flex-1 min-w-0 p-6 md:p-10">
-      <header class="flex flex-wrap justify-between items-end gap-6 mb-10">
-        <div class="flex items-center gap-4">
+    <main class="remittance-main flex-1 min-w-0 p-4 md:p-5">
+      <header class="remittance-toolbar glass-card !p-3 !rounded-2xl">
+        <button
+          type="button"
+          onclick="alternarAside(true)"
+          class="lg:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-900/70 text-slate-300 transition hover:border-amber-500/30 hover:text-amber-300"
+          title="Abrir menu"
+          aria-label="Abrir menu de navegação"
+        >
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <div class="toolbar-group" role="group" aria-label="Ações de remessas">
           <button
             type="button"
-            onclick="alternarAside(true)"
-            class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all shrink-0"
-            title="Abrir menu"
+            onclick="adicionarLote()"
+            class="toolbar-action text-amber-400"
+            title="Adicionar uma remessa"
           >
-            <i class="fa-solid fa-bars text-base"></i>
+            <i class="fa-solid fa-circle-plus"></i><span>Adicionar</span>
           </button>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            onclick="salvarLote()"
+            class="toolbar-action"
+            title="Salvar remessa"
+          >
+            <i class="fa-solid fa-floppy-disk text-emerald-400"></i><span>Salvar</span>
+          </button>
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          <button
+            type="button"
+            id="btnExcluirLote"
+            onclick="excluirLoteSelecionado()"
+            class="toolbar-action text-rose-400"
+            title="Excluir a remessa selecionada"
+            disabled
+          >
+            <i class="fa-solid fa-trash-can"></i><span>Excluir</span>
+          </button>
+        </div>
 
-          <div>
-            <h2 class="text-3xl font-black text-white tracking-tighter">
-              Gestão de <span class="accent-text">Remessas</span>
-            </h2>
-            <p class="text-slate-400 text-sm font-medium">
-              Controle e Lote de Selos Inmetro
-            </p>
+        <div class="toolbar-search min-w-0 flex-1 max-w-xs">
+          <label class="sr-only" for="busca_nfe">Buscar por solicitação ou NF-e</label>
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"></i>
+            <input
+              type="search"
+              id="busca_nfe"
+              class="input-field !py-2 !pl-9 !pr-3"
+              placeholder="Buscar solicitação / NF-e..."
+            />
           </div>
         </div>
 
-        <div class="flex flex-wrap items-end gap-4">
-          <div>
-            <label class="label-mini">Buscar por NF-e</label>
-            <input
-              type="text"
-              id="busca_nfe"
-              class="input-field w-full sm:w-60"
-              placeholder="Digite a nota fiscal..."
-            />
-          </div>
-
-          <div class="flex gap-3">
-            <button
-              onclick="salvarLote()"
-              class="btn-action bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500 hover:text-slate-950"
-            >
-              <i class="fa-solid fa-floppy-disk"></i> Gravar Lote
-            </button>
-            <button
-              onclick="limparCampos()"
-              class="btn-action bg-slate-800/90 text-slate-300 hover:text-white border border-white/10"
-            >
-              <i class="fa-solid fa-eraser"></i> Limpar
-            </button>
-          </div>
+        <div class="toolbar-group" role="group" aria-label="Ajuda e navegação">
+          <button
+            type="button"
+            onclick="abrirSaibaMais()"
+            class="toolbar-action"
+            title="Saiba mais sobre o controle de remessas"
+          >
+            <i class="fa-solid fa-circle-info text-sky-400"></i><span>Saiba Mais</span>
+          </button>
+          <a
+            href="Dashboard.html"
+            class="toolbar-action"
+            title="Sair para o Dashboard"
+          >
+            <i class="fa-solid fa-arrow-right-from-bracket text-slate-300"></i><span>Sair</span>
+          </a>
         </div>
       </header>
 
-      <div
-        class="glass-card grid grid-cols-1 md:grid-cols-4 lg:grid-cols-6 gap-6 mb-8 border-t-4 border-t-amber-500"
-      >
-        <div>
-          <label class="label-mini">Recebimento</label>
-          <input type="date" id="data_rec" class="input-field" />
+      <section class="glass-card remittance-grid-frame !p-0" aria-label="Grade de remessas">
+        <div class="remittance-grid-scroll">
+          <table class="remittance-grid w-full text-left">
+            <thead>
+              <tr class="table-header">
+                <th class="w-[12%]">Data</th>
+                <th class="w-[14%]">Tipo</th>
+                <th class="w-[14%]">Selo Inicial</th>
+                <th class="w-[14%]">Selo Final</th>
+                <th class="w-[8%] text-center">Qtd.</th>
+                <th class="w-[14%]">Iniciais Selo*</th>
+                <th class="w-[16%]">Num. Solicitação/NF-e</th>
+                <th class="w-[12%] text-center">Situação</th>
+              </tr>
+            </thead>
+            <tbody id="lista-remessas" class="text-[11px] font-bold text-slate-300">
+              <tr id="editor-row" class="remittance-editor hidden" hidden>
+                <td>
+                  <input
+                    type="date"
+                    id="data_rec"
+                    class="input-field grid-cell-input"
+                    aria-label="Data"
+                  />
+                </td>
+                <td>
+                  <select id="tipo_selo" class="input-field grid-cell-input" aria-label="Tipo">
+                    <option value="NUMÉRICO">NUMÉRICO</option>
+                    <option value="ALFA-NUMÉRICO">ALFA-NUMÉRICO</option>
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    id="selo_inicio"
+                    class="input-field grid-cell-input"
+                    placeholder="00000"
+                    aria-label="Selo inicial"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    id="selo_fim"
+                    class="input-field grid-cell-input"
+                    placeholder="00000"
+                    aria-label="Selo final"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    id="qtd_selos"
+                    class="input-field grid-cell-input"
+                    aria-label="Quantidade de selos"
+                    readonly
+                  />
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    id="prefixo"
+                    class="input-field grid-cell-input"
+                    placeholder="ABC ou 999"
+                    aria-label="Iniciais do selo"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    id="documento"
+                    class="input-field grid-cell-input"
+                    aria-label="Número da solicitação ou NF-e"
+                  />
+                </td>
+                <td>
+                  <select id="status_lote" class="input-field grid-cell-input" aria-label="Situação">
+                    <option value="ABERTO">ABERTO</option>
+                    <option value="FECHADO">FECHADO</option>
+                  </select>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div>
-          <label class="label-mini">Tipo de Selo</label>
-          <select id="tipo_selo" class="input-field">
-            <option>NUMÉRICO</option>
-            <option>ALFA-NUMÉRICO</option>
-          </select>
-        </div>
-        <div>
-          <label class="label-mini">Selo Inicial</label>
-          <input
-            type="number"
-            id="selo_inicio"
-            class="input-field"
-            placeholder="00000"
-          />
-        </div>
-        <div>
-          <label class="label-mini">Selo Final</label>
-          <input
-            type="number"
-            id="selo_fim"
-            class="input-field"
-            placeholder="00000"
-          />
-        </div>
-        <div>
-          <label class="label-mini">Qtd.</label>
-          <input
-            type="number"
-            id="qtd_selos"
-            class="input-field bg-slate-950/70 accent-text font-black"
-            readonly
-          />
-        </div>
-        <div>
-          <label class="label-mini">Prefixo</label>
-          <input
-            type="text"
-            id="prefixo"
-            class="input-field"
-            placeholder="ABC"
-          />
-        </div>
-        <div class="md:col-span-4">
-          <label class="label-mini">Solicitação / NF-e</label>
-          <input type="text" id="documento" class="input-field" />
-        </div>
-        <div class="md:col-span-2">
-          <label class="label-mini">Situação</label>
-          <select id="status_lote" class="input-field">
-            <option value="ABERTO">ABERTO</option>
-            <option value="FECHADO">FECHADO</option>
-          </select>
-        </div>
-      </div>
-
-      <section class="glass-card !p-0 overflow-x-auto mb-8">
-        <table class="w-full text-left border-collapse table-fixed min-w-[780px]">
-          <thead>
-            <tr class="table-header">
-              <th class="p-5 w-[12%]">Data</th>
-              <th class="p-5 w-[15%]">Selo Inicial</th>
-              <th class="p-5 w-[15%]">Selo Final</th>
-              <th class="p-5 w-[8%] text-center">Qtd.</th>
-              <th class="p-5 w-[25%]">Solicitação / NF-e</th>
-              <th class="p-5 w-[15%] text-center">Situação</th>
-              <th class="p-5 w-[10%] text-center">Ações</th>
-            </tr>
-          </thead>
-          <tbody
-            id="lista-remessas"
-            class="text-[11px] font-bold text-slate-300"
-          ></tbody>
-        </table>
       </section>
 
-      <section class="glass-card bg-amber-500/5 border-amber-500/20">
-        <span class="label-mini accent-text mb-4">Estoque Geral de Selos</span>
-        <div class="flex flex-wrap items-end gap-6">
-          <div>
-            <label class="label-mini">Total Recebido</label>
-            <input
-              type="text"
-              id="resumo_total"
-              class="input-field w-32 bg-slate-950/70"
-              readonly
-            />
+      <section class="stock-summary glass-card !p-3" aria-label="Resumo do estoque de selos">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="label-mini accent-text mb-0">Estoque Geral de Selos</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              <span>Total recebido</span>
+              <input type="text" id="resumo_total" class="input-field !w-20 !py-1 !px-2 text-center" readonly />
+            </label>
+            <span class="text-slate-600">-</span>
+            <label class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              <span>Utilizados</span>
+              <input type="number" id="resumo_utilizados" class="input-field !w-20 !py-1 !px-2 text-center border-red-500/30 text-red-400" value="0" />
+            </label>
+            <span class="text-slate-600">=</span>
+            <label class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              <span>Estoque atual</span>
+              <input type="text" id="resumo_estoque" class="input-field !w-20 !py-1 !px-2 text-center bg-emerald-500 text-slate-950 font-black" readonly />
+            </label>
+            <button
+              type="button"
+              onclick="atualizarResumoLotes()"
+              class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wide text-amber-300 transition hover:bg-amber-500/20"
+            >
+              <i class="fa-solid fa-rotate mr-1"></i>Sincronizar estoque
+            </button>
           </div>
-          <div class="text-slate-500 text-2xl pb-1">−</div>
+        </div>
+      </section>
+
+      <footer class="business-note rounded-xl px-4 py-3 text-[10px] font-bold leading-relaxed text-rose-300">
+        * Ao informar as iniciais do selo, o sistema exibirá nos relatórios as iniciais + os 3 últimos caracteres do selo informado no extintor. Caso deseje que apareçam apenas os caracteres finais, basta utilizar 999 como iniciais.
+      </footer>
+    </main>
+
+    <div
+      id="saibaMaisModal"
+      class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="saibaMaisTitle"
+    >
+      <div class="glass-card w-full max-w-lg border border-white/10">
+        <div class="mb-4 flex items-start justify-between gap-4">
           <div>
-            <label class="label-mini text-red-400">Utilizados</label>
-            <input
-              type="number"
-              id="resumo_utilizados"
-              class="input-field w-28 border-red-500/30 text-red-400"
-              value="0"
-            />
+            <p class="label-mini accent-text">Ajuda</p>
+            <h2 id="saibaMaisTitle" class="text-xl font-black text-white">Controle de remessas</h2>
           </div>
-          <div class="text-slate-500 text-2xl pb-1">=</div>
-          <div>
-            <label class="label-mini text-emerald-400">Estoque Atual</label>
-            <input
-              type="text"
-              id="resumo_estoque"
-              class="input-field w-40 bg-emerald-500 text-slate-950 font-black text-lg"
-              readonly
-            />
-          </div>
-          <button
-            onclick="atualizarResumoLotes()"
-            class="btn-action bg-amber-500 text-slate-950 hover:bg-amber-400 ml-auto font-black"
-          >
-            SINCRONIZAR ESTOQUE
+          <button type="button" onclick="fecharSaibaMais()" class="text-slate-400 hover:text-white" aria-label="Fechar ajuda">
+            <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
-      </section>
-    </main>
+        <ul class="space-y-3 text-sm text-slate-300">
+          <li><strong class="text-amber-300">Adicionar:</strong> cria uma nova linha editável na grade.</li>
+          <li><strong class="text-amber-300">Editar:</strong> clique em uma remessa para editar seus campos diretamente.</li>
+          <li><strong class="text-amber-300">Salvar:</strong> grava a nova remessa ou atualiza a linha selecionada.</li>
+          <li><strong class="text-amber-300">Excluir:</strong> selecione uma remessa e use o botão para removê-la.</li>
+        </ul>
+      </div>
+    </div>
 
     <script>
       const SUPABASE_URL_REMESSA = "https://gzojpxgpgjapsegerscb.supabase.co";

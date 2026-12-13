@@ -167,7 +167,7 @@ module.exports = async function handler(req, res) {
                 empresa_id: manager.empresa_id,
                 nome_completo: nome,
                 codigo_id: codigoId,
-                senha: `AUTH_ONLY:${randomUUID()}`,
+                senha: "AUTH_ONLY",
                 nivel_permissao: nivel,
                 status: "ativo",
                 permissoes_telas: JSON.stringify(permissoes),

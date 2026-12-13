@@ -169,7 +169,7 @@ module.exports = async function handler(req, res) {
                         }),
                         body: JSON.stringify({
                             auth_user_id: createdAuthUser.id,
-                            senha: `AUTH_ONLY:${randomUUID()}`,
+                            senha: "AUTH_ONLY",
                         }),
                     },
                 );

@@ -340,7 +340,7 @@ BEGIN
         v_empresa_id,
         btrim(p_nome_gestor),
         upper(btrim(p_codigo_id)),
-        'AUTH_ONLY:' || pg_catalog.gen_random_uuid()::text,
+        'AUTH_ONLY',
         'Gestor',
         'ativo',
         '[]',

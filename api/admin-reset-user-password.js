@@ -210,7 +210,7 @@ module.exports = async function handler(req, res) {
 
             currentStep = "vincular a conta Auth ao perfil";
             const linkResponse = await fetch(
-                `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&${previousAuthUserFilter}`,
+                `${SUPABASE_URL}/rest/v1/usu_arios?select=id&id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&${previousAuthUserFilter}`,
                 {
                     method: "PATCH",
                     headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {

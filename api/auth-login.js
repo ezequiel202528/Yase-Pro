@@ -210,7 +210,7 @@ module.exports = async function handler(req, res) {
             authUserId = createdAuthUser.id;
 
             const linkResponse = await fetch(
-                `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(profile.id)}&auth_user_id=is.null`,
+                `${SUPABASE_URL}/rest/v1/usu_arios?select=id&id=eq.${encodeURIComponent(profile.id)}&auth_user_id=is.null`,
                 {
                     method: "PATCH",
                     headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {

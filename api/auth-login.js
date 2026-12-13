@@ -1,5 +1,5 @@
 const { createHash, randomUUID, timingSafeEqual } = require("node:crypto");
-const { insertAdminActivity } = require("../lib/admin-activity");
+const { getServiceKeyHeaders, insertAdminActivity } = require("../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -36,10 +36,7 @@ function validCnpj(value) {
 async function fetchRows(url, serviceKey, table, filters) {
     const query = new URLSearchParams(filters);
     const response = await fetch(`${url}/rest/v1/${table}?${query}`, {
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     const data = await readJson(response);
     if (!response.ok) throw new Error(data?.message || `Falha ao consultar ${table}.`);
@@ -49,10 +46,7 @@ async function fetchRows(url, serviceKey, table, filters) {
 async function deleteAuthUser(url, serviceKey, userId) {
     const response = await fetch(`${url}/auth/v1/admin/users/${userId}`, {
         method: "DELETE",
-        headers: {
-            apikey: serviceKey,
-            Authorization: `Bearer ${serviceKey}`,
-        },
+        headers: getServiceKeyHeaders(serviceKey),
     });
     if (!response.ok) console.error("Falha ao remover usuário Auth após erro de migração.");
 }
@@ -103,11 +97,9 @@ module.exports = async function handler(req, res) {
     try {
         const rateLimitResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_auth_login_rate_limit`, {
             method: "POST",
-            headers: {
-                apikey: SUPABASE_SERVICE_ROLE_KEY,
-                Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+            headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                 "Content-Type": "application/json",
-            },
+            }),
             body: JSON.stringify({ p_key_hash: rateLimitKey }),
         });
         const allowed = await readJson(rateLimitResponse);
@@ -197,11 +189,9 @@ module.exports = async function handler(req, res) {
             const syntheticEmail = `u-${randomUUID()}@auth.yase-pro.invalid`;
             const createAuthResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
                 method: "POST",
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                     "Content-Type": "application/json",
-                },
+                }),
                 body: JSON.stringify({
                     email: syntheticEmail,
                     password: senhaAuth,
@@ -223,14 +213,12 @@ module.exports = async function handler(req, res) {
                 `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(profile.id)}&auth_user_id=is.null`,
                 {
                     method: "PATCH",
-                    headers: {
-                        apikey: SUPABASE_SERVICE_ROLE_KEY,
-                        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                    headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
                         "Content-Type": "application/json",
                         "x-admin-actor-id": authUserId,
                         "x-admin-actor-name": profile.nome_completo || "Usuário",
                         Prefer: "return=representation",
-                    },
+                    }),
                     body: JSON.stringify({
                         auth_user_id: authUserId,
                         senha: `AUTH_ONLY:${randomUUID()}`,
@@ -247,10 +235,7 @@ module.exports = async function handler(req, res) {
             // Retry with the replacement password if migration finished but session creation failed.
             if (novaSenha) senhaAuth = novaSenha;
             const authUserResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-                },
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY),
             });
             const authUser = await readJson(authUserResponse);
             if (!authUserResponse.ok || !authUser?.email) {
@@ -263,10 +248,7 @@ module.exports = async function handler(req, res) {
         let email = profile.auth_email;
         if (!email) {
             const authUserResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
-                headers: {
-                    apikey: SUPABASE_SERVICE_ROLE_KEY,
-                    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-                },
+                headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY),
             });
             const authUser = await readJson(authUserResponse);
             if (!authUserResponse.ok || !authUser?.email) {

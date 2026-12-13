@@ -102,6 +102,7 @@ module.exports = async function handler(req, res) {
 
         const profile = profiles[0];
         let authUserId = profile.auth_user_id;
+        let createAuthUser = !authUserId;
         if (authUserId) {
             const updateResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authUserId}`, {
                 method: "PUT",
@@ -119,27 +120,26 @@ module.exports = async function handler(req, res) {
                     code: errorCode,
                     message: errorMessage,
                 });
-                if (updateResponse.status === 401 || /invalid jwt|invalid api key/i.test(errorMessage)) {
+                if (updateResponse.status === 404) {
+                    console.warn("auth_user_id não existe neste projeto; será criada uma nova conta Auth.");
+                    createAuthUser = true;
+                } else if (updateResponse.status === 401 || /invalid jwt|invalid api key/i.test(errorMessage)) {
                     return sendError(
                         res,
                         502,
                         "Supabase Auth recusou a chave administrativa. Verifique SUPABASE_SERVICE_ROLE_KEY nas variáveis da Vercel.",
                     );
-                }
-                if (updateResponse.status === 404) {
+                } else {
                     return sendError(
                         res,
                         502,
-                        "A conta Auth vinculada ao usuário não foi encontrada neste projeto Supabase. Confira o auth_user_id.",
+                        `Supabase Auth recusou a redefinição (HTTP ${updateResponse.status}${errorCode ? `, ${errorCode}` : ""}).`,
                     );
                 }
-                return sendError(
-                    res,
-                    502,
-                    `Supabase Auth recusou a redefinição (HTTP ${updateResponse.status}${errorCode ? `, ${errorCode}` : ""}).`,
-                );
             }
-        } else {
+        }
+
+        if (createAuthUser) {
             const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
                 method: "POST",
                 headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {
@@ -161,9 +161,12 @@ module.exports = async function handler(req, res) {
                 return sendError(res, 502, "Não foi possível criar a conta de autenticação.");
             }
             authUserId = createdUser.id;
+            const previousAuthUserFilter = profile.auth_user_id
+                ? `auth_user_id=eq.${encodeURIComponent(profile.auth_user_id)}`
+                : "auth_user_id=is.null";
 
             const linkResponse = await fetch(
-                `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&auth_user_id=is.null`,
+                `${SUPABASE_URL}/rest/v1/usu_arios?id=eq.${encodeURIComponent(userId)}&empresa_id=eq.${encodeURIComponent(profile.empresa_id)}&${previousAuthUserFilter}`,
                 {
                     method: "PATCH",
                     headers: getServiceKeyHeaders(SUPABASE_SERVICE_ROLE_KEY, {

@@ -1,5 +1,15 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const ADMIN_VIEWS = [
+    "overview",
+    "clients",
+    "activity",
+    "users",
+    "passwords",
+    "announcements",
+    "create",
+];
+
 const state = {
     supabase: null,
     session: null,
@@ -14,6 +24,9 @@ const els = {
     ownerPassword: document.getElementById("ownerPassword"),
     loginButton: document.getElementById("loginButton"),
     companyPanel: document.getElementById("companyPanel"),
+    adminSidebar: document.getElementById("adminSidebar"),
+    adminSidebarBackdrop: document.getElementById("adminSidebarBackdrop"),
+    logoutButton: document.getElementById("logoutButton"),
     activityCompanySearch: document.getElementById("activityCompanySearch"),
     activityCompanyId: document.getElementById("activityCompanyId"),
     activityCompanyOptions: document.getElementById("activityCompanyOptions"),
@@ -55,6 +68,33 @@ function notify(msg, isError = false) {
     }`;
     els.statusMessage.textContent = msg;
     els.statusMessage.classList.remove("hidden");
+}
+
+function setSidebarOpen(open) {
+    if (!els.adminSidebar) return;
+    if (open) {
+        els.adminSidebar.classList.remove("-translate-x-full");
+        els.adminSidebarBackdrop?.classList.remove("hidden");
+    } else {
+        els.adminSidebar.classList.add("-translate-x-full");
+        els.adminSidebarBackdrop?.classList.add("hidden");
+    }
+}
+
+function showAdminView(viewName) {
+    const target = ADMIN_VIEWS.includes(viewName) ? viewName : "overview";
+
+    ADMIN_VIEWS.forEach((name) => {
+        const sec = document.getElementById(`${name}View`);
+        if (sec) sec.classList.toggle("hidden", name !== target);
+    });
+
+    document.querySelectorAll("[data-admin-view]").forEach((btn) => {
+        const active = btn.getAttribute("data-admin-view") === target;
+        btn.classList.toggle("active", active);
+    });
+
+    setSidebarOpen(false);
 }
 
 function getSupabaseClient() {
@@ -309,9 +349,48 @@ function bindCombobox() {
     });
 }
 
+function bindNavigation() {
+    document.addEventListener("click", (e) => {
+        const viewBtn = e.target.closest("[data-admin-view]");
+        if (viewBtn) {
+            e.preventDefault();
+            showAdminView(viewBtn.getAttribute("data-admin-view"));
+            return;
+        }
+
+        if (e.target.closest("[data-sidebar-open]")) {
+            e.preventDefault();
+            setSidebarOpen(true);
+            return;
+        }
+
+        if (e.target.closest("[data-sidebar-close]")) {
+            e.preventDefault();
+            setSidebarOpen(false);
+        }
+    });
+
+    els.logoutButton?.addEventListener("click", async () => {
+        if (state.supabase) {
+            await state.supabase.auth.signOut().catch(() => {});
+        }
+        state.session = null;
+        setSidebarOpen(false);
+        els.companyPanel?.classList.add("hidden");
+        els.loginPanel?.classList.remove("hidden");
+    });
+
+    window.adminEmpresas = {
+        showView: showAdminView,
+        setSidebarOpen,
+    };
+}
+
 async function init() {
     state.supabase = getSupabaseClient();
     bindCombobox();
+    bindNavigation();
+    showAdminView("overview");
 
     els.loginForm?.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -329,6 +408,7 @@ async function init() {
             state.session = data.session;
             els.loginPanel?.classList.add("hidden");
             els.companyPanel?.classList.remove("hidden");
+            showAdminView("overview");
             const ov = await apiGet("/api/admin-overview");
             state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
             notify("Sessão iniciada. Selecione a unidade e o tipo de consulta.");
@@ -362,6 +442,7 @@ async function init() {
             state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
             els.loginPanel?.classList.add("hidden");
             els.companyPanel?.classList.remove("hidden");
+            showAdminView("overview");
         } catch (_) {
             els.loginPanel?.classList.remove("hidden");
         }

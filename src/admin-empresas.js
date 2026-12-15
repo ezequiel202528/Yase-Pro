@@ -580,6 +580,9 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
                         <td class="px-5 py-4"><span class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${statusClass}"><i class="fa-solid ${statusIcon}"></i>${blocked ? "Bloqueado" : "Ativo"}</span></td>
                         <td class="px-5 py-4">
                             <div class="flex justify-end gap-2">
+                                <button type="button" data-reset-user-password="${escapeHtml(user.id)}" aria-label="Redefinir senha de ${escapeHtml(name)}" class="rounded-lg border border-amber-400/20 px-3 py-2 text-[11px] font-bold text-amber-300 transition hover:bg-amber-400/10">
+                                    <i class="fa-solid fa-key mr-1"></i>Redefinir senha
+                                </button>
                                 <button type="button" data-edit-user="${escapeHtml(user.id)}" aria-label="Editar ${escapeHtml(name)}" class="rounded-lg border border-white/10 px-3 py-2 text-[11px] font-bold text-slate-300 transition hover:border-amber-400/30 hover:text-amber-300">
                                     <i class="fa-solid fa-pen-to-square mr-1"></i>Editar
                                 </button>
@@ -762,7 +765,7 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
         }
 
         let passwordUsersRequest = 0;
-        async function loadPasswordUsers() {
+        async function loadPasswordUsers(selectedUserId = "") {
             const companyId = document.getElementById("passwordCompanyId").value;
             const select = document.getElementById("passwordUserSelect");
             const requestId = ++passwordUsersRequest;
@@ -791,6 +794,10 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
                     || document.getElementById("passwordCompanyId").value !== companyId) return;
                 passwordUsers = result.records;
                 renderPasswordUserOptions();
+                if (passwordUsers.some((user) => String(user.id) === String(selectedUserId))) {
+                    select.value = String(selectedUserId);
+                    renderPasswordSelectedUser();
+                }
                 document.getElementById("passwordUsersEmptyState").querySelector("h3").textContent =
                     passwordUsers.length ? "Selecione um usuário" : "Nenhum usuário nesta unidade";
                 document.getElementById("passwordUsersEmptyState").querySelector("p").textContent =
@@ -817,6 +824,27 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
             loadPasswordUsers().catch((error) => {
                 showStatus(error.message || "Não foi possível carregar os usuários desta unidade.", false);
             });
+        }
+
+        function openPasswordResetForManagedUser(userId) {
+            const user = managedUsers.find((item) => String(item.id) === String(userId));
+            const companyId = document.getElementById("managementCompanyId").value;
+            if (!user || !companyId) {
+                showStatus("Não foi possível identificar o usuário ou a unidade selecionada.", false);
+                return;
+            }
+
+            const company = selectCompanyPickerItem(
+                companyId,
+                "passwordCompanySearch",
+                "passwordCompanyId",
+                "passwordCompanyOptions",
+            );
+            if (!company) {
+                showStatus("A unidade selecionada não está mais disponível. Atualize os dados e tente novamente.", false);
+                return;
+            }
+            showAdminView("passwords", user.id);
         }
 
         function renderCnpjNotFoundInCard(type) {
@@ -1103,7 +1131,7 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
             renderAdminClients();
         }
 
-        function showAdminView(viewName) {
+        function showAdminView(viewName, passwordUserId = "") {
             const views = {
                 overview: document.getElementById("overviewView"),
                 clients: document.getElementById("clientsView"),
@@ -1134,7 +1162,7 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
                 });
             }
             if (viewName === "passwords" && document.getElementById("passwordCompanyId").value) {
-                loadPasswordUsers().catch((error) => {
+                loadPasswordUsers(passwordUserId).catch((error) => {
                     showStatus(error.message || "Não foi possível carregar os usuários.", false);
                 });
             }
@@ -1302,6 +1330,11 @@ const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
             }
         });
         document.getElementById("managedUsersTableBody").addEventListener("click", (event) => {
+            const resetPasswordButton = event.target.closest("[data-reset-user-password]");
+            if (resetPasswordButton) {
+                openPasswordResetForManagedUser(resetPasswordButton.dataset.resetUserPassword);
+                return;
+            }
             const editButton = event.target.closest("[data-edit-user]");
             if (editButton) {
                 openEditUser(editButton.dataset.editUser);

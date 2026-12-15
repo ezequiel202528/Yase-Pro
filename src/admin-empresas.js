@@ -586,6 +586,9 @@ async function init() {
     state.supabase = getSupabaseClient();
     bindCombobox();
     bindNavigation();
+
+    els.companyPanel?.classList.add("hidden");
+    els.loginPanel?.classList.remove("hidden");
     showAdminView("overview");
 
     els.loginForm?.addEventListener("submit", async (e) => {
@@ -609,6 +612,8 @@ async function init() {
             state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
             notify("Sessão iniciada. Selecione a unidade e o tipo de consulta.");
         } catch (err) {
+            els.companyPanel?.classList.add("hidden");
+            els.loginPanel?.classList.remove("hidden");
             notify(err.message || "Falha ao entrar.", true);
         } finally {
             els.loginButton.disabled = false;
@@ -630,19 +635,6 @@ async function init() {
         const btn = e.target.closest("[data-os-idx]");
         if (btn) openOsItems(Number(btn.dataset.osIdx));
     });
-
-    const token = await getToken();
-    if (token) {
-        try {
-            const ov = await apiGet("/api/admin-overview");
-            state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
-            els.loginPanel?.classList.add("hidden");
-            els.companyPanel?.classList.remove("hidden");
-            showAdminView("overview");
-        } catch (_) {
-            els.loginPanel?.classList.remove("hidden");
-        }
-    }
 }
 
 init();

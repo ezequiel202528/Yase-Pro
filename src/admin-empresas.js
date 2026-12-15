@@ -78,6 +78,38 @@ function notify(msg, isError = false) {
     els.statusMessage.classList.remove("hidden");
 }
 
+async function copyTextToClipboard(text) {
+    const value = String(text || "").trim();
+    if (!value || value === "—") return false;
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try {
+            await navigator.clipboard.writeText(value);
+            return true;
+        } catch (_) {
+            // Fallback abaixo para contextos restritos
+        }
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = value;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    let copied = false;
+    try {
+        copied = document.execCommand("copy");
+    } catch (_) {
+        copied = false;
+    } finally {
+        document.body.removeChild(textarea);
+    }
+    return copied;
+}
+
 function setSidebarOpen(open) {
     if (!els.adminSidebar) return;
     if (open) {
@@ -283,10 +315,26 @@ function renderClientsTable() {
             const cnpj = c?.cnpj || "—";
             const name = getClientName(c);
             const counts = getClientCounts(c);
+            const canCopy = cnpj !== "—";
 
             return `
                 <tr class="hover:bg-white/[0.02]">
-                    <td class="px-5 py-3 font-mono text-xs text-amber-300">${esc(cnpj)}</td>
+                    <td class="px-5 py-3 font-mono text-xs text-amber-300">
+                        <div class="inline-flex items-center gap-2">
+                            <span>${esc(cnpj)}</span>
+                            ${canCopy ? `
+                                <button
+                                    type="button"
+                                    data-copy-cnpj="${esc(cnpj)}"
+                                    title="Copiar CNPJ"
+                                    aria-label="Copiar CNPJ ${esc(cnpj)}"
+                                    class="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-300 transition hover:border-amber-400/40 hover:bg-amber-400/10 hover:text-amber-300"
+                                >
+                                    <i class="fa-regular fa-copy text-[11px]"></i>
+                                </button>
+                            ` : ""}
+                        </div>
+                    </td>
                     <td class="px-5 py-3 font-semibold text-white">${esc(name)}</td>
                     <td class="px-5 py-3 text-right text-slate-200">${esc(counts.total)}</td>
                     <td class="px-5 py-3 text-right text-emerald-300">${esc(counts.active)}</td>
@@ -784,7 +832,27 @@ function bindCombobox() {
 }
 
 function bindNavigation() {
-    document.addEventListener("click", (e) => {
+    document.addEventListener("click", async (e) => {
+        const copyBtn = e.target.closest("[data-copy-cnpj]");
+        if (copyBtn) {
+            e.preventDefault();
+            const cnpj = copyBtn.getAttribute("data-copy-cnpj") || "";
+            const ok = await copyTextToClipboard(cnpj);
+            if (ok) {
+                const icon = copyBtn.querySelector("i");
+                if (icon) {
+                    icon.className = "fa-solid fa-check text-[11px] text-emerald-300";
+                    setTimeout(() => {
+                        icon.className = "fa-regular fa-copy text-[11px]";
+                    }, 1500);
+                }
+                notify(`CNPJ ${cnpj} copiado para a área de transferência.`);
+            } else {
+                notify("Não foi possível copiar o CNPJ automaticamente.", true);
+            }
+            return;
+        }
+
         const viewBtn = e.target.closest("[data-admin-view]");
         if (viewBtn) {
             e.preventDefault();

@@ -276,6 +276,49 @@ async function runCompanyQuery() {
     }
 }
 
+function formatDateTimeBR(val) {
+    if (!val) return "—";
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return d.toLocaleString("pt-BR");
+}
+
+function formatDateBR(val) {
+    if (!val) return "—";
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+        const [y, m, d] = str.split("-");
+        return `${d}/${m}/${y}`;
+    }
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return str;
+    return d.toLocaleDateString("pt-BR");
+}
+
+function pickField(obj, keys) {
+    for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== "") {
+            return obj[k];
+        }
+    }
+    return null;
+}
+
+function renderStatusBadge(statusRaw) {
+    const st = String(statusRaw || "").trim().toUpperCase();
+    if (!st) return "—";
+    if (st === "APROVADO" || st === "APR") {
+        return `<span class="inline-block rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-400">${esc(st)}</span>`;
+    }
+    if (st === "REPROVADO" || st === "REP") {
+        return `<span class="inline-block rounded-md border border-red-500/30 bg-red-500/15 px-2 py-0.5 text-[10px] font-black text-red-400">${esc(st)}</span>`;
+    }
+    if (st === "NOVO") {
+        return `<span class="inline-block rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-black text-amber-400">${esc(st)}</span>`;
+    }
+    return `<span class="text-xs font-bold text-slate-200">${esc(st)}</span>`;
+}
+
 async function openOsItems(idx) {
     const os = state.activityRows[idx];
     const companyId = String(els.activityCompanyId.value || "").trim();
@@ -285,7 +328,10 @@ async function openOsItems(idx) {
     els.osDetailPanel?.classList.remove("hidden");
     els.osDetailTitle.textContent = `OS #${os.numero_os ?? ""}`;
 
-    const meta = Object.entries(os).filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id").slice(0, 9);
+    const meta = Object.entries(os)
+        .filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id")
+        .slice(0, 9);
+
     els.osHeaderDetails.innerHTML = meta.map(([k, v]) => `
         <div class="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p class="text-[10px] font-bold uppercase text-slate-500">${esc(k)}</p>
@@ -293,20 +339,170 @@ async function openOsItems(idx) {
         </div>
     `).join("");
 
-    els.osItemsTableBody.innerHTML = `<tr><td class="px-4 py-4 text-slate-400">Carregando itens...</td></tr>`;
-    const q = new URLSearchParams({ companyId, type: "os-items", numeroOs: String(os.numero_os || "") });
-    const res = await apiGet(`/api/admin-company-data?${q.toString()}`);
-    const items = Array.isArray(res?.records) ? res.records : [];
-    if (!items.length) {
-        els.osItemsTableHead.innerHTML = "";
-        els.osItemsTableBody.innerHTML = `<tr><td class="px-4 py-4 text-slate-400">Nenhum item encontrado para esta OS.</td></tr>`;
-        return;
+    const tableEl = els.osItemsTableHead?.closest("table");
+    if (tableEl) {
+        tableEl.style.minWidth = "3400px";
+        tableEl.className = "w-full text-left border-separate border-spacing-0";
     }
-    const cols = Object.keys(items[0]).filter((c) => c !== "empresa_id").slice(0, 7);
-    els.osItemsTableHead.innerHTML = `<tr>${cols.map((c) => `<th class="px-4 py-2.5">${esc(c)}</th>`).join("")}</tr>`;
-    els.osItemsTableBody.innerHTML = items.map((it) => `
-        <tr>${cols.map((c) => `<td class="px-4 py-2.5 text-slate-200">${esc(it[c] ?? "—")}</td>`).join("")}</tr>
-    `).join("");
+
+    els.osItemsTableHead.innerHTML = `
+        <tr class="text-[10px] uppercase font-black text-slate-400 border-b border-slate-800">
+            <th class="p-3 sticky left-0 top-0 z-20 bg-slate-900 border-r border-slate-800">ID</th>
+            <th class="p-3.5 bg-slate-900 text-amber-500 font-black">Nº Selo</th>
+            <th class="p-3.5 bg-slate-900">Nº Cilindro</th>
+            <th class="p-3.5 bg-slate-900">NBR</th>
+            <th class="p-3.5 bg-slate-900">Fabricante</th>
+            <th class="p-3.5 bg-slate-900">Ano Fab.</th>
+            <th class="p-3.5 bg-slate-900">Últ. Reteste</th>
+            <th class="p-3.5 bg-slate-900 text-red-400 font-bold">Prox. Reteste</th>
+            <th class="p-3.5 bg-slate-900 text-amber-500 font-bold">Prox. Recarga</th>
+            <th class="p-3.5 bg-slate-900 border-r border-slate-700 text-indigo-400">Tipo / Capacidade</th>
+            <th class="p-3.5 bg-slate-900">Operador</th>
+            <th class="p-3.5 bg-slate-900 text-center">Nível</th>
+            <th class="p-3.5 bg-slate-900">Status</th>
+
+            <th class="p-3.5 bg-orange-500/10 text-orange-400 border-l border-slate-800">P. Vazio</th>
+            <th class="p-3.5 bg-orange-500/10 text-orange-400">P. Cheio</th>
+            <th class="p-3.5 bg-orange-500/10 text-orange-400">P. Atual</th>
+            <th class="p-3.5 bg-orange-500/10 text-orange-400">% Dif</th>
+
+            <th class="p-3.5 bg-emerald-500/10 text-emerald-400 border-l border-slate-800">Tara</th>
+            <th class="p-3.5 bg-emerald-500/10 text-emerald-400">P. Cil Vazio</th>
+            <th class="p-3.5 bg-emerald-500/10 text-emerald-400">% Perda</th>
+
+            <th class="p-3.5 bg-blue-500/10 text-blue-400 border-l border-slate-800">Vol.</th>
+            <th class="p-3.5 bg-blue-500/10 text-blue-400">DVH</th>
+            <th class="p-3.5 bg-blue-500/10 text-blue-400">DVP</th>
+            <th class="p-3.5 bg-blue-500/10 text-blue-400">EE</th>
+
+            <th class="p-3.5 bg-red-500/10 text-red-400 border-l border-slate-800">DVM=ET</th>
+            <th class="p-3.5 bg-red-500/10 text-red-400">DVP=EP</th>
+            <th class="p-3.5 bg-red-500/10 text-red-400">EE Calc</th>
+            <th class="p-3.5 bg-red-500/10 text-red-400">EP (%)</th>
+
+            <th class="p-3.5 text-slate-400 bg-slate-900">Data Lanç. (+Hora)</th>
+            <th class="p-3.5 bg-slate-900">Cód. Barras</th>
+            <th class="p-3.5 bg-slate-900">Lote N2</th>
+            <th class="p-3.5 bg-slate-900">Ampola</th>
+            <th class="p-3.5 bg-slate-900">Depósito</th>
+            <th class="p-3.5 text-indigo-400 font-bold bg-indigo-500/10">Nº Patrimônio</th>
+            <th class="p-3.5 bg-slate-900">Local Espec.</th>
+            <th class="p-3.5 text-slate-400 italic bg-slate-900">Data Alt. (+Hora)</th>
+            <th class="p-3.5 text-amber-500 italic bg-slate-900">Usuário Alt.</th>
+        </tr>
+    `;
+
+    els.osItemsTableBody.innerHTML = `<tr><td colspan="37" class="px-4 py-6 text-slate-400">Carregando itens da OS...</td></tr>`;
+
+    try {
+        const q = new URLSearchParams({ companyId, type: "os-items", numeroOs: String(os.numero_os || "") });
+        const res = await apiGet(`/api/admin-company-data?${q.toString()}`);
+        const items = Array.isArray(res?.records) ? res.records : [];
+
+        if (!items.length) {
+            els.osItemsTableBody.innerHTML = `<tr><td colspan="37" class="px-4 py-6 text-slate-400">Nenhum item encontrado para esta OS.</td></tr>`;
+            return;
+        }
+
+        els.osItemsTableBody.innerHTML = items.map((it) => {
+            const id = pickField(it, ["id"]) ?? "—";
+            const selo = pickField(it, ["numero_selo", "selo_numero", "selo", "nr_selo"]) ?? "—";
+            const cilindro = pickField(it, ["nr_cilindro", "numero_cilindro", "cilindro"]) ?? "—";
+            const nbr = pickField(it, ["nbr", "norma_nbr", "nbr_select"]) ?? "—";
+            const fabricante = pickField(it, ["fabricante_nome", "fabricante", "nome_fabricante", "fabricante_id"]) ?? "—";
+            const anoFab = pickField(it, ["ano_fab", "ano_fabricacao"]) ?? "—";
+            const ultReteste = pickField(it, ["ult_reteste", "ultimo_reteste"]) ?? "—";
+            const proxReteste = pickField(it, ["prox_reteste", "proximo_reteste"]) ?? "—";
+            const proxRecarga = formatDateBR(pickField(it, ["prox_recarga", "proxima_recarga"]));
+
+            const tipo = pickField(it, ["tipo_carga", "tipo"]) || "";
+            const cap = pickField(it, ["capacidade", "cap"]) || "";
+            const tipoCap = [tipo, cap].filter(Boolean).join(" / ") || "—";
+
+            const operador = pickField(it, ["operador_nome", "operador", "usuario_criacao"]) ?? "—";
+            const nivel = pickField(it, ["nivel_manutencao", "nivel", "level"]) ?? "—";
+            const status = pickField(it, ["status_item", "status", "resultado"]) ?? "";
+
+            const pVazio = pickField(it, ["p_vazio_valvula", "p_vazio"]) ?? "—";
+            const pCheio = pickField(it, ["p_cheio_valvula", "p_cheio"]) ?? "—";
+            const pAtual = pickField(it, ["p_atual"]) ?? "—";
+            const porcentDif = pickField(it, ["porcent_dif", "dif_porcent"]) ?? "—";
+
+            const tara = pickField(it, ["tara_cilindro", "tara"]) ?? "—";
+            const pCilVazio = pickField(it, ["p_cil_vazio_kg", "p_cil_vazio"]) ?? "—";
+            const perdaMassa = pickField(it, ["perda_massa_porcent", "perda_massa"]) ?? "—";
+
+            const vol = pickField(it, ["vol_litros", "vol"]) ?? "—";
+            const dvh = pickField(it, ["dvm_et", "dvh"]) ?? "—";
+            const dvp = pickField(it, ["dvp_ep", "dvp"]) ?? "—";
+            const ee = pickField(it, ["ee_resultado", "ee"]) ?? "—";
+
+            const etEnsaio = pickField(it, ["et_ensaio", "dvm_et_hidro"]) ?? "—";
+            const epEnsaio = pickField(it, ["ep_ensaio", "dvp_ep_hidro"]) ?? "—";
+            const eeCalc = pickField(it, ["ee_calculado", "ee_hidro"]) ?? "—";
+            const epPorcent = pickField(it, ["ep_porcent_final", "ep_porcent"]) ?? "—";
+
+            const dataLanc = formatDateTimeBR(pickField(it, ["created_at", "data_lancamento", "data_selagem"]));
+            const codBarras = pickField(it, ["cod_barras", "codigo_barras"]) ?? "—";
+            const loteN2 = pickField(it, ["lote_nitrogenio", "lote_n2"]) ?? "—";
+            const ampola = pickField(it, ["ampola_vinculada", "ampola"]) ?? "—";
+            const deposito = pickField(it, ["deposito_galpao", "deposito", "setor"]) ?? "—";
+            const patrimonio = pickField(it, ["n_patrimonio", "numero_patrimonio", "patrimonio"]) ?? "—";
+            const localEspec = pickField(it, ["local_extintor", "local_especifico", "local"]) ?? "—";
+            const dataAlt = formatDateTimeBR(pickField(it, ["data_alteracao", "updated_at"]));
+            const usuarioAlt = pickField(it, ["usuario_alteracao", "alterado_por"]) ?? "—";
+
+            return `
+                <tr class="hover:bg-white/[0.03] text-xs whitespace-nowrap">
+                    <td class="p-3 sticky left-0 z-10 bg-slate-950 font-mono font-bold text-slate-300 border-r border-slate-800">${esc(id)}</td>
+                    <td class="p-3.5 font-mono font-black text-amber-400">${esc(selo)}</td>
+                    <td class="p-3.5 font-bold text-white">${esc(cilindro)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(nbr)}</td>
+                    <td class="p-3.5 text-slate-200">${esc(fabricante)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(anoFab)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(ultReteste)}</td>
+                    <td class="p-3.5 font-bold text-red-400">${esc(proxReteste)}</td>
+                    <td class="p-3.5 font-bold text-amber-400">${esc(proxRecarga)}</td>
+                    <td class="p-3.5 font-bold text-indigo-300 border-r border-slate-800">${esc(tipoCap)}</td>
+                    <td class="p-3.5 text-slate-200">${esc(operador)}</td>
+                    <td class="p-3.5 text-center font-black text-slate-200">${esc(nivel)}</td>
+                    <td class="p-3.5">${renderStatusBadge(status)}</td>
+
+                    <td class="p-3.5 bg-orange-500/[0.03] text-orange-200 border-l border-slate-800">${esc(pVazio)}</td>
+                    <td class="p-3.5 bg-orange-500/[0.03] text-orange-200">${esc(pCheio)}</td>
+                    <td class="p-3.5 bg-orange-500/[0.03] text-orange-200">${esc(pAtual)}</td>
+                    <td class="p-3.5 bg-orange-500/[0.03] font-bold text-orange-400">${esc(porcentDif)}</td>
+
+                    <td class="p-3.5 bg-emerald-500/[0.03] text-emerald-200 border-l border-slate-800">${esc(tara)}</td>
+                    <td class="p-3.5 bg-emerald-500/[0.03] text-emerald-200">${esc(pCilVazio)}</td>
+                    <td class="p-3.5 bg-emerald-500/[0.03] font-bold text-emerald-400">${esc(perdaMassa)}</td>
+
+                    <td class="p-3.5 bg-blue-500/[0.03] text-blue-200 border-l border-slate-800">${esc(vol)}</td>
+                    <td class="p-3.5 bg-blue-500/[0.03] text-blue-200">${esc(dvh)}</td>
+                    <td class="p-3.5 bg-blue-500/[0.03] text-blue-200">${esc(dvp)}</td>
+                    <td class="p-3.5 bg-blue-500/[0.03] font-bold text-blue-400">${esc(ee)}</td>
+
+                    <td class="p-3.5 bg-red-500/[0.03] text-red-200 border-l border-slate-800">${esc(etEnsaio)}</td>
+                    <td class="p-3.5 bg-red-500/[0.03] text-red-200">${esc(epEnsaio)}</td>
+                    <td class="p-3.5 bg-red-500/[0.03] text-red-200">${esc(eeCalc)}</td>
+                    <td class="p-3.5 bg-red-500/[0.03] font-bold text-red-400">${esc(epPorcent)}</td>
+
+                    <td class="p-3.5 text-slate-400">${esc(dataLanc)}</td>
+                    <td class="p-3.5 font-mono text-slate-300">${esc(codBarras)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(loteN2)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(ampola)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(deposito)}</td>
+                    <td class="p-3.5 font-bold text-indigo-300 bg-indigo-500/[0.03]">${esc(patrimonio)}</td>
+                    <td class="p-3.5 text-slate-300">${esc(localEspec)}</td>
+                    <td class="p-3.5 italic text-slate-400">${esc(dataAlt)}</td>
+                    <td class="p-3.5 italic font-semibold text-amber-400">${esc(usuarioAlt)}</td>
+                </tr>
+            `;
+        }).join("");
+    } catch (err) {
+        els.osItemsTableBody.innerHTML = `<tr><td colspan="37" class="px-4 py-6 text-rose-300">${esc(err.message || "Falha ao carregar itens da OS.")}</td></tr>`;
+        notify(err.message || "Falha ao carregar itens da OS.", true);
+    }
 }
 
 function bindCombobox() {

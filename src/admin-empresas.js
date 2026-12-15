@@ -455,3 +455,35 @@ function bindEditCnpjFlow({ clientsRef, getToken, onSaved, onNotify }) {
         }
     });
 }
+
+function switchAdminView(viewName) {
+    const viewMap = {
+        overview: document.getElementById("overviewView"),
+        clients: document.getElementById("clientsView"),
+        activity: document.getElementById("activityView"),
+        users: document.getElementById("usersView"),
+        passwords: document.getElementById("passwordsView"),
+        announcements: document.getElementById("announcementsView"),
+        create: document.getElementById("createView"),
+    };
+
+    if (!viewMap[viewName]) return;
+
+    Object.entries(viewMap).forEach(([key, section]) => {
+        if (section) section.classList.toggle("hidden", key !== viewName);
+    });
+
+    document.querySelectorAll("nav [data-admin-view]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.adminView === viewName);
+    });
+
+    document.getElementById("adminSidebar")?.classList.add("-translate-x-full");
+    document.getElementById("adminSidebarBackdrop")?.classList.add("hidden");
+}
+
+document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-admin-view]");
+    if (!trigger) return;
+    event.preventDefault();
+    switchAdminView(trigger.dataset.adminView);
+});

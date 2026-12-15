@@ -4,7 +4,6 @@ const ADMIN_VIEWS = [
     "overview",
     "clients",
     "activity",
-    "users",
     "passwords",
     "announcements",
     "create",

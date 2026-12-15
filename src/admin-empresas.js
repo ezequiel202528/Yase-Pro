@@ -13,6 +13,7 @@ const ADMIN_VIEWS = [
 const state = {
     supabase: null,
     session: null,
+    overview: null,
     clients: [],
     activityRows: [],
 };
@@ -27,6 +28,14 @@ const els = {
     adminSidebar: document.getElementById("adminSidebar"),
     adminSidebarBackdrop: document.getElementById("adminSidebarBackdrop"),
     logoutButton: document.getElementById("logoutButton"),
+    refreshOverviewButton: document.getElementById("refreshOverviewButton"),
+    statTotalClients: document.getElementById("statTotalClients"),
+    statTotalUsers: document.getElementById("statTotalUsers"),
+    statActiveUsers: document.getElementById("statActiveUsers"),
+    statBlockedUsers: document.getElementById("statBlockedUsers"),
+    clientSearch: document.getElementById("clientSearch"),
+    clientResultCount: document.getElementById("clientResultCount"),
+    clientTableBody: document.getElementById("clientTableBody"),
     activityCompanySearch: document.getElementById("activityCompanySearch"),
     activityCompanyId: document.getElementById("activityCompanyId"),
     activityCompanyOptions: document.getElementById("activityCompanyOptions"),
@@ -94,6 +103,12 @@ function showAdminView(viewName) {
         btn.classList.toggle("active", active);
     });
 
+    if (target === "overview") {
+        renderOverview(state.overview || {});
+    } else if (target === "clients") {
+        renderClientsTable();
+    }
+
     setSidebarOpen(false);
 }
 
@@ -132,6 +147,200 @@ async function apiGet(url) {
         throw err;
     }
     return data;
+}
+
+function getClientName(c) {
+    return (
+        c?.nomeFantasia ||
+        c?.nome_fantasia ||
+        c?.fantasia ||
+        c?.razao_social ||
+        c?.razaoSocial ||
+        c?.nome ||
+        "Unidade"
+    );
+}
+
+function getClientCounts(c) {
+    const active = Number(
+        c?.usuariosAtivos ??
+        c?.usuarios_ativos ??
+        c?.ativos ??
+        0
+    );
+    const blocked = Number(
+        c?.usuariosBloqueados ??
+        c?.usuarios_bloqueados ??
+        c?.bloqueados ??
+        0
+    );
+    const rawTotal =
+        c?.totalUsuarios ??
+        c?.usuarios_total ??
+        c?.total_usuarios ??
+        c?.usuariosCount ??
+        null;
+
+    const total = rawTotal !== null && rawTotal !== undefined
+        ? Number(rawTotal)
+        : active + blocked;
+
+    return {
+        total: Number.isFinite(total) ? total : 0,
+        active: Number.isFinite(active) ? active : 0,
+        blocked: Number.isFinite(blocked) ? blocked : 0,
+    };
+}
+
+function renderOverview(ov = {}) {
+    const clients = Array.isArray(ov?.clientes) ? ov.clientes : state.clients;
+
+    const sums = clients.reduce(
+        (acc, c) => {
+            const counts = getClientCounts(c);
+            acc.total += counts.total;
+            acc.active += counts.active;
+            acc.blocked += counts.blocked;
+            return acc;
+        },
+        { total: 0, active: 0, blocked: 0 }
+    );
+
+    const totalClients =
+        ov?.totalClientes ??
+        ov?.total_clientes ??
+        ov?.resumo?.totalClientes ??
+        clients.length;
+
+    const totalUsers =
+        ov?.totalUsuarios ??
+        ov?.total_usuarios ??
+        ov?.resumo?.totalUsuarios ??
+        sums.total;
+
+    const activeUsers =
+        ov?.usuariosAtivos ??
+        ov?.usuarios_ativos ??
+        ov?.resumo?.usuariosAtivos ??
+        sums.active;
+
+    const blockedUsers =
+        ov?.usuariosBloqueados ??
+        ov?.usuarios_bloqueados ??
+        ov?.resumo?.usuariosBloqueados ??
+        sums.blocked;
+
+    if (els.statTotalClients) els.statTotalClients.textContent = String(totalClients);
+    if (els.statTotalUsers) els.statTotalUsers.textContent = String(totalUsers);
+    if (els.statActiveUsers) els.statActiveUsers.textContent = String(activeUsers);
+    if (els.statBlockedUsers) els.statBlockedUsers.textContent = String(blockedUsers);
+}
+
+function renderClientsTable() {
+    if (!els.clientTableBody) return;
+
+    const term = String(els.clientSearch?.value || "").trim().toLowerCase();
+    const digits = term.replace(/\D/g, "");
+
+    const filtered = state.clients.filter((c) => {
+        if (!term) return true;
+        const name = String(getClientName(c)).toLowerCase();
+        const cnpjRaw = String(c?.cnpj || "");
+        const cnpjDigits = cnpjRaw.replace(/\D/g, "");
+        const matchName = name.includes(term);
+        const matchCnpj = digits ? cnpjDigits.includes(digits) : cnpjRaw.toLowerCase().includes(term);
+        return matchName || matchCnpj;
+    });
+
+    if (els.clientResultCount) {
+        els.clientResultCount.textContent = term
+            ? `${filtered.length} de ${state.clients.length} unidade(s)`
+            : `${filtered.length} unidade(s)`;
+    }
+
+    if (!filtered.length) {
+        els.clientTableBody.innerHTML = `
+            <tr>
+                <td colspan="6" class="px-5 py-8 text-center text-slate-400">
+                    ${term ? "Nenhuma unidade encontrada para o filtro informado." : "Nenhuma empresa cadastrada."}
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    els.clientTableBody.innerHTML = filtered
+        .map((c) => {
+            const id = c?.id ?? "";
+            const cnpj = c?.cnpj || "—";
+            const name = getClientName(c);
+            const counts = getClientCounts(c);
+
+            return `
+                <tr class="hover:bg-white/[0.02]">
+                    <td class="px-5 py-3 font-mono text-xs text-amber-300">${esc(cnpj)}</td>
+                    <td class="px-5 py-3 font-semibold text-white">${esc(name)}</td>
+                    <td class="px-5 py-3 text-right text-slate-200">${esc(counts.total)}</td>
+                    <td class="px-5 py-3 text-right text-emerald-300">${esc(counts.active)}</td>
+                    <td class="px-5 py-3 text-right text-rose-300">${esc(counts.blocked)}</td>
+                    <td class="px-5 py-3 text-right">
+                        <button
+                            type="button"
+                            data-select-activity-cid="${esc(id)}"
+                            class="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:bg-white/10"
+                        >
+                            Consultar
+                        </button>
+                    </td>
+                </tr>
+            `;
+        })
+        .join("");
+}
+
+async function loadOverviewData({ showToast = false } = {}) {
+    if (els.clientResultCount) {
+        els.clientResultCount.textContent = "Carregando...";
+    }
+
+    try {
+        const ov = await apiGet("/api/admin-overview");
+        state.overview = ov || {};
+        state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
+        renderOverview(state.overview);
+        renderClientsTable();
+        if (showToast) {
+            notify("Dados administrativos atualizados.");
+        }
+    } catch (err) {
+        const msg = err.status === 403
+            ? "Esta conta não tem permissão de proprietário para consultar /api/admin-overview."
+            : (err.message || "Falha ao carregar visão geral e clientes.");
+
+        if (els.statTotalClients) els.statTotalClients.textContent = "—";
+        if (els.statTotalUsers) els.statTotalUsers.textContent = "—";
+        if (els.statActiveUsers) els.statActiveUsers.textContent = "—";
+        if (els.statBlockedUsers) els.statBlockedUsers.textContent = "—";
+        if (els.clientResultCount) els.clientResultCount.textContent = "Erro ao carregar";
+        if (els.clientTableBody) {
+            els.clientTableBody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-rose-300">${esc(msg)}</td></tr>`;
+        }
+        notify(msg, true);
+    }
+}
+
+function selectCompanyForActivity(companyId) {
+    const company = state.clients.find((c) => String(c?.id) === String(companyId));
+    if (!company) return;
+    if (els.activityCompanyId) els.activityCompanyId.value = company.id;
+    if (els.activityCompanySearch) {
+        els.activityCompanySearch.value = `${getClientName(company)} (${company.cnpj || ""})`;
+    }
+    els.activityCompanyOptions?.classList.add("hidden");
+    showAdminView("activity");
+    if (els.companyDataType?.value) {
+        runCompanyQuery();
+    }
 }
 
 function syncStatusSelect(type) {
@@ -511,16 +720,16 @@ function bindCombobox() {
         const digits = term.replace(/\D/g, "");
         const list = state.clients.filter((c) => {
             if (!term) return true;
-            const byName = String(c.nomeFantasia || "").toLowerCase().includes(term);
-            const cnpjDigits = String(c.cnpj || "").replace(/\D/g, "");
-            const byCnpj = digits ? cnpjDigits.includes(digits) : String(c.cnpj || "").toLowerCase().includes(term);
+            const byName = String(getClientName(c)).toLowerCase().includes(term);
+            const cnpjDigits = String(c?.cnpj || "").replace(/\D/g, "");
+            const byCnpj = digits ? cnpjDigits.includes(digits) : String(c?.cnpj || "").toLowerCase().includes(term);
             return byName || byCnpj;
         }).slice(0, 25);
 
         els.activityCompanyOptions.innerHTML = list.length
             ? list.map((c) => `
                 <button type="button" data-cid="${esc(c.id)}" class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs hover:bg-white/10">
-                    <span class="truncate font-semibold text-white">${esc(c.nomeFantasia || "Unidade")}</span>
+                    <span class="truncate font-semibold text-white">${esc(getClientName(c))}</span>
                     <span class="font-mono text-[11px] text-amber-300">${esc(c.cnpj || "")}</span>
                 </button>
             `).join("")
@@ -536,12 +745,7 @@ function bindCombobox() {
     els.activityCompanyOptions?.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-cid]");
         if (!btn) return;
-        const company = state.clients.find((c) => String(c.id) === String(btn.dataset.cid));
-        if (!company) return;
-        els.activityCompanyId.value = company.id;
-        els.activityCompanySearch.value = `${company.nomeFantasia || "Unidade"} (${company.cnpj || ""})`;
-        els.activityCompanyOptions.classList.add("hidden");
-        runCompanyQuery();
+        selectCompanyForActivity(btn.dataset.cid);
     });
 }
 
@@ -551,6 +755,13 @@ function bindNavigation() {
         if (viewBtn) {
             e.preventDefault();
             showAdminView(viewBtn.getAttribute("data-admin-view"));
+            return;
+        }
+
+        const selectActivityBtn = e.target.closest("[data-select-activity-cid]");
+        if (selectActivityBtn) {
+            e.preventDefault();
+            selectCompanyForActivity(selectActivityBtn.getAttribute("data-select-activity-cid"));
             return;
         }
 
@@ -571,6 +782,8 @@ function bindNavigation() {
             await state.supabase.auth.signOut().catch(() => {});
         }
         state.session = null;
+        state.overview = null;
+        state.clients = [];
         setSidebarOpen(false);
         els.companyPanel?.classList.add("hidden");
         els.loginPanel?.classList.remove("hidden");
@@ -579,6 +792,7 @@ function bindNavigation() {
     window.adminEmpresas = {
         showView: showAdminView,
         setSidebarOpen,
+        reload: () => loadOverviewData({ showToast: true }),
     };
 }
 
@@ -608,9 +822,8 @@ async function init() {
             els.loginPanel?.classList.add("hidden");
             els.companyPanel?.classList.remove("hidden");
             showAdminView("overview");
-            const ov = await apiGet("/api/admin-overview");
-            state.clients = Array.isArray(ov?.clientes) ? ov.clientes : [];
-            notify("Sessão iniciada. Selecione a unidade e o tipo de consulta.");
+            await loadOverviewData();
+            notify("Sessão iniciada e dados carregados.");
         } catch (err) {
             els.companyPanel?.classList.add("hidden");
             els.loginPanel?.classList.remove("hidden");
@@ -619,6 +832,11 @@ async function init() {
             els.loginButton.disabled = false;
         }
     });
+
+    els.refreshOverviewButton?.addEventListener("click", () => {
+        loadOverviewData({ showToast: true });
+    });
+    els.clientSearch?.addEventListener("input", renderClientsTable);
 
     els.companyDataType?.addEventListener("change", () => {
         syncStatusSelect(els.companyDataType.value);

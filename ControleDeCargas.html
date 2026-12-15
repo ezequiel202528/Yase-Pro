@@ -814,30 +814,8 @@
         return String(valor || "").replace(/\D/g, "");
       }
 
-      const vendedorSessao = JSON.parse(
-        localStorage.getItem("yase_vendedor_logado") || "{}"
-      );
-      const usuarioSessao = JSON.parse(
-        localStorage.getItem("yase_usuario_logado") ||
-          localStorage.getItem("yase_user") ||
-          "{}"
-      );
-
-      let empresaIdLogada =
-        localStorage.getItem("yase_empresa_id") ||
-        vendedorSessao.empresa_id ||
-        usuarioSessao.empresa_id ||
-        "b6000456-4290-410a-b31c-0c1fc9919f2a";
-
-      let cnpjEmpresaLogada = limparCnpj(
-        localStorage.getItem("yase_empresa_cnpj") ||
-          localStorage.getItem("yase_cnpj") ||
-          vendedorSessao.cnpj ||
-          vendedorSessao.empresa_cnpj ||
-          usuarioSessao.cnpj ||
-          usuarioSessao.empresa_cnpj ||
-          ""
-      );
+      let empresaIdLogada = null;
+      let cnpjEmpresaLogada = "";
 
       let todasDemandas = [];
       let itensModalTemp = [];
@@ -939,34 +917,30 @@
 
       async function carregarDadosEmpresa() {
         try {
-          if (empresaIdLogada) {
-            const { data } = await sb
-              .from("empresas")
-              .select("*")
-              .eq("id", empresaIdLogada)
-              .single();
-            if (data) {
-              dadosEmpresaLogada = data;
-              if (!cnpjEmpresaLogada && data.cnpj) {
-                cnpjEmpresaLogada = limparCnpj(data.cnpj);
-              }
-            }
+          const { data: sessionData, error: sessionError } =
+            await sb.auth.getSession();
+          if (sessionError) throw sessionError;
+
+          empresaIdLogada =
+            sessionData.session?.user?.app_metadata?.empresa_id || null;
+          if (!empresaIdLogada) {
+            throw new Error("Sessão autenticada sem identificação da unidade.");
           }
 
-          if (!dadosEmpresaLogada.id && cnpjEmpresaLogada) {
-            const { data: porCnpj } = await sb
-              .from("empresas")
-              .select("*")
-              .eq("cnpj", cnpjEmpresaLogada)
-              .limit(1)
-              .maybeSingle();
+          const { data, error } = await sb
+            .from("empresas")
+            .select("*")
+            .eq("id", empresaIdLogada)
+            .maybeSingle();
+          if (error) throw error;
+          if (!data) throw new Error("A unidade da sessão não foi encontrada.");
 
-            if (porCnpj) {
-              dadosEmpresaLogada = porCnpj;
-              empresaIdLogada = porCnpj.id;
-            }
-          }
+          dadosEmpresaLogada = data;
+          cnpjEmpresaLogada = limparCnpj(data.cnpj);
         } catch (err) {
+          empresaIdLogada = null;
+          cnpjEmpresaLogada = "";
+          dadosEmpresaLogada = {};
           console.error("Erro ao carregar dados da empresa:", err);
         }
       }
@@ -981,9 +955,17 @@
 
       async function carregarDemandasDoSupabase() {
         try {
+          if (!empresaIdLogada) {
+            todasDemandas = [];
+            renderizarKanban(todasDemandas);
+            mostrarToast("Não foi possível identificar a unidade autenticada.", "erro");
+            return;
+          }
+
           const { data, error } = await sb
             .from("cargas_demandas")
             .select("*")
+            .eq("empresa_id", empresaIdLogada)
             .order("data_criacao", { ascending: false });
 
           if (error) throw error;
@@ -1524,10 +1506,15 @@
 
       async function atualizarStatus(id, novoStatus) {
         try {
+          if (!empresaIdLogada) {
+            throw new Error("Não foi possível identificar a unidade autenticada.");
+          }
+
           const { error } = await sb
             .from("cargas_demandas")
             .update({ status: novoStatus })
-            .eq("id", id);
+            .eq("id", id)
+            .eq("empresa_id", empresaIdLogada);
           if (error) throw error;
           mostrarToast("Status atualizado com sucesso!");
           await carregarDemandasDoSupabase();
@@ -1755,6 +1742,12 @@
         if (!nf || !cliente || itensModalTemp.length === 0) {
           return mostrarToast(
             "Preencha a NF, o cliente e adicione itens.",
+            "erro",
+          );
+        }
+        if (!empresaIdLogada) {
+          return mostrarToast(
+            "Não foi possível identificar a unidade autenticada. Faça login novamente.",
             "erro",
           );
         }

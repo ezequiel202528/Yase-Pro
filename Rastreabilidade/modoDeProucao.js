@@ -2,6 +2,7 @@
 // CONTROLE DE MODO (BALCÃO / DEMANDA) E MODAL
 // ==========================================
 import { normalizarModeloDemanda } from "./modelo-demanda.js";
+import { obterEmpresaIdAutenticada } from "./empresa-sessao.js";
 
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -285,13 +286,40 @@ async function renderizarCardDemandaAtivaAside() {
             return;
         }
 
-        const { data: carga, error } = await _supabase.from('cargas_demandas').select('*').eq('id', activeCargaId).maybeSingle();
-        if (error || !carga) throw error;
+        const empresaId = await obterEmpresaIdAutenticada(_supabase);
+        const { data: carga, error } = await _supabase
+            .from('cargas_demandas')
+            .select('*')
+            .eq('id', activeCargaId)
+            .eq('empresa_id', empresaId)
+            .maybeSingle();
+        if (error) throw error;
+        if (!carga) {
+            console.warn("A carga ativa não pertence à unidade autenticada ou não existe.");
+            localStorage.removeItem("active_carga_id");
+            localStorage.removeItem("active_nf");
+            const url = new URL(window.location.href);
+            if (url.searchParams.get("cargaId") === String(activeCargaId)) {
+                url.searchParams.delete("cargaId");
+                url.searchParams.delete("nf");
+                window.history.replaceState(null, "", url.toString());
+            }
+            container.innerHTML = `
+                <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center">
+                    <span class="text-[9px] text-slate-400 uppercase font-bold">Nenhuma carga vinculada.</span>
+                    <button type="button" onclick="abrirModalDemandasDisponiveis()" class="mt-3 w-full rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-indigo-300 hover:bg-indigo-500/20">
+                        Listar demandas pendentes e atrasadas
+                    </button>
+                </div>
+            `;
+            atualizarIndicadorModo();
+            return;
+        }
 
         const { data: itensLancados, error: errItens } = await _supabase
             .from('itens_os')
             .select('tipo_carga, capacidade, carga_id')
-            .eq('empresa_id', localStorage.getItem('empresa_id') || '1')
+            .eq('empresa_id', empresaId)
             .eq('carga_id', activeCargaId);
 
         if (errItens) throw errItens;
@@ -405,8 +433,7 @@ async function carregarDemandasDisponiveis(lista) {
         const supabase = window._supabase;
         if (!supabase) throw new Error("O serviço de demandas ainda está inicializando. Aguarde e tente novamente.");
 
-        const empresaId = localStorage.getItem("empresa_id");
-        if (!empresaId) throw new Error("Não foi possível identificar a unidade logada.");
+        const empresaId = await obterEmpresaIdAutenticada(supabase);
 
         const { data, error } = await supabase
             .from("cargas_demandas")

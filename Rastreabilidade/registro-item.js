@@ -1,4 +1,5 @@
 import { normalizarModeloDemanda } from "./modelo-demanda.js";
+import { obterEmpresaIdAutenticada } from "./empresa-sessao.js";
 
 async function registrarItem() {
   console.log("🚀 Iniciando processo de registro...");
@@ -47,12 +48,6 @@ async function registrarItem() {
 
   if (typeof validarAnoReteste === "function" && !validarAnoReteste()) return;
 
-  let empresaIdLogada = localStorage.getItem("empresa_id");
-  if (!empresaIdLogada) {
-    console.warn("⚠️ empresa_id não encontrado no localStorage. Usando fallback '1'.");
-    empresaIdLogada = "1";
-  }
-
   const nomeOperadorLogado = localStorage.getItem("nome_operador");
   const osAtiva = window.currentOS || sessionStorage.getItem("currentOS");
 
@@ -68,6 +63,7 @@ async function registrarItem() {
   try {
     const _supabase = window._supabase;
     if (!_supabase) throw new Error("Cliente Supabase não inicializado.");
+    const empresaIdLogada = await obterEmpresaIdAutenticada(_supabase);
 
     // ==========================================
     // 🔒 CADEADO E CONTAGEM PRECISA POR MODELO
@@ -84,13 +80,28 @@ async function registrarItem() {
         
         const tentativaNormalizada = normalizarModeloDemanda(tipoSel, capSel);
 
-        const { data: cargaAtiva } = await _supabase
+        const { data: cargaAtiva, error: erroCargaAtiva } = await _supabase
             .from('cargas_demandas')
             .select('*')
             .eq('id', activeCargaId)
+            .eq('empresa_id', empresaIdLogada)
             .maybeSingle();
 
-        if (cargaAtiva && cargaAtiva.itens) {
+        if (erroCargaAtiva) throw erroCargaAtiva;
+        if (!cargaAtiva) {
+            const mensagem = "A demanda ativa não pertence à unidade autenticada. Selecione uma demanda válida.";
+            if (typeof window.exibirAlertaErro === "function") {
+                window.exibirAlertaErro(mensagem);
+            } else {
+                alert(mensagem);
+            }
+            return;
+        }
+        if (!Array.isArray(cargaAtiva.itens)) {
+            throw new Error("A demanda ativa não possui uma lista de itens válida.");
+        }
+
+        if (cargaAtiva) {
             const { data: jaLancados } = await _supabase
                 .from('itens_os')
                 .select('tipo_carga, capacidade')
@@ -248,7 +259,13 @@ async function registrarItem() {
 
     // ⚡ VERIFICA E CONCLUI A CARGA AUTOMATICAMENTE AO BATER 100%
     if (activeCargaId && !modoBalcaoAtivo && !window.editandoID) {
-        const { data: cargaAtual } = await _supabase.from('cargas_demandas').select('*').eq('id', activeCargaId).maybeSingle();
+        const { data: cargaAtual, error: erroCargaAtual } = await _supabase
+            .from('cargas_demandas')
+            .select('*')
+            .eq('id', activeCargaId)
+            .eq('empresa_id', empresaIdLogada)
+            .maybeSingle();
+        if (erroCargaAtual) throw erroCargaAtual;
         if (cargaAtual && cargaAtual.status !== 'concluido' && cargaAtual.status !== 'concluído') {
             const { data: todosLancados } = await _supabase
                 .from('itens_os')
@@ -271,10 +288,15 @@ async function registrarItem() {
             });
 
             if (totalMeta > 0 && totalRealizado >= totalMeta) {
-                await _supabase.from('cargas_demandas').update({
-                    status: 'concluido',
-                    data_conclusao_oficina: new Date().toISOString()
-                }).eq('id', activeCargaId);
+                const { error: erroAtualizacaoCarga } = await _supabase
+                    .from('cargas_demandas')
+                    .update({
+                        status: 'concluido',
+                        data_conclusao_oficina: new Date().toISOString()
+                    })
+                    .eq('id', activeCargaId)
+                    .eq('empresa_id', empresaIdLogada);
+                if (erroAtualizacaoCarga) throw erroAtualizacaoCarga;
 
                 console.log("🎉 Meta de 100% atingida! Carga marcada como concluída no banco.");
             }

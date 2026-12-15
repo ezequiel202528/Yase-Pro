@@ -252,6 +252,21 @@ module.exports = async function handler(req, res) {
     } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         console.error(`Erro na redefinição administrativa ao ${currentStep}:`, detail);
+        if (currentStep === "registrar a auditoria da redefinição") {
+            if (error?.table === "admin_activity"
+                && ["42P01", "PGRST205"].includes(error.code)) {
+                return sendError(
+                    res,
+                    503,
+                    "A senha foi redefinida, mas o histórico não foi gravado porque a tabela de auditoria não foi encontrada. Aplique supabase/migrations/20261207190000_admin_activity_audit.sql no SQL Editor do Supabase. Não é necessário redefinir a senha novamente; confirme o acesso usando a nova senha.",
+                );
+            }
+            return sendError(
+                res,
+                503,
+                `A senha foi redefinida, mas não foi possível registrar a auditoria. Confirme o acesso usando a nova senha e corrija a auditoria antes de tentar outra redefinição.\n${detail}`,
+            );
+        }
         return sendError(res, 502, `Falha ao ${currentStep}.\n${detail}`);
     }
 };

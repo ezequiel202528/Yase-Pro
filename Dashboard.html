@@ -515,155 +515,11 @@
       </div>
     </div>
 
-
-<script>
+    <script>
         // Supabase Init
         const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
         const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
         const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-        // ==========================================
-        // MÓDULO DE SINCRONIZAÇÃO DE CNPJ COM O BANCO
-        // ==========================================
-        window.YaSeCnpj = (function () {
-            function limparCnpj(valor) {
-                return String(valor || '').replace(/\D/g, '');
-            }
-
-            function formatarCnpj(valor) {
-                const digitos = limparCnpj(valor);
-                if (digitos.length !== 14) return String(valor || '');
-                return digitos.replace(
-                    /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
-                    '$1.$2.$3/$4-$5'
-                );
-            }
-
-            async function buscarEmpresaPorId(supabaseClient, empresaId) {
-                if (!supabaseClient || !empresaId) return null;
-
-                const { data, error } = await supabaseClient
-                    .from('empresas')
-                    .select('id, cnpj, razao_social, nome_fantasia')
-                    .eq('id', empresaId)
-                    .single();
-
-                if (error || !data) {
-                    console.warn('[YaSeCnpj] Falha ao consultar empresas:', error);
-                    return null;
-                }
-
-                return {
-                    id: data.id,
-                    cnpj: data.cnpj || '',
-                    cnpj_formatado: formatarCnpj(data.cnpj),
-                    cnpj_limpo: limparCnpj(data.cnpj),
-                    razao_social: data.razao_social || '',
-                    nome_fantasia: data.nome_fantasia || ''
-                };
-            }
-
-            async function salvarSessaoComBanco(supabaseClient, chaveSessao, dadosSessao) {
-                const empresaId = dadosSessao?.empresa_id || dadosSessao?.empresa?.id || localStorage.getItem('empresa_id') || null;
-                const empresaBanco = empresaId
-                    ? await buscarEmpresaPorId(supabaseClient, empresaId)
-                    : null;
-
-                const cnpjFinal = empresaBanco ? empresaBanco.cnpj : (dadosSessao?.cnpj || '');
-                const razaoFinal = empresaBanco
-                    ? empresaBanco.razao_social
-                    : (dadosSessao?.razao_social || '');
-                const fantasiaFinal = empresaBanco
-                    ? empresaBanco.nome_fantasia
-                    : (dadosSessao?.nome_fantasia || '');
-
-                const sessaoAtualizada = {
-                    ...dadosSessao,
-                    empresa_id: empresaId,
-                    cnpj: cnpjFinal,
-                    razao_social: razaoFinal,
-                    nome_fantasia: fantasiaFinal,
-                    empresa: {
-                        ...(dadosSessao?.empresa || {}),
-                        id: empresaId,
-                        cnpj: cnpjFinal,
-                        razao_social: razaoFinal,
-                        nome_fantasia: fantasiaFinal
-                    },
-                    cnpj_sincronizado_em: new Date().toISOString()
-                };
-
-                sessionStorage.setItem(chaveSessao, JSON.stringify(sessaoAtualizada));
-                if (localStorage.getItem(chaveSessao)) {
-                    localStorage.setItem(chaveSessao, JSON.stringify(sessaoAtualizada));
-                }
-                if (cnpjFinal) {
-                    localStorage.setItem('user_cnpj', formatarCnpj(cnpjFinal));
-                }
-                if (fantasiaFinal) {
-                    localStorage.setItem('nome_empresa', fantasiaFinal);
-                }
-
-                return sessaoAtualizada;
-            }
-
-            async function sincronizarSessaoExistente(supabaseClient, chaveSessao) {
-                const raw = sessionStorage.getItem(chaveSessao) || localStorage.getItem(chaveSessao);
-                if (!raw) return null;
-
-                let sessao;
-                try {
-                    sessao = JSON.parse(raw);
-                } catch (e) {
-                    console.warn('[YaSeCnpj] JSON inválido na sessão:', chaveSessao);
-                    return null;
-                }
-
-                return salvarSessaoComBanco(supabaseClient, chaveSessao, sessao);
-            }
-
-            async function obterCnpjAtual(supabaseClient, chaveSessao) {
-                const sessao = await sincronizarSessaoExistente(supabaseClient, chaveSessao);
-                return sessao?.cnpj || '';
-            }
-
-            return {
-                limparCnpj,
-                formatarCnpj,
-                buscarEmpresaPorId,
-                salvarSessaoComBanco,
-                sincronizarSessaoExistente,
-                obterCnpjAtual
-            };
-        })();
-
-        async function inicializarCnpjDaTela(supabaseClient, chaveSessao = 'yase_user', seletorElementoCnpj = '[data-empresa-cnpj]') {
-            const sessao = await window.YaSeCnpj.sincronizarSessaoExistente(supabaseClient, chaveSessao);
-            const cnpjTexto = window.YaSeCnpj.formatarCnpj(sessao?.cnpj || '');
-
-            document.querySelectorAll(seletorElementoCnpj).forEach((el) => {
-                if ('value' in el) {
-                    el.value = cnpjTexto;
-                } else {
-                    el.textContent = cnpjTexto;
-                }
-            });
-
-            return sessao;
-        }
-
-        async function prepararCnpjParaDocumento(supabaseClient, chaveSessao = 'yase_user') {
-            const cnpjAtual = await window.YaSeCnpj.obterCnpjAtual(supabaseClient, chaveSessao);
-            return {
-                raw: cnpjAtual,
-                formatado: window.YaSeCnpj.formatarCnpj(cnpjAtual),
-                limpo: window.YaSeCnpj.limparCnpj(cnpjAtual)
-            };
-        }
-
-        function obterChaveSessaoAtiva() {
-            return localStorage.getItem('yase_user') ? 'yase_user' : 'yase_colab';
-        }
 
         async function checkSession() {
             const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
@@ -675,27 +531,17 @@
 
             const user = JSON.parse(userJson);
             const nivel = user.nivel_permissao || '';
-            const chaveAtiva = obterChaveSessaoAtiva();
 
             // Preencher UI
             document.getElementById('userName').innerText = user.nome_completo;
             document.getElementById('userNivel').innerText = nivel;
             document.getElementById('nome-operador-laudos').innerText = user.nome_completo;
             
-            // Sincronizar CNPJ e dados da Unidade direto do banco
-            const sessaoSincronizada = await inicializarCnpjDaTela(sb, chaveAtiva, '[data-empresa-cnpj]');
-            if (sessaoSincronizada?.nome_fantasia) {
-                document.getElementById('unidadeNome').innerText = sessaoSincronizada.nome_fantasia;
-                document.getElementById('nome-unidade-laudos').innerText = sessaoSincronizada.nome_fantasia;
-            } else {
-                const { data: emp } = await sb.from('empresas').select('nome_fantasia, razao_social, cnpj').eq('id', user.empresa_id).single();
-                if (emp) {
-                    document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
-                    document.getElementById('nome-unidade-laudos').innerText = emp.nome_fantasia;
-                    if (emp.cnpj) {
-                        localStorage.setItem('user_cnpj', window.YaSeCnpj.formatarCnpj(emp.cnpj));
-                    }
-                }
+            // Buscar nome da Unidade
+            const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
+            if (emp) {
+                document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
+                document.getElementById('nome-unidade-laudos').innerText = emp.nome_fantasia;
             }
 
             // Buscar permissões de telas e status atualizados do banco de dados
@@ -705,7 +551,6 @@
             if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
                 alert("O seu acesso foi bloqueado pelo gestor.");
                 localStorage.clear();
-                sessionStorage.clear();
                 window.location.href = 'index.html';
                 return;
             }
@@ -745,7 +590,6 @@
 
         function logout() {
             localStorage.clear();
-            sessionStorage.clear();
             window.location.href = 'index.html';
         }
 
@@ -902,9 +746,6 @@
                 localStorage.setItem("yase_user", JSON.stringify(data));
                 localStorage.setItem("yase_colab", JSON.stringify(data));
                 localStorage.setItem("nome_operador", data.nome_completo);
-
-                await window.YaSeCnpj.salvarSessaoComBanco(_supabaseClient, "yase_user", data);
-                await window.YaSeCnpj.salvarSessaoComBanco(_supabaseClient, "yase_colab", data);
 
                 fecharModalTrocaUsuario();
                 location.reload(); 
@@ -1231,7 +1072,7 @@
             }
         }
 
-        async function gerarLaudoOSSelecionada() {
+        function gerarLaudoOSSelecionada() {
             if (!resultadoBuscaLaudo) {
                 exibirStatusLaudo("Localize e confirme uma OS antes de gerar o laudo.", "erro");
                 return;
@@ -1248,9 +1089,6 @@
                 exibirStatusLaudo("O módulo de laudos ainda está carregando. Tente novamente.", "erro");
                 return;
             }
-
-            // Sincroniza CNPJ atualizado direto da tabela `empresas` antes de gerar o laudo
-            await prepararCnpjParaDocumento(sb, obterChaveSessaoAtiva());
 
             window.gerarRelatorioSaida(
                 resultadoBuscaLaudo.numeroOS,
@@ -1270,8 +1108,6 @@
         window.limparBuscaLaudo = limparBuscaLaudo;
         window.onload = checkSession;
     </script>
-
-
     <script type="module" src="/Rastreabilidade/relatorioHidro.js"></script>
 
 </body>

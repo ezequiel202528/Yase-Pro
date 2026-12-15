@@ -220,6 +220,8 @@
                 </span>
             </div>
 
+          
+
             <div class="inline-flex items-center gap-2 text-xs sm:text-[13px] font-semibold uppercase tracking-wider text-emerald-300 border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-1.5 rounded-full">
                 <i class="fas fa-shield-halved"></i>
                 <span>Ambiente Seguro</span>
@@ -361,116 +363,11 @@
         </div>
     </div>
 
-    <script>
+<script>
         // 1. Configuração Supabase
         const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
         const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
         const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-        // =========================================================================
-        // MÓDULO DE SINCRONIZAÇÃO DE CNPJ COM O BANCO (TABELA `empresas`)
-        // =========================================================================
-        window.YaSeCnpj = (function () {
-            function limparCnpj(valor) {
-                return String(valor || '').replace(/\D/g, '');
-            }
-
-            function formatarCnpj(valor) {
-                const digitos = limparCnpj(valor);
-                if (digitos.length !== 14) return String(valor || '');
-                return digitos.replace(
-                    /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
-                    '$1.$2.$3/$4-$5'
-                );
-            }
-
-            async function buscarEmpresaPorId(supabaseClient, empresaId) {
-                if (!supabaseClient || !empresaId) return null;
-
-                const { data, error } = await supabaseClient
-                    .from('empresas')
-                    .select('id, cnpj, razao_social, nome_fantasia')
-                    .eq('id', empresaId)
-                    .single();
-
-                if (error || !data) {
-                    console.warn('[YaSeCnpj] Falha ao consultar empresas:', error);
-                    return null;
-                }
-
-                return {
-                    id: data.id,
-                    cnpj: data.cnpj || '',
-                    cnpj_formatado: formatarCnpj(data.cnpj),
-                    cnpj_limpo: limparCnpj(data.cnpj),
-                    razao_social: data.razao_social || '',
-                    nome_fantasia: data.nome_fantasia || ''
-                };
-            }
-
-            async function salvarSessaoComBanco(supabaseClient, chaveSessao, dadosSessao) {
-                const empresaId = dadosSessao?.empresa_id || dadosSessao?.empresa?.id || null;
-                const empresaBanco = empresaId
-                    ? await buscarEmpresaPorId(supabaseClient, empresaId)
-                    : null;
-
-                const cnpjFinal = empresaBanco ? empresaBanco.cnpj : (dadosSessao?.cnpj || '');
-                const razaoFinal = empresaBanco
-                    ? empresaBanco.razao_social
-                    : (dadosSessao?.razao_social || '');
-                const fantasiaFinal = empresaBanco
-                    ? empresaBanco.nome_fantasia
-                    : (dadosSessao?.nome_fantasia || '');
-
-                const sessaoAtualizada = {
-                    ...dadosSessao,
-                    empresa_id: empresaId,
-                    cnpj: cnpjFinal,
-                    razao_social: razaoFinal,
-                    nome_fantasia: fantasiaFinal,
-                    empresa: {
-                        ...(dadosSessao?.empresa || {}),
-                        id: empresaId,
-                        cnpj: cnpjFinal,
-                        razao_social: razaoFinal,
-                        nome_fantasia: fantasiaFinal
-                    },
-                    cnpj_sincronizado_em: new Date().toISOString()
-                };
-
-                sessionStorage.setItem(chaveSessao, JSON.stringify(sessaoAtualizada));
-                return sessaoAtualizada;
-            }
-
-            async function sincronizarSessaoExistente(supabaseClient, chaveSessao) {
-                const raw = sessionStorage.getItem(chaveSessao);
-                if (!raw) return null;
-
-                let sessao;
-                try {
-                    sessao = JSON.parse(raw);
-                } catch (e) {
-                    console.warn('[YaSeCnpj] JSON inválido em sessionStorage:', chaveSessao);
-                    return null;
-                }
-
-                return salvarSessaoComBanco(supabaseClient, chaveSessao, sessao);
-            }
-
-            async function obterCnpjAtual(supabaseClient, chaveSessao) {
-                const sessao = await sincronizarSessaoExistente(supabaseClient, chaveSessao);
-                return sessao?.cnpj || '';
-            }
-
-            return {
-                limparCnpj,
-                formatarCnpj,
-                buscarEmpresaPorId,
-                salvarSessaoComBanco,
-                sincronizarSessaoExistente,
-                obterCnpjAtual
-            };
-        })();
 
         // =========================================================================
         // MÓDULO DO SINO DINÂMICO (Pronto para conectar com a Tela Admin Geral)
@@ -701,7 +598,6 @@
         }
         applyCnpjMask('cnpj_login');
 
-        let exigeTrocaSenha = false;
 
         function resetarEstadoTrocaSenha() {
             if (!exigeTrocaSenha) return;
@@ -729,7 +625,8 @@
             }
         }
 
-        // 3. Lógica de Login Multi-Tenant com CNPJ atualizado direto da tabela `empresas`
+        // 3. Lógica de Login Multi-Tenant
+        let exigeTrocaSenha = false;
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const btn = document.getElementById('btnLogin');
@@ -759,7 +656,6 @@
             try {
                 await sb.auth.signOut({ scope: "local" });
                 localStorage.clear();
-                sessionStorage.clear();
                 if (avisosLidosBackup) {
                     localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
                 }
@@ -797,57 +693,23 @@
                 const { error: sessionError } = await sb.auth.setSession(result.session);
                 if (sessionError) throw sessionError;
 
-                const empresaId = result.company?.id || result.user?.empresa_id || null;
-                const empresaBanco = await window.YaSeCnpj.buscarEmpresaPorId(sb, empresaId);
-
-                const cnpjAtualRaw = empresaBanco?.cnpj || result.company?.cnpj || cnpjDigitado;
-                const cnpjAtualFormatado = window.YaSeCnpj.formatarCnpj(cnpjAtualRaw);
-                const nomeFantasiaAtual =
-                    empresaBanco?.nome_fantasia ||
-                    result.company?.nome_fantasia ||
-                    empresaBanco?.razao_social ||
-                    '';
-                const razaoSocialAtual =
-                    empresaBanco?.razao_social ||
-                    result.company?.razao_social ||
-                    nomeFantasiaAtual;
-
-                const usuarioEnriquecido = {
-                    ...result.user,
-                    empresa_id: empresaId,
-                    cnpj: cnpjAtualRaw,
-                    razao_social: razaoSocialAtual,
-                    nome_fantasia: nomeFantasiaAtual,
-                    empresa: {
-                        ...(result.company || {}),
-                        id: empresaId,
-                        cnpj: cnpjAtualRaw,
-                        razao_social: razaoSocialAtual,
-                        nome_fantasia: nomeFantasiaAtual
-                    }
-                };
-
                 localStorage.setItem('nome_operador', result.user.nome_completo);
-                localStorage.setItem('empresa_id', empresaId || '');
-                localStorage.setItem('user_cnpj', cnpjAtualFormatado);
-                localStorage.setItem('nome_empresa', nomeFantasiaAtual);
-                localStorage.setItem('razao_social_empresa', razaoSocialAtual);
+                localStorage.setItem('empresa_id', result.company.id);
+                localStorage.setItem('user_cnpj', cnpjDigitado);
+                localStorage.setItem('nome_empresa', result.company.nome_fantasia);
 
                 const nivel = String(result.user.nivel_permissao || '').trim();
                 if (['Gestor', 'Gerente', 'Admin'].includes(nivel)) {
-                    localStorage.setItem('yase_user', JSON.stringify(usuarioEnriquecido));
-                    await window.YaSeCnpj.salvarSessaoComBanco(sb, 'yase_user', usuarioEnriquecido);
+                    localStorage.setItem('yase_user', JSON.stringify(result.user));
                     Dialog.show("Acesso Autorizado", "Bem-vindo ao painel administrativo.", "success");
                     setTimeout(() => window.location.href = 'Dashboard.html', 1200);
                 } else {
-                    localStorage.setItem('yase_colab', JSON.stringify(usuarioEnriquecido));
-                    await window.YaSeCnpj.salvarSessaoComBanco(sb, 'yase_colab', usuarioEnriquecido);
+                    localStorage.setItem('yase_colab', JSON.stringify(result.user));
                     Dialog.show("Acesso Autorizado", "Iniciando painel de rastreio...", "success");
                     setTimeout(() => window.location.href = 'Rastreio_Full.html', 1200);
                 }
             } catch (err) {
                 localStorage.clear();
-                sessionStorage.clear();
                 if (avisosLidosBackup) {
                     localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
                 }
@@ -868,8 +730,10 @@
             document.getElementById('loader').classList.add('hidden');
             document.getElementById('loginCard').classList.remove('hidden');
             localStorage.removeItem('yase_last_cnpj');
-            sessionStorage.removeItem('yase_last_cnpj');
         };
     </script>
+
+
+
 </body>
 </html>

@@ -1,6 +1,7 @@
 // ==========================================
 // CONTROLE DE MODO (BALCÃO / DEMANDA) E MODAL
 // ==========================================
+import { normalizarModeloDemanda } from "./modelo-demanda.js";
 
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -297,12 +298,13 @@ async function renderizarCardDemandaAtivaAside() {
         let totalGeralRealizado = 0;
 
         (carga.itens || []).forEach(itemDemanda => {
-            const demandaTipoNorma = (itemDemanda.tipo || "").toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const demandaTipoNorma = normalizarModeloDemanda(itemDemanda.tipo);
 
             const realizadosDesteTipo = (itensLancados || []).filter(lancado => {
-                const tipoReg = (lancado.tipo_carga || "").toUpperCase();
-                const capReg = (lancado.capacidade || "").toUpperCase();
-                const chaveLancada = `${tipoReg}${capReg}`.replace(/[^A-Z0-9]/g, '');
+                const chaveLancada = normalizarModeloDemanda(
+                    lancado.tipo_carga,
+                    lancado.capacidade,
+                );
                 return chaveLancada === demandaTipoNorma;
             }).length;
 

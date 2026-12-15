@@ -1,3 +1,5 @@
+import { normalizarModeloDemanda } from "./modelo-demanda.js";
+
 async function registrarItem() {
   console.log("🚀 Iniciando processo de registro...");
 
@@ -80,8 +82,7 @@ async function registrarItem() {
         const tipoSel = (document.getElementById("tipo_carga")?.value || "").toUpperCase().trim();
         const capSel = (document.getElementById("capacidade")?.value || "").toUpperCase().trim();
         
-        const normalizarTexto = (str) => (str || "").toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const tentativaNormalizada = `${normalizarTexto(tipoSel)}${normalizarTexto(capSel)}`;
+        const tentativaNormalizada = normalizarModeloDemanda(tipoSel, capSel);
 
         const { data: cargaAtiva } = await _supabase
             .from('cargas_demandas')
@@ -90,33 +91,26 @@ async function registrarItem() {
             .maybeSingle();
 
         if (cargaAtiva && cargaAtiva.itens) {
-            let itemPermitido = false;
-            let temSaldo = false;
-
             const { data: jaLancados } = await _supabase
                 .from('itens_os')
                 .select('tipo_carga, capacidade')
                 .eq('empresa_id', empresaIdLogada)
                 .eq('carga_id', activeCargaId);
 
-            for (const itemDemanda of cargaAtiva.itens) {
-                const demandaNormalizada = normalizarTexto(itemDemanda.tipo);
-
-                if (demandaNormalizada.includes(tentativaNormalizada) || tentativaNormalizada.includes(demandaNormalizada)) {
-                    itemPermitido = true;
-
-                    const feitosDeste = (jaLancados || []).filter(l => {
-                        const tReg = normalizarTexto(l.tipo_carga);
-                        const cReg = normalizarTexto(l.capacidade);
-                        return `${tReg}${cReg}` === tentativaNormalizada;
-                    }).length;
-
-                    if (feitosDeste < (itemDemanda.qtd || 0)) {
-                        temSaldo = true;
-                    }
-                    break;
-                }
-            }
+            const itensDemandaCompativeis = cargaAtiva.itens.filter(
+                (item) => normalizarModeloDemanda(item.tipo) === tentativaNormalizada,
+            );
+            const itemPermitido = itensDemandaCompativeis.length > 0;
+            const feitosDeste = (jaLancados || []).filter(
+                (item) =>
+                    normalizarModeloDemanda(item.tipo_carga, item.capacidade) ===
+                    tentativaNormalizada,
+            ).length;
+            const quantidadePermitida = itensDemandaCompativeis.reduce(
+                (total, item) => total + (Number(item.qtd) || 0),
+                0,
+            );
+            const temSaldo = feitosDeste < quantidadePermitida;
 
             if (!itemPermitido) {
                 if (typeof window.exibirAlertaErro === "function") {
@@ -266,9 +260,9 @@ async function registrarItem() {
             let totalRealizado = 0;
 
             (cargaAtual.itens || []).forEach(itemDemanda => {
-                const demandaNorma = (itemDemanda.tipo || "").toUpperCase().replace(/[^A-Z0-9]/g, '');
+                const demandaNorma = normalizarModeloDemanda(itemDemanda.tipo);
                 const realizados = (todosLancados || []).filter(l => {
-                    const reg = `${(l.tipo_carga || "")}${(l.capacidade || "")}`.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    const reg = normalizarModeloDemanda(l.tipo_carga, l.capacidade);
                     return reg === demandaNorma;
                 }).length;
 

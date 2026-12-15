@@ -149,6 +149,15 @@ async function apiGet(url) {
     return data;
 }
 
+function pickField(obj, keys) {
+    for (const k of keys) {
+        if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== "") {
+            return obj[k];
+        }
+    }
+    return null;
+}
+
 function getClientName(c) {
     return (
         c?.nomeFantasia ||
@@ -375,6 +384,41 @@ function normalizeRemittanceStatus(raw) {
     return val;
 }
 
+function formatRemittanceLabel(r) {
+    const inicio = pickField(r, [
+        "selo_inicial",
+        "faixa_inicial",
+        "numero_inicial",
+        "inicio_faixa",
+        "selo_inicio",
+        "inicio",
+    ]);
+    const fim = pickField(r, [
+        "selo_final",
+        "faixa_final",
+        "numero_final",
+        "fim_faixa",
+        "selo_fim",
+        "fim",
+    ]);
+    const faixa = inicio && fim ? `${inicio} - ${fim}` : (inicio || fim || "");
+    const lote = pickField(r, [
+        "numero_lote",
+        "lote",
+        "faixa",
+        "codigo_lote",
+        "lote_codigo",
+        "numero_remessa",
+        "remessa",
+        "numero",
+    ]);
+
+    if (lote && faixa && String(lote) !== String(faixa)) {
+        return `${lote} (${faixa})`;
+    }
+    return lote || faixa || "—";
+}
+
 function renderRecords(type, rows) {
     const labels = {
         users: "Usuários cadastrados",
@@ -421,7 +465,7 @@ function renderRecords(type, rows) {
         `;
         els.companyDataTableBody.innerHTML = rows.map((r) => `
             <tr class="hover:bg-white/[0.02]">
-                <td class="px-5 py-3 font-semibold text-white">${esc(r.numero_lote || r.lote || r.faixa || r.id || "—")}</td>
+                <td class="px-5 py-3 font-semibold text-white">${esc(formatRemittanceLabel(r))}</td>
                 <td class="px-5 py-3 text-xs text-slate-300">${esc(r.tipo_selo || "—")}</td>
                 <td class="px-5 py-3 text-xs font-bold text-amber-300">${esc(r.status_lote || "—")}</td>
                 <td class="px-5 py-3 text-xs text-slate-400">${esc(r.created_at ? new Date(r.created_at).toLocaleString("pt-BR") : "—")}</td>
@@ -502,15 +546,6 @@ function formatDateBR(val) {
     const d = new Date(str);
     if (Number.isNaN(d.getTime())) return str;
     return d.toLocaleDateString("pt-BR");
-}
-
-function pickField(obj, keys) {
-    for (const k of keys) {
-        if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== "") {
-            return obj[k];
-        }
-    }
-    return null;
 }
 
 function renderStatusBadge(statusRaw) {

@@ -327,39 +327,6 @@ async function runCompanyQuery() {
     }
 }
 
-function formatDateTimeBr(value) {
-    if (!value) return "—";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleString("pt-BR");
-}
-
-function formatNivelBadge(nivel) {
-    const n = String(nivel ?? "").replace(/[^0-9]/g, "");
-    if (!n) return "—";
-    return `NV ${n}`;
-}
-
-function formatStatusBadge(status) {
-    const st = String(status || "").toUpperCase();
-    if (!st) return "—";
-    const cls = st.includes("APROV")
-        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-        : st.includes("REPROV") || st.includes("INUTIL")
-            ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-            : "bg-amber-500/15 text-amber-300 border-amber-500/30";
-    return `<span class="inline-block rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${cls}">${esc(st)}</span>`;
-}
-
-function pickField(item, keys, fallback = "—") {
-    for (const k of keys) {
-        if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== "") {
-            return item[k];
-        }
-    }
-    return fallback;
-}
-
 async function openOsItems(idx) {
     const os = state.activityRows[idx];
     const companyId = String($("activityCompanyId")?.value || "").trim();
@@ -367,127 +334,30 @@ async function openOsItems(idx) {
 
     $("companyDataTableWrap")?.classList.add("hidden");
     $("osDetailPanel")?.classList.remove("hidden");
-    if ($("osDetailTitle")) {
-        const clienteLabel = os.cliente_nome || os.nome_cliente || os.razao_social || "";
-        $("osDetailTitle").textContent = `OS #${os.numero_os ?? ""}${clienteLabel ? ` — ${clienteLabel}` : ""}`;
-    }
+    if ($("osDetailTitle")) $("osDetailTitle").textContent = `OS #${os.numero_os ?? ""}`;
 
-    const resumoCampos = [
-        ["Nº OS", os.numero_os],
-        ["Cliente", os.cliente_nome || os.nome_cliente || os.razao_social],
-        ["Status", os.status],
-        ["Mês Ref.", os.mes_referencia],
-        ["Data Abertura", formatDateTimeBr(os.data_abertura || os.created_at)],
-    ].filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "");
-
-    $("osHeaderDetails").innerHTML = resumoCampos.map(([label, val]) => `
+    const meta = Object.entries(os).filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id").slice(0, 9);
+    $("osHeaderDetails").innerHTML = meta.map(([k, v]) => `
         <div class="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-            <p class="text-[10px] font-bold uppercase text-slate-500">${esc(label)}</p>
-            <p class="mt-1 break-all text-xs font-semibold text-white">${esc(val)}</p>
+            <p class="text-[10px] font-bold uppercase text-slate-500">${esc(k)}</p>
+            <p class="mt-1 break-all text-xs font-semibold text-white">${esc(typeof v === "object" ? JSON.stringify(v) : v)}</p>
         </div>
     `).join("");
 
-    $("osItemsTableBody").innerHTML = `<tr><td colspan="36" class="px-4 py-4 text-slate-400">Carregando itens da OS...</td></tr>`;
-
+    $("osItemsTableBody").innerHTML = `<tr><td class="px-4 py-4 text-slate-400">Carregando itens...</td></tr>`;
     const q = new URLSearchParams({ companyId, type: "os-items", numeroOs: String(os.numero_os || "") });
     const res = await apiRequest(`/api/admin-company-data?${q.toString()}`);
     const items = Array.isArray(res?.records) ? res.records : [];
-
     if (!items.length) {
         $("osItemsTableHead").innerHTML = "";
-        $("osItemsTableBody").innerHTML = `<tr><td colspan="36" class="px-4 py-4 text-slate-400">Nenhum item encontrado para esta OS.</td></tr>`;
+        $("osItemsTableBody").innerHTML = `<tr><td class="px-4 py-4 text-slate-400">Nenhum item encontrado para esta OS.</td></tr>`;
         return;
     }
-
-    $("osItemsTableHead").innerHTML = `
-        <tr class="text-[10px] uppercase font-black text-slate-400 border-b border-slate-800 bg-slate-900">
-            <th class="p-3 sticky left-0 z-10 bg-slate-900 border-r border-slate-800">ID</th>
-            <th class="p-3 text-amber-500">Nº Selo</th>
-            <th class="p-3">Nº Cilindro</th>
-            <th class="p-3">NBR</th>
-            <th class="p-3">Fabricante</th>
-            <th class="p-3">Ano Fab.</th>
-            <th class="p-3">Últ. Reteste</th>
-            <th class="p-3 text-red-400">Prox. Reteste</th>
-            <th class="p-3 text-amber-500">Prox. Recarga</th>
-            <th class="p-3 border-r border-slate-700 text-indigo-400">Tipo / Capacidade</th>
-            <th class="p-3">Operador</th>
-            <th class="p-3 text-center">Nível</th>
-            <th class="p-3">Status</th>
-            <th class="p-3 bg-orange-500/10 text-orange-400 border-l border-slate-800">P. Vazio</th>
-            <th class="p-3 bg-orange-500/10 text-orange-400">P. Cheio</th>
-            <th class="p-3 bg-orange-500/10 text-orange-400">P. Atual</th>
-            <th class="p-3 bg-orange-500/10 text-orange-400">% Dif</th>
-            <th class="p-3 bg-emerald-500/10 text-emerald-400 border-l border-slate-800">Tara</th>
-            <th class="p-3 bg-emerald-500/10 text-emerald-400">P. Cil Vazio</th>
-            <th class="p-3 bg-emerald-500/10 text-emerald-400">% Perda</th>
-            <th class="p-3 bg-blue-500/10 text-blue-400 border-l border-slate-800">Vol.</th>
-            <th class="p-3 bg-blue-500/10 text-blue-400">DVH</th>
-            <th class="p-3 bg-blue-500/10 text-blue-400">DVP</th>
-            <th class="p-3 bg-blue-500/10 text-blue-400">EE</th>
-            <th class="p-3 bg-red-500/10 text-red-400 border-l border-slate-800">DVM=ET</th>
-            <th class="p-3 bg-red-500/10 text-red-400">DVP=EP</th>
-            <th class="p-3 bg-red-500/10 text-red-400">EE Calc</th>
-            <th class="p-3 bg-red-500/10 text-red-400">EP (%)</th>
-            <th class="p-3 text-slate-400">Data Lanç. (+Hora)</th>
-            <th class="p-3">Cód. Barras</th>
-            <th class="p-3">Lote N2</th>
-            <th class="p-3">Ampola</th>
-            <th class="p-3">Depósito</th>
-            <th class="p-3 text-indigo-400 bg-indigo-500/5">Nº Patrimônio</th>
-            <th class="p-3">Local Espec.</th>
-            <th class="p-3 text-slate-400 italic">Data Alt. (+Hora)</th>
-            <th class="p-3 text-amber-500 italic">Usuário Alt.</th>
-        </tr>
-    `;
-
-    $("osItemsTableBody").innerHTML = items.map((it) => {
-        const tipo = pickField(it, ["tipo_carga", "tipo", "carga"], "");
-        const cap = pickField(it, ["capacidade", "cap"], "");
-        const tipoCap = [tipo, cap].filter(Boolean).join(" / ") || "—";
-
-        return `
-            <tr class="hover:bg-white/[0.02] text-xs whitespace-nowrap">
-                <td class="p-3 sticky left-0 bg-slate-900/95 border-r border-slate-800 font-mono text-slate-300">${esc(pickField(it, ["id"]))}</td>
-                <td class="p-3 font-mono font-bold text-amber-400">${esc(pickField(it, ["numero_selo", "selo", "num_selo"]))}</td>
-                <td class="p-3 font-semibold text-white">${esc(pickField(it, ["nr_cilindro", "numero_cilindro", "cilindro"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["nbr", "norma_nbr", "nbr_select"]))}</td>
-                <td class="p-3 text-slate-200">${esc(pickField(it, ["fabricante", "fabricante_nome", "cod_fabricante"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["ano_fab", "ano_fabricacao"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["ult_reteste", "ultimo_reteste"]))}</td>
-                <td class="p-3 font-bold text-red-400">${esc(pickField(it, ["prox_reteste", "proximo_reteste"]))}</td>
-                <td class="p-3 font-bold text-amber-400">${esc(pickField(it, ["prox_recarga", "proxima_recarga"]))}</td>
-                <td class="p-3 border-r border-slate-800 font-semibold text-indigo-300">${esc(tipoCap)}</td>
-                <td class="p-3 text-slate-200">${esc(pickField(it, ["operador_nome", "operador", "usuario_nome"]))}</td>
-                <td class="p-3 text-center font-bold text-slate-200">${esc(formatNivelBadge(pickField(it, ["nivel_manutencao", "nivel"], "")))}</td>
-                <td class="p-3">${formatStatusBadge(pickField(it, ["status_item", "status", "resultado"], ""))}</td>
-                <td class="p-3 bg-orange-500/5 border-l border-slate-800 text-slate-200">${esc(pickField(it, ["p_vazio_valvula", "p_vazio"]))}</td>
-                <td class="p-3 bg-orange-500/5 text-slate-200">${esc(pickField(it, ["p_cheio_valvula", "p_cheio"]))}</td>
-                <td class="p-3 bg-orange-500/5 text-slate-200">${esc(pickField(it, ["p_atual"]))}</td>
-                <td class="p-3 bg-orange-500/5 font-bold text-orange-300">${esc(pickField(it, ["porcent_dif", "percentual_dif"]))}</td>
-                <td class="p-3 bg-emerald-500/5 border-l border-slate-800 text-slate-200">${esc(pickField(it, ["tara_cilindro", "tara"]))}</td>
-                <td class="p-3 bg-emerald-500/5 text-slate-200">${esc(pickField(it, ["p_cil_vazio_kg", "p_cil_vazio"]))}</td>
-                <td class="p-3 bg-emerald-500/5 font-bold text-emerald-300">${esc(pickField(it, ["perda_massa_porcent", "perda_massa"]))}</td>
-                <td class="p-3 bg-blue-500/5 border-l border-slate-800 text-slate-200">${esc(pickField(it, ["vol_litros", "volume"]))}</td>
-                <td class="p-3 bg-blue-500/5 text-slate-200">${esc(pickField(it, ["dvm_et", "dvh"]))}</td>
-                <td class="p-3 bg-blue-500/5 text-slate-200">${esc(pickField(it, ["dvp_ep", "dvp"]))}</td>
-                <td class="p-3 bg-blue-500/5 font-bold text-blue-300">${esc(pickField(it, ["ee_resultado", "ee"]))}</td>
-                <td class="p-3 bg-red-500/5 border-l border-slate-800 text-slate-200">${esc(pickField(it, ["et_ensaio", "dvm_et"]))}</td>
-                <td class="p-3 bg-red-500/5 text-slate-200">${esc(pickField(it, ["ep_ensaio", "dvp_ep"]))}</td>
-                <td class="p-3 bg-red-500/5 text-slate-200">${esc(pickField(it, ["ee_calculado"]))}</td>
-                <td class="p-3 bg-red-500/5 font-bold text-red-300">${esc(pickField(it, ["ep_porcent_final", "ep_porcent"]))}</td>
-                <td class="p-3 text-slate-400">${esc(formatDateTimeBr(pickField(it, ["created_at", "data_lancamento"], "")))}</td>
-                <td class="p-3 font-mono text-slate-300">${esc(pickField(it, ["cod_barras", "codigo_barras"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["lote_nitrogenio", "lote_n2"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["ampola_vinculada", "ampola"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["deposito_galpao", "deposito"]))}</td>
-                <td class="p-3 bg-indigo-500/5 font-semibold text-indigo-300">${esc(pickField(it, ["n_patrimonio", "patrimonio", "numero_patrimonio"]))}</td>
-                <td class="p-3 text-slate-300">${esc(pickField(it, ["local_extintor", "local_especifico", "local"]))}</td>
-                <td class="p-3 italic text-slate-400">${esc(formatDateTimeBr(pickField(it, ["data_alteracao", "updated_at"], "")))}</td>
-                <td class="p-3 italic text-amber-400">${esc(pickField(it, ["usuario_alteracao", "alterado_por"]))}</td>
-            </tr>
-        `;
-    }).join("");
+    const cols = Object.keys(items[0]).filter((c) => c !== "empresa_id").slice(0, 7);
+    $("osItemsTableHead").innerHTML = `<tr>${cols.map((c) => `<th class="px-4 py-2.5">${esc(c)}</th>`).join("")}</tr>`;
+    $("osItemsTableBody").innerHTML = items.map((it) => `
+        <tr>${cols.map((c) => `<td class="px-4 py-2.5 text-slate-200">${esc(it[c] ?? "—")}</td>`).join("")}</tr>
+    `).join("");
 }
 
 /* ==================== GESTÃO DE USUÁRIOS ==================== */

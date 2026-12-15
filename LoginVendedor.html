@@ -1,592 +1,307 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>YaSe PRO - Acesso do Vendedor</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-
-    <style>
-        body {
-            font-family: "Plus Jakarta Sans", sans-serif;
-            background-color: #02050e;
-            color: #f8fafc;
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            grid-template-columns: 1fr 460px;
-            overflow: hidden;
-        }
-
-        .brand-showcase {
-            position: relative;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            padding: 32px 48px;
-            background: #02050e;
-            overflow: hidden;
-        }
-
-        .watermark-bg {
-            position: absolute;
-            inset: 0;
-            background: url('img/logo.jpg') center center / cover no-repeat;
-            opacity: 1;
-            filter: saturate(0.85) contrast(1.05);
-            pointer-events: none;
-            z-index: 1;
-        }
-
-        .watermark-bg::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background:
-                radial-gradient(circle at center, transparent 35%, #02050e 95%),
-                linear-gradient(to right, transparent 70%, #060a14 100%);
-        }
-
-        .access-panel {
-            height: 100vh;
-            background: #060a14;
-            border-left: 1px solid rgba(148, 163, 184, 0.12);
-            padding: 40px 48px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            box-shadow: -24px 0 60px rgba(0, 0, 0, 0.75);
-            position: relative;
-            z-index: 10;
-        }
-
-        .input-group {
-            margin-bottom: 20px;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .label-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 7px;
-            padding: 0 2px;
-        }
-
-        .input-label {
-            color: #94a3b8;
-            font-size: 0.68rem;
-            text-transform: uppercase;
-            letter-spacing: 1.4px;
-            font-weight: 700;
-        }
-
-        .label-row i {
-            color: #fbbf24;
-            font-size: 0.82rem;
-        }
-
-        .input-wrapper {
-            position: relative;
-            display: flex;
-            align-items: center;
-        }
-
-        .login-input {
-            background: rgba(15, 23, 42, 0.65) !important;
-            border: 1px solid #1e293b !important;
-            border-radius: 10px !important;
-            color: #f8fafc !important;
-            padding: 12px 14px !important;
-            width: 100%;
-            text-align: center !important;
-            transition: all 0.25s ease;
-            font-size: 0.9rem;
-        }
-
-        .login-input:focus {
-            border-color: #38bdf8 !important;
-            outline: none;
-            background: rgba(15, 23, 42, 0.95) !important;
-            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
-        }
-
-        .toggle-pass-btn {
-            position: absolute;
-            right: 12px;
-            background: transparent;
-            border: none;
-            color: #64748b;
-            cursor: pointer;
-            padding: 4px;
-            transition: color 0.2s ease;
-        }
-
-        .toggle-pass-btn:hover {
-            color: #e2e8f0;
-        }
-
-        .btn-action {
-            background: linear-gradient(90deg, #1e293b 0%, #334155 100%);
-            color: #ffffff;
-            padding: 14px;
-            border-radius: 12px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 1.8px;
-            margin-top: 8px;
-            border: 1px solid #475569;
-            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-            cursor: pointer;
-            width: 100%;
-            font-size: 0.76rem;
-        }
-
-        .btn-action:hover:not(:disabled) {
-            background: #fbbf24;
-            color: #020617;
-            border-color: #fbbf24;
-            transform: translateY(-1px);
-            box-shadow: 0 10px 24px -10px rgba(251, 191, 36, 0.55);
-        }
-
-        .btn-action:disabled {
-            opacity: 0.7;
-            cursor: not-allowed;
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .fade-in {
-            animation: fadeIn 0.4s ease-out;
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        @media (max-width: 980px) {
-            body {
-                grid-template-columns: 1fr;
-                overflow-y: auto;
-            }
-
-            .brand-showcase {
-                height: auto;
-                min-height: 240px;
-                padding: 24px 20px;
-                overflow: visible;
-            }
-
-            .access-panel {
-                height: auto;
-                padding: 28px 24px 40px 24px;
-                border-left: none;
-                border-top: 1px solid rgba(148, 163, 184, 0.12);
-                box-shadow: none;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YaSe PRO - Acesso Vendedor</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body { background-color: #0b0f19; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    .login-input { background-color: #111827; border: 1px solid rgba(255, 255, 255, 0.1); color: white; outline: none; transition: all 0.2s; }
+    .login-input:focus { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2); }
+  </style>
+  <script src="/activity-tracker.js"></script>
 </head>
-<body>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
 
-    <div id="loader" class="fixed inset-0 z-50 flex items-center justify-center bg-[#02050e]">
-        <div class="w-11 h-11 border-4 border-[#fbbf24] border-t-transparent rounded-full animate-spin"></div>
+  <!-- Container Principal Otimizado para Celular -->
+  <div class="w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl">
+    
+    <!-- Cabeçalho / Logo -->
+    <div class="text-center mb-8">
+      <div class="w-14 h-14 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4 text-amber-400 text-2xl font-black">
+        <i class="fa-solid fa-fire-extinguisher"></i>
+      </div>
+      <h1 class="text-xl font-bold tracking-wide text-white">YaSe <span class="text-amber-500">PRO</span></h1>
+      <p class="text-xs text-slate-400 mt-1">Portal do Vendedor Externo</p>
     </div>
 
-    <!-- VITRINE INSTITUCIONAL -->
-    <section class="brand-showcase" aria-label="Identidade Institucional YASE">
-        <div class="watermark-bg" aria-hidden="true"></div>
-
-        <header class="relative z-20 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4">
-            <div class="flex items-center gap-2.5">
-                <span class="w-3 h-3 rounded-full bg-[#38bdf8] shadow-[0_0_12px_#38bdf8]"></span>
-                <span class="text-sm sm:text-base font-extrabold uppercase tracking-[3px] text-white">
-                    YASE
-                </span>
-            </div>
-
-            <div class="inline-flex items-center gap-2 text-xs sm:text-[13px] font-semibold uppercase tracking-wider text-emerald-300 border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-1.5 rounded-full">
-                <i class="fas fa-shield-halved"></i>
-                <span>Portal do Vendedor</span>
-            </div>
-        </header>
-
-        <footer class="relative z-10 flex flex-col items-center justify-center text-center border-t border-slate-800/80 bg-[#02050e]/75 backdrop-blur-sm rounded-xl py-3 px-4">
-            <p class="text-xs sm:text-sm font-semibold text-slate-200">
-                Gestão Comercial, Demandas e Rastreabilidade Multi-Unidade
-            </p>
-            <p class="text-[11px] sm:text-xs text-slate-400 mt-1">
-                © 2026 YASE. Todos os direitos reservados. Acesso restrito a vendedores autorizados.
-            </p>
-        </footer>
-    </section>
-
-    <!-- PAINEL DE LOGIN DO VENDEDOR -->
-    <main class="access-panel">
-        <div id="loginCard" class="fade-in hidden">
-            <div class="mb-8 flex flex-col items-center text-center">
-                <div class="inline-flex items-center justify-center gap-2 px-2.5 py-1 rounded-md bg-sky-500/10 border border-sky-500/20 mb-3">
-                    <span class="text-[#38bdf8] text-[10px] font-extrabold uppercase tracking-[2.5px]">Acesso Comercial</span>
-                </div>
-                <h1 class="text-white text-2xl font-black tracking-tight">Login do Vendedor</h1>
-                <p class="text-slate-400 text-xs mt-1.5 leading-relaxed">
-                    Informe o CNPJ da unidade e suas credenciais de vendedor para acessar o painel.
-                </p>
-            </div>
-
-            <form id="loginVendedorForm" autocomplete="off">
-                <div class="input-group">
-                    <div class="label-row">
-                        <span class="input-label">CNPJ da Unidade</span>
-                        <i class="fas fa-building"></i>
-                    </div>
-                    <input type="text" id="cnpj_vendedor" required class="login-input" placeholder="00.000.000/0001-00" autocomplete="off" />
-                </div>
-
-                <div class="input-group">
-                    <div class="label-row">
-                        <span class="input-label">Usuário ou Código do Vendedor</span>
-                        <i class="fas fa-user-tie"></i>
-                    </div>
-                    <input type="text" id="usuario_vendedor" required class="login-input" placeholder="Seu usuário ou código" autocomplete="off" />
-                </div>
-
-                <div class="input-group">
-                    <div class="label-row">
-                        <span class="input-label">Senha de Segurança</span>
-                        <i class="fas fa-lock"></i>
-                    </div>
-                    <div class="input-wrapper">
-                        <input type="password" id="senha_vendedor" required class="login-input px-10" placeholder="••••••••" autocomplete="new-password" />
-                        <button type="button" onclick="togglePasswordVisibility()" class="toggle-pass-btn" aria-label="Mostrar ou ocultar senha">
-                            <i id="eyeIcon" class="fas fa-eye text-xs"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <button type="submit" id="btnLoginVendedor" class="btn-action">
-                    ENTRAR NO PAINEL <i class="fas fa-arrow-right ml-2"></i>
-                </button>
-            </form>
-
-            <div class="mt-8 text-center border-t border-slate-800/80 pt-5">
-                <p class="text-slate-500 text-[10px] uppercase tracking-widest font-semibold">
-                    Acesso exclusivo para vendedores credenciados
-                </p>
-            </div>
+    <!-- Formulário de Login -->
+    <form id="formLoginVendedor" class="space-y-5">
+      
+      <!-- Passo 1: CNPJ da Empresa -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">CNPJ da Empresa</label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500">
+            <i class="fa-solid fa-building"></i>
+          </span>
+          <input type="text" id="cnpjEmpresa" placeholder="00.000.000/0001-00" required
+                 class="login-input w-full h-12 pl-11 pr-4 rounded-xl text-sm">
         </div>
-    </main>
+      </div>
 
-    <!-- MODAL DE AVISOS -->
-    <div id="dialogOverlay" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden">
-        <div class="bg-[#0d1117] border border-[#fbbf24]/30 w-full max-w-sm rounded-[2rem] p-8 text-center shadow-2xl">
-            <div id="dialogIcon" class="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto"></div>
-            <h3 id="dialogTitle" class="font-black uppercase tracking-tight text-white text-xl mb-2"></h3>
-            <p id="dialogMsg" class="text-slate-400 text-sm mb-8"></p>
-            <button type="button" onclick="Dialog.close()" class="btn-action">OK, ENTENDIDO</button>
+      <!-- Passo 2: Código do vendedor -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Código do vendedor</label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500">
+            <i class="fa-solid fa-user-tie"></i>
+          </span>
+          <input type="text" id="codigoVendedor" autocomplete="username" required
+                 class="login-input w-full h-12 pl-11 pr-4 rounded-xl text-sm">
         </div>
-    </div>
+      </div>
 
-    <script>
-        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
-        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      <!-- Passo 3: Senha -->
+      <div>
+        <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Palavra-passe / Senha</label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-500">
+            <i class="fa-solid fa-lock"></i>
+          </span>
+          <input type="password" id="senhaVendedor" placeholder="••••••••" required
+                 class="login-input w-full h-12 pl-11 pr-12 rounded-xl text-sm">
+          <button type="button" onclick="toggleSenha()" class="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-white">
+            <i id="iconeOlho" class="fa-solid fa-eye"></i>
+          </button>
+        </div>
+      </div>
 
-        // =========================================================================
-        // MÓDULO DE SINCRONIZAÇÃO DE CNPJ COM O BANCO (TABELA `empresas`)
-        // =========================================================================
-        window.YaSeCnpj = (function () {
-            function limparCnpj(valor) {
-                return String(valor || '').replace(/\D/g, '');
-            }
+      <!-- Mensagem de Feedback/Erro -->
+      <div id="msgFeedback" class="hidden text-xs text-center p-3 rounded-xl border"></div>
 
-            function formatarCnpj(valor) {
-                const digitos = limparCnpj(valor);
-                if (digitos.length !== 14) return String(valor || '');
-                return digitos.replace(
-                    /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
-                    '$1.$2.$3/$4-$5'
-                );
-            }
+      <!-- Botão de Entrar -->
+      <button type="submit" id="btnEntrar"
+              class="w-full h-12 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-amber-500/20 active:scale-[0.98]">
+        Entrar no Sistema
+      </button>
+    </form>
+  </div>
 
-            async function buscarEmpresaPorId(supabaseClient, empresaId) {
-                if (!supabaseClient || !empresaId) return null;
+  <!-- Toast Container para Alertas Modernos -->
+  <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-                const { data, error } = await supabaseClient
-                    .from('empresas')
-                    .select('id, cnpj, razao_social, nome_fantasia')
-                    .eq('id', empresaId)
-                    .single();
+  <!-- Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- <script>
+    const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
+    const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+    const sb = supabase.createClient(URL_SB, KEY_SB);
 
-                if (error || !data) {
-                    console.warn('[YaSeCnpj] Falha ao consultar empresas:', error);
-                    return null;
-                }
+    let empresaCacheId = null;
+    let vendedoresLista = [];
 
-                return {
-                    id: data.id,
-                    cnpj: data.cnpj || '',
-                    cnpj_formatado: formatarCnpj(data.cnpj),
-                    cnpj_limpo: limparCnpj(data.cnpj),
-                    razao_social: data.razao_social || '',
-                    nome_fantasia: data.nome_fantasia || ''
-                };
-            }
+    // Listener para buscar os vendedores assim que o usuário terminar de digitar/preencher o CNPJ
+    document.getElementById("cnpjEmpresa").addEventListener("blur", async (e) => {
+      const cnpjDigitado = e.target.value.trim();
+      if (!cnpjDigitado) return;
 
-            async function salvarSessaoComBanco(supabaseClient, chaveSessao, dadosSessao) {
-                const empresaId = dadosSessao?.empresa_id || dadosSessao?.empresa?.id || null;
-                const empresaBanco = empresaId
-                    ? await buscarEmpresaPorId(supabaseClient, empresaId)
-                    : null;
+      mostrarToast("A procurar empresa...", "sucesso");
 
-                const cnpjFinal = empresaBanco ? empresaBanco.cnpj : (dadosSessao?.cnpj || '');
-                const razaoFinal = empresaBanco
-                    ? empresaBanco.razao_social
-                    : (dadosSessao?.razao_social || '');
-                const fantasiaFinal = empresaBanco
-                    ? empresaBanco.nome_fantasia
-                    : (dadosSessao?.nome_fantasia || '');
+      try {
+        // 1. Busca a empresa pelo CNPJ na tabela 'empresas'
+        const { data: empresaData, error: empresaErr } = await sb
+          .from("empresas")
+          .select("id")
+          .eq("cnpj", cnpjDigitado)
+          .single();
 
-                const sessaoAtualizada = {
-                    ...dadosSessao,
-                    empresa_id: empresaId,
-                    cnpj: cnpjFinal,
-                    razao_social: razaoFinal,
-                    nome_fantasia: fantasiaFinal,
-                    empresa: {
-                        ...(dadosSessao?.empresa || {}),
-                        id: empresaId,
-                        cnpj: cnpjFinal,
-                        razao_social: razaoFinal,
-                        nome_fantasia: fantasiaFinal
-                    },
-                    cnpj_sincronizado_em: new Date().toISOString()
-                };
-
-                sessionStorage.setItem(chaveSessao, JSON.stringify(sessaoAtualizada));
-                return sessaoAtualizada;
-            }
-
-            async function sincronizarSessaoExistente(supabaseClient, chaveSessao) {
-                const raw = sessionStorage.getItem(chaveSessao);
-                if (!raw) return null;
-
-                let sessao;
-                try {
-                    sessao = JSON.parse(raw);
-                } catch (e) {
-                    console.warn('[YaSeCnpj] JSON inválido em sessionStorage:', chaveSessao);
-                    return null;
-                }
-
-                return salvarSessaoComBanco(supabaseClient, chaveSessao, sessao);
-            }
-
-            async function obterCnpjAtual(supabaseClient, chaveSessao) {
-                const sessao = await sincronizarSessaoExistente(supabaseClient, chaveSessao);
-                return sessao?.cnpj || '';
-            }
-
-            return {
-                limparCnpj,
-                formatarCnpj,
-                buscarEmpresaPorId,
-                salvarSessaoComBanco,
-                sincronizarSessaoExistente,
-                obterCnpjAtual
-            };
-        })();
-
-        const Dialog = {
-            show(title, msg, type = 'info') {
-                const overlay = document.getElementById('dialogOverlay');
-                const icon = document.getElementById('dialogIcon');
-                document.getElementById('dialogTitle').innerText = title;
-                document.getElementById('dialogMsg').innerText = msg;
-
-                if (type === 'success') {
-                    icon.className = "w-16 h-16 rounded-full bg-green-500/10 text-green-500 flex items-center justify-center mb-6 mx-auto";
-                    icon.innerHTML = '<i class="fas fa-check-circle text-3xl"></i>';
-                } else if (type === 'error') {
-                    icon.className = "w-16 h-16 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center mb-6 mx-auto";
-                    icon.innerHTML = '<i class="fas fa-exclamation-circle text-3xl"></i>';
-                } else {
-                    icon.className = "w-16 h-16 rounded-full bg-[#fbbf24]/10 text-[#fbbf24] flex items-center justify-center mb-6 mx-auto";
-                    icon.innerHTML = '<i class="fas fa-info-circle text-3xl"></i>';
-                }
-                overlay.classList.remove('hidden');
-            },
-            close() {
-                document.getElementById('dialogOverlay').classList.add('hidden');
-            }
-        };
-
-        function togglePasswordVisibility() {
-            const input = document.getElementById('senha_vendedor');
-            const icon = document.getElementById('eyeIcon');
-            if (input.type === 'password') {
-                input.type = 'text';
-                icon.classList.replace('fa-eye', 'fa-eye-slash');
-            } else {
-                input.type = 'password';
-                icon.classList.replace('fa-eye-slash', 'fa-eye');
-            }
+        if (empresaErr || !empresaData) {
+          throw new Error("Empresa não encontrada com este CNPJ.");
         }
 
-        function applyCnpjMask(id) {
-            const input = document.getElementById(id);
-            input.addEventListener('input', (e) => {
-                let value = e.target.value.replace(/\D/g, '');
-                if (value.length > 14) value = value.slice(0, 14);
-                value = value.replace(/^(\d{2})(\d)/, '$1.$2');
-                value = value.replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3');
-                value = value.replace(/\.(\d{3})(\d)/, '.$1/$2');
-                value = value.replace(/(\d{4})(\d)/, '$1-$2');
-                e.target.value = value;
-            });
-        }
-        applyCnpjMask('cnpj_vendedor');
+        empresaCacheId = empresaData.id;
 
-        async function autenticarVendedorNoBanco(cnpjLimpo, usuarioInput, senhaInput) {
-            const { data: empresasEncontradas, error: erroEmpresa } = await sb
-                .from('empresas')
-                .select('id, cnpj, razao_social, nome_fantasia')
-                .limit(200);
+        // 2. Busca todos os usuários daquela empresa que possuem cargo de Vendedor ou Vendedor Externo
+        const { data: usuariosData, error: usuariosErr } = await sb
+          .from("usu_arios")
+          .select("*")
+          .eq("empresa_id", empresaCacheId)
+          .or('nivel_permissao.ilike.%vendedor%');
 
-            if (erroEmpresa) {
-                throw new Error("Falha ao consultar as empresas no banco de dados.");
-            }
+        if (usuariosErr) throw usuariosErr;
 
-            const empresaCorrespondente = (empresasEncontradas || []).find(
-                (emp) => window.YaSeCnpj.limparCnpj(emp.cnpj) === cnpjLimpo
-            );
+        vendedoresLista = usuariosData || [];
+        const select = document.getElementById("selectVendedor");
+        select.innerHTML = '<option value="">Selecione o seu nome...</option>';
 
-            if (!empresaCorrespondente) {
-                throw new Error("CNPJ da unidade não encontrado.");
-            }
-
-            const { data: vendedores, error: erroVendedor } = await sb
-                .from('vendedores')
-                .select('*')
-                .eq('empresa_id', empresaCorrespondente.id);
-
-            if (erroVendedor) {
-                throw new Error("Falha ao consultar os dados do vendedor.");
-            }
-
-            const termoNormalizado = String(usuarioInput || '').trim().toLowerCase();
-            const vendedorEncontrado = (vendedores || []).find((v) => {
-                const camposCandidatos = [v.usuario, v.codigo, v.codigo_id, v.login, v.email, v.nome]
-                    .filter(Boolean)
-                    .map((item) => String(item).trim().toLowerCase());
-                const ativoOk = v.ativo === undefined || v.ativo === null || Boolean(v.ativo);
-                const senhaOk = v.senha === undefined || v.senha === null || String(v.senha) === String(senhaInput);
-                return ativoOk && senhaOk && camposCandidatos.includes(termoNormalizado);
-            });
-
-            if (!vendedorEncontrado) {
-                throw new Error("CNPJ, usuário ou senha inválidos.");
-            }
-
-            return {
-                vendedor: vendedorEncontrado,
-                empresaId: empresaCorrespondente.id
-            };
+        if (vendedoresLista.length === 0) {
+          select.disabled = true;
+          mostrarToast("⚠️ Nenhum vendedor registado para este CNPJ.", "erro");
+          return;
         }
 
-        document.getElementById('loginVendedorForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('btnLoginVendedor');
-            const cnpjDigitado = document.getElementById('cnpj_vendedor').value.trim();
-            const cnpjLimpo = window.YaSeCnpj.limparCnpj(cnpjDigitado);
-            const usuarioInput = document.getElementById('usuario_vendedor').value.trim();
-            const senhaInput = document.getElementById('senha_vendedor').value;
-
-            if (cnpjLimpo.length !== 14) {
-                Dialog.show("CNPJ inválido", "Informe um CNPJ válido com 14 dígitos.", "error");
-                return;
-            }
-
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-2"></i> AUTENTICANDO...';
-
-            try {
-                if (!navigator.onLine) {
-                    throw new Error("Sem conexão com a internet. Verifique sua rede.");
-                }
-
-                const { vendedor, empresaId } = await autenticarVendedorNoBanco(
-                    cnpjLimpo,
-                    usuarioInput,
-                    senhaInput
-                );
-
-                const empresaBanco = await window.YaSeCnpj.buscarEmpresaPorId(sb, empresaId);
-                const cnpjAtualRaw = empresaBanco?.cnpj || cnpjDigitado;
-                const cnpjAtualFormatado = window.YaSeCnpj.formatarCnpj(cnpjAtualRaw);
-                const nomeFantasiaAtual =
-                    empresaBanco?.nome_fantasia ||
-                    empresaBanco?.razao_social ||
-                    '';
-                const razaoSocialAtual =
-                    empresaBanco?.razao_social ||
-                    nomeFantasiaAtual;
-
-                const vendedorEnriquecido = {
-                    ...vendedor,
-                    empresa_id: empresaId,
-                    cnpj: cnpjAtualRaw,
-                    razao_social: razaoSocialAtual,
-                    nome_fantasia: nomeFantasiaAtual,
-                    empresa: {
-                        id: empresaId,
-                        cnpj: cnpjAtualRaw,
-                        razao_social: razaoSocialAtual,
-                        nome_fantasia: nomeFantasiaAtual
-                    }
-                };
-
-                localStorage.setItem('empresa_id', empresaId);
-                localStorage.setItem('user_cnpj', cnpjAtualFormatado);
-                localStorage.setItem('nome_empresa', nomeFantasiaAtual);
-                localStorage.setItem('razao_social_empresa', razaoSocialAtual);
-                localStorage.setItem('yase_vendedor_session', JSON.stringify(vendedorEnriquecido));
-
-                await window.YaSeCnpj.salvarSessaoComBanco(
-                    sb,
-                    'yase_vendedor_session',
-                    vendedorEnriquecido
-                );
-
-                Dialog.show("Acesso Autorizado", "Bem-vindo ao painel do vendedor.", "success");
-                setTimeout(() => {
-                    window.location.href = 'PainelVendedor.html';
-                }, 1000);
-            } catch (err) {
-                const msg = err.message === 'Failed to fetch'
-                    ? "Falha de conexão com o banco de dados. Verifique sua internet."
-                    : err.message;
-                Dialog.show("Falha de Login", msg, "error");
-                btn.disabled = false;
-                btn.innerHTML = 'ENTRAR NO PAINEL <i class="fas fa-arrow-right ml-2"></i>';
-            }
+        // Popula o select com os vendedores encontrados
+        vendedoresLista.forEach(v => {
+          select.innerHTML += `<option value="${v.id}">${v.nome_completo} (${v.nivel_permissao})</option>`;
         });
 
-        window.onload = () => {
-            document.getElementById('loader').classList.add('hidden');
-            document.getElementById('loginCard').classList.remove('hidden');
-            localStorage.removeItem('yase_last_cnpj');
-            sessionStorage.removeItem('yase_last_cnpj');
-        };
-    </script>
+        select.disabled = false;
+        mostrarToast("✅ Empresa identificada com sucesso!");
+
+      } catch (err) {
+        console.error(err);
+        document.getElementById("selectVendedor").innerHTML = '<option value="">CNPJ inválido ou sem vendedores...</option>';
+        document.getElementById("selectVendedor").disabled = true;
+        mostrarToast("❌ " + (err.message || "Erro ao localizar empresa."), "erro");
+      }
+    });
+
+    // Ação do Botão de Entrar
+    document.getElementById("formLoginVendedor").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const vendedorId = document.getElementById("selectVendedor").value;
+      const senhaDigitada = document.getElementById("senhaVendedor").value;
+
+      if (!vendedorId) {
+        mostrarToast("❌ Selecione um vendedor.", "erro");
+        return;
+      }
+
+      const vendedorSelecionado = vendedoresLista.find(v => v.id == vendedorId);
+
+      if (!vendedorSelecionado) {
+        mostrarToast("❌ Vendedor não encontrado.", "erro");
+        return;
+      }
+
+      // Validação simples de senha
+      if (vendedorSelecionado.senha !== senhaDigitada) {
+        mostrarToast("❌ Palavra-passe incorreta.", "erro");
+        return;
+      }
+
+      // Salva os dados do vendedor logado no localStorage para a próxima tela de pedidos
+      localStorage.setItem("yase_vendedor_logado", JSON.stringify(vendedorSelecionado));
+      localStorage.setItem("yase_empresa_id", empresaCacheId);
+
+      mostrarToast("✅ Login efetuado com sucesso! A redirecionar...");
+
+      // Redireciona para a tela de pedidos (ajuste o nome do arquivo se necessário)
+      setTimeout(() => {
+        window.location.href = "PainelVendedor.html"; 
+      }, 1000);
+    });
+
+    // Função para mostrar/esconder senha
+    function toggleSenha() {
+      const input = document.getElementById("senhaVendedor");
+      const icone = document.getElementById("iconeOlho");
+      if (input.type === "password") {
+        input.type = "text";
+        icone.className = "fa-solid fa-eye-slash";
+      } else {
+        input.type = "password";
+        icone.className = "fa-solid fa-eye";
+      }
+    }
+
+    // Função de Toast Moderno no Canto Superior Direito
+    function mostrarToast(mensagem, tipo = "sucesso") {
+      const container = document.getElementById("toastContainer");
+      if (!container) return;
+
+      const toast = document.createElement("div");
+      const corFundo = tipo === "sucesso" 
+        ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30" 
+        : "bg-red-950/90 text-red-400 border-red-500/30";
+
+      toast.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${corFundo}`;
+      toast.innerHTML = `<span class="text-xs font-black tracking-wide">${mensagem}</span>`;
+
+      container.appendChild(toast);
+
+      setTimeout(() => toast.classList.remove("translate-x-10", "opacity-0"), 10);
+      setTimeout(() => {
+        toast.classList.add("translate-x-10", "opacity-0");
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+  </script> -->
+
+<script>
+    const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
+    const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
+    const sb = supabase.createClient(URL_SB, KEY_SB);
+
+    const cnpjParam = new URLSearchParams(window.location.search).get("cnpj");
+    if (cnpjParam) document.getElementById("cnpjEmpresa").value = cnpjParam;
+
+    document.getElementById("formLoginVendedor").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cnpj = document.getElementById("cnpjEmpresa").value.replace(/\D/g, "");
+      const codigoId = document.getElementById("codigoVendedor").value.trim();
+      const senhaDigitada = document.getElementById("senhaVendedor").value;
+      const button = document.getElementById("btnEntrar");
+      button.disabled = true;
+
+      try {
+        const response = await fetch("/api/auth-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cnpj, codigoId, senha: senhaDigitada, portal: "seller" }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "CNPJ, código ou senha inválidos.");
+
+        const { error: sessionError } = await sb.auth.setSession(result.session);
+        if (sessionError) throw sessionError;
+
+        const vendedor = { ...result.user, empresa_id: result.company.id };
+        localStorage.setItem("yase_vendedor_logado", JSON.stringify(vendedor));
+        localStorage.setItem("yase_empresa_id", result.company.id);
+        mostrarToast("✅ Login efetuado com sucesso! A redirecionar...");
+
+        setTimeout(() => {
+          window.location.href = "PainelVendedor.html";
+        }, 1000);
+      } catch (err) {
+        mostrarToast("❌ " + (err.message || "Não foi possível autenticar."), "erro");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    // Função para mostrar/esconder senha
+    function toggleSenha() {
+      const input = document.getElementById("senhaVendedor");
+      const icone = document.getElementById("iconeOlho");
+      if (input.type === "password") {
+        input.type = "text";
+        icone.className = "fa-solid fa-eye-slash";
+      } else {
+        input.type = "password";
+        icone.className = "fa-solid fa-eye";
+      }
+    }
+
+    // Função de Toast Moderno no Canto Superior Direito
+    function mostrarToast(mensagem, tipo = "sucesso") {
+      const container = document.getElementById("toastContainer");
+      if (!container) return;
+
+      const toast = document.createElement("div");
+      const corFundo = tipo === "sucesso" 
+        ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30" 
+        : "bg-red-950/90 text-red-400 border-red-500/30";
+
+      toast.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${corFundo}`;
+      toast.innerHTML = `<span class="text-xs font-black tracking-wide">${mensagem}</span>`;
+
+      container.appendChild(toast);
+
+      setTimeout(() => toast.classList.remove("translate-x-10", "opacity-0"), 10);
+      setTimeout(() => {
+        toast.classList.add("translate-x-10", "opacity-0");
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+  </script>
+
+
 </body>
 </html>

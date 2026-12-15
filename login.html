@@ -321,7 +321,7 @@
                 </div>
 
                 <p id="avisoTrocaSenha" class="hidden text-xs text-slate-300 mb-4 text-center">
-                    Sua senha atual foi validada. Para concluir a migração da conta, defina uma nova senha com pelo menos 6 caracteres.
+                    Sua senha atual foi validada. Para concluir a migração da conta, defina uma nova senha com pelo menos 8 caracteres.
                 </p>
                 <div id="camposNovaSenha" class="hidden">
                     <div class="input-group">
@@ -329,14 +329,14 @@
                             <span class="input-label">Nova senha</span>
                             <i class="fas fa-key"></i>
                         </div>
-                        <input type="password" id="novaSenha" class="login-input" minlength="6" maxlength="128" autocomplete="new-password" />
+                        <input type="password" id="novaSenha" class="login-input" minlength="8" maxlength="128" autocomplete="new-password" />
                     </div>
                     <div class="input-group">
                         <div class="label-row">
                             <span class="input-label">Confirme a nova senha</span>
                             <i class="fas fa-key"></i>
                         </div>
-                        <input type="password" id="confirmarNovaSenha" class="login-input" minlength="6" maxlength="128" autocomplete="new-password" />
+                        <input type="password" id="confirmarNovaSenha" class="login-input" minlength="8" maxlength="128" autocomplete="new-password" />
                     </div>
                 </div>
 
@@ -363,7 +363,7 @@
         </div>
     </div>
 
-<script>
+    <script>
         // 1. Configuração Supabase
         const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
         const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
@@ -598,22 +598,6 @@
         }
         applyCnpjMask('cnpj_login');
 
-
-        function resetarEstadoTrocaSenha() {
-            if (!exigeTrocaSenha) return;
-            exigeTrocaSenha = false;
-            document.getElementById('senhaLabel').textContent = "Senha de Segurança";
-            document.getElementById('avisoTrocaSenha').classList.add('hidden');
-            document.getElementById('camposNovaSenha').classList.add('hidden');
-            document.getElementById('novaSenha').required = false;
-            document.getElementById('confirmarNovaSenha').required = false;
-            document.getElementById('novaSenha').value = '';
-            document.getElementById('confirmarNovaSenha').value = '';
-            document.getElementById('btnLogin').innerHTML = 'ENTRAR NO SISTEMA <i class="fas fa-arrow-right ml-2"></i>';
-        }
-        document.getElementById('cnpj_login').addEventListener('input', resetarEstadoTrocaSenha);
-        document.getElementById('codigo_id').addEventListener('input', resetarEstadoTrocaSenha);
-
         async function lerRespostaLogin(response) {
             try {
                 return await response.json();
@@ -637,11 +621,6 @@
             const novaSenha = document.getElementById('novaSenha').value;
             const confirmarNovaSenha = document.getElementById('confirmarNovaSenha').value;
             let etapaAutenticacao = "servidor de login";
-
-            if (exigeTrocaSenha && novaSenha.length < 6) {
-                Dialog.show("Senha muito curta", "A nova senha deve ter pelo menos 6 caracteres.", "error");
-                return;
-            }
 
             if (exigeTrocaSenha && novaSenha !== confirmarNovaSenha) {
                 Dialog.show("Senhas diferentes", "Confirme a nova senha exatamente como foi digitada.", "error");
@@ -698,8 +677,7 @@
                 localStorage.setItem('user_cnpj', cnpjDigitado);
                 localStorage.setItem('nome_empresa', result.company.nome_fantasia);
 
-                const nivel = String(result.user.nivel_permissao || '').trim();
-                if (['Gestor', 'Gerente', 'Admin'].includes(nivel)) {
+                if (result.user.nivel_permissao === 'Gestor' || result.user.nivel_permissao === 'Gerente') {
                     localStorage.setItem('yase_user', JSON.stringify(result.user));
                     Dialog.show("Acesso Autorizado", "Bem-vindo ao painel administrativo.", "success");
                     setTimeout(() => window.location.href = 'Dashboard.html', 1200);
@@ -732,8 +710,5 @@
             localStorage.removeItem('yase_last_cnpj');
         };
     </script>
-
-
-
 </body>
 </html>

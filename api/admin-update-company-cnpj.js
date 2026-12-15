@@ -6,18 +6,6 @@ function sendError(res, status, message) {
     return res.status(status).json({ error: message });
 }
 
-function validCnpj(value) {
-    if (!/^\d{14}$/.test(value) || /^(\d)\1{13}$/.test(value)) return false;
-    const digit = (base, weights) => {
-        const sum = base.split("").reduce((total, char, index) => total + Number(char) * weights[index], 0);
-        const remainder = sum % 11;
-        return remainder < 2 ? 0 : 11 - remainder;
-    };
-    const first = digit(value.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-    const second = digit(value.slice(0, 12) + first, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
-    return value.endsWith(`${first}${second}`);
-}
-
 async function readJson(response) {
     const text = await response.text();
     if (!text) return null;
@@ -77,8 +65,8 @@ module.exports = async function handler(req, res) {
     if (!UUID_PATTERN.test(companyId)) {
         return sendError(res, 400, "Unidade inválida.");
     }
-    if (!validCnpj(newCnpj)) {
-        return sendError(res, 400, "Digite um CNPJ válido com 14 dígitos e dígitos verificadores corretos.");
+    if (newCnpj.length !== 14) {
+        return sendError(res, 400, "Digite um CNPJ válido com 14 dígitos.");
     }
 
     try {

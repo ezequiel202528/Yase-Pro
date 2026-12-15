@@ -85,9 +85,9 @@ module.exports = async function handler(req, res) {
     if ((!validCnpj(cnpj) && !empresaId) || !codigo || codigo.length > 80 || !senha || senha.length > 128) {
         return sendError(res, 401, "CNPJ, código ou senha inválidos.");
     }
-    if (novaSenha && (novaSenha.length < 6 || novaSenha.length > 128)) {
-    return sendError(res, 400, "A nova senha deve ter entre 6 e 128 caracteres.");
-}
+    if (novaSenha && (novaSenha.length < 8 || novaSenha.length > 128)) {
+        return sendError(res, 400, "A nova senha deve ter entre 8 e 128 caracteres.");
+    }
 
     const clientIp = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
     const rateLimitKey = createHash("sha256")

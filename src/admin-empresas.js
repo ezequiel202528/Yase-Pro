@@ -369,3 +369,89 @@ async function init() {
 }
 
 init();
+
+
+
+
+function formatCnpjDisplay(value) {
+    const digits = String(value || "").replace(/\D/g, "");
+    if (digits.length !== 14) return value || "—";
+    return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+}
+
+// Exemplo de célula da coluna DADOS na tabela de clientes:
+// <button type="button" data-edit-cnpj="${escapeHtml(item.id)}" class="mr-2 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">Editar CNPJ</button>
+
+function bindEditCnpjFlow({ clientsRef, getToken, onSaved, onNotify }) {
+    const modal = document.getElementById("editCnpjModal");
+    const form = document.getElementById("editCnpjForm");
+    const companyIdEl = document.getElementById("editCnpjCompanyId");
+    const companyNameEl = document.getElementById("editCnpjCompanyName");
+    const inputEl = document.getElementById("editCnpjInput");
+    const saveBtn = document.getElementById("saveEditCnpjButton");
+    const closeBtn = document.getElementById("closeEditCnpjButton");
+    const cancelBtn = document.getElementById("cancelEditCnpjButton");
+
+    if (!modal || !form || !companyIdEl || !inputEl) return;
+
+    const closeModal = () => {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+        form.reset();
+    };
+
+    document.addEventListener("click", (event) => {
+        const trigger = event.target.closest("[data-edit-cnpj]");
+        if (!trigger) return;
+        const id = String(trigger.dataset.editCnpj || "");
+        const company = (clientsRef() || []).find((c) => String(c.id) === id);
+        if (!company) return;
+
+        companyIdEl.value = company.id;
+        if (companyNameEl) {
+            companyNameEl.textContent = `${company.nomeFantasia || "Unidade"} — Atual: ${formatCnpjDisplay(company.cnpj)}`;
+        }
+        inputEl.value = formatCnpjDisplay(company.cnpj);
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+        inputEl.focus();
+    });
+
+    closeBtn?.addEventListener("click", closeModal);
+    cancelBtn?.addEventListener("click", closeModal);
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const companyId = String(companyIdEl.value || "").trim();
+        const newCnpj = String(inputEl.value || "").replace(/\D/g, "");
+
+        if (newCnpj.length !== 14) {
+            onNotify?.("Digite um CNPJ válido com 14 dígitos.", true);
+            return;
+        }
+
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+            const token = await getToken();
+            const response = await fetch("/api/admin-update-company-cnpj", {
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: JSON.stringify({ companyId, newCnpj }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data?.error || "Não foi possível alterar o CNPJ.");
+            }
+            closeModal();
+            onNotify?.("CNPJ atualizado com sucesso. O login da unidade já vale com o novo CNPJ.", false);
+            await onSaved?.();
+        } catch (error) {
+            onNotify?.(error.message || "Falha ao alterar o CNPJ.", true);
+        } finally {
+            if (saveBtn) saveBtn.disabled = false;
+        }
+    });
+}

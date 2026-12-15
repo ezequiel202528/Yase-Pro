@@ -66,8 +66,14 @@ module.exports = async function handler(req, res) {
     }
 
     const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) {
-        return sendError(res, 403, "Origem não autorizada.");
+    if (origin) {
+        try {
+            if (new URL(origin).host !== req.headers.host) {
+                return sendError(res, 403, "Origem não autorizada.");
+            }
+        } catch {
+            return sendError(res, 403, "Origem não autorizada.");
+        }
     }
 
     const accessToken = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i)?.[1];

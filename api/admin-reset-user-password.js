@@ -92,8 +92,14 @@ module.exports = async function handler(req, res) {
     }
 
     const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) {
-        return sendError(res, 403, "Origem não autorizada.");
+    if (origin) {
+        try {
+            if (new URL(origin).host !== req.headers.host) {
+                return sendError(res, 403, "Origem não autorizada.");
+            }
+        } catch {
+            return sendError(res, 403, "Origem não autorizada.");
+        }
     }
 
     const accessToken = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i)?.[1];
@@ -113,8 +119,8 @@ module.exports = async function handler(req, res) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
         return sendError(res, 400, "Usuário inválido.");
     }
-    if (newPassword.length < 12 || newPassword.length > 128) {
-        return sendError(res, 400, "A nova senha deve ter entre 12 e 128 caracteres.");
+    if (newPassword.length < 6 || newPassword.length > 128) {
+        return sendError(res, 400, "A nova senha deve ter entre 6 e 128 caracteres.");
     }
 
     let currentStep = "validar a sessão do proprietário";

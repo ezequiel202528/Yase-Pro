@@ -1,613 +1,1444 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-br">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>YaSe PRO - Administração do Proprietário</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/src/admin-empresas.css">
-</head>
-<body class="min-h-screen">
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="/src/admin-empresas.css" />
+  </head>
+  <body class="min-h-screen">
     <div class="mx-auto max-w-3xl p-4 md:p-8">
-        <header class="mb-8 flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
-                    <i class="fa-solid fa-building-shield"></i>
-                </span>
-                <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
-            </div>
-        </header>
+      <header class="mb-8 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span
+            class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950"
+          >
+            <i class="fa-solid fa-building-shield"></i>
+          </span>
+          <span class="text-lg font-black"
+            >YaSe <span class="text-amber-400">PRO</span></span
+          >
+        </div>
+      </header>
 
-        <section id="loginPanel" class="glass rounded-3xl p-6 md:p-10">
-            <div class="mb-7">
-                <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Acesso restrito</p>
-                <h1 class="text-2xl font-black tracking-tight">Painel do proprietário</h1>
-                <p class="mt-2 text-sm text-slate-400">Entre com a conta administrativa cadastrada no Supabase.</p>
-            </div>
-            <form id="loginForm" class="space-y-4">
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">E-mail do proprietário</span>
-                    <input id="ownerEmail" type="email" required autocomplete="username" class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Senha</span>
-                    <input id="ownerPassword" type="password" required autocomplete="current-password" class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <button id="loginButton" type="submit" class="w-full rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">
-                    Entrar
-                </button>
-            </form>
-        </section>
-
-        <section id="companyPanel" class="hidden fixed inset-0 z-30 overflow-y-auto bg-[#020617]/95">
-            <div class="min-h-full flex">
-                <div id="adminSidebarBackdrop" data-sidebar-close class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"></div>
-                <aside id="adminSidebar" class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col overflow-y-auto border-r border-white/10 bg-slate-950/95 p-5 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
-                    <div class="mb-8 flex items-center gap-3 border-b border-white/10 pb-5">
-                        <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950">
-                            <i class="fa-solid fa-building-shield"></i>
-                        </span>
-                        <div>
-                            <span class="text-lg font-black">YaSe <span class="text-amber-400">PRO</span></span>
-                            <span class="block text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Proprietário</span>
-                        </div>
-                        <button type="button" data-sidebar-close class="ml-auto text-slate-400 hover:text-white lg:hidden" aria-label="Fechar menu">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-
-                    <nav class="space-y-2" aria-label="Menu administrativo">
-                        <button type="button" data-admin-view="overview" class="admin-nav-link active">
-                            <i class="fa-solid fa-chart-pie w-5 text-center"></i><span>Visão geral</span>
-                        </button>
-                        <button type="button" data-admin-view="clients" class="admin-nav-link">
-                            <i class="fa-solid fa-building w-5 text-center"></i><span>Clientes / CNPJs</span>
-                        </button>
-                        <button type="button" data-admin-view="activity" class="admin-nav-link">
-                            <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i><span>Atividades</span>
-                        </button>
-                        <button type="button" data-admin-view="users" class="admin-nav-link">
-                            <i class="fa-solid fa-users-gear w-5 text-center"></i><span>Gestão de usuários</span>
-                        </button>
-                        <button type="button" data-admin-view="passwords" class="admin-nav-link">
-                            <i class="fa-solid fa-key w-5 text-center"></i><span>Redefinir senhas</span>
-                        </button>
-                        <button type="button" data-admin-view="announcements" class="admin-nav-link">
-                            <i class="fa-solid fa-bell w-5 text-center"></i><span>Avisos do sino</span>
-                        </button>
-                        <button type="button" data-admin-view="create" class="admin-nav-link">
-                            <i class="fa-solid fa-circle-plus w-5 text-center"></i><span>Criar unidade</span>
-                        </button>
-                    </nav>
-
-                    <div class="mt-auto border-t border-white/10 pt-5">
-                        <button id="logoutButton" type="button" class="admin-nav-link text-red-300 hover:text-red-200">
-                            <i class="fa-solid fa-arrow-right-from-bracket w-5 text-center"></i><span>Sair do painel</span>
-                        </button>
-                    </div>
-                </aside>
-
-                <main class="min-w-0 flex-1 p-4 md:p-8 lg:p-10">
-                    <div class="mb-8 flex items-center justify-between gap-4">
-                        <div class="flex items-center gap-3">
-                            <button type="button" data-sidebar-open class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-400 lg:hidden" aria-label="Abrir menu">
-                                <i class="fa-solid fa-bars"></i>
-                            </button>
-                            <div>
-                                <p class="mb-1 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração</p>
-                                <h1 class="text-2xl font-black tracking-tight">Painel do proprietário</h1>
-                            </div>
-                        </div>
-                        <span class="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 sm:inline-flex">
-                            <i class="fa-solid fa-shield-halved mr-2"></i>Acesso restrito
-                        </span>
-                    </div>
-
-                    <section id="overviewView">
-                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-                            <div>
-                                <h2 class="text-xl font-black">Visão geral</h2>
-                                <p class="mt-1 text-sm text-slate-400">Resumo das unidades e dos usuários cadastrados.</p>
-                            </div>
-                            <button id="refreshOverviewButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar dados
-                            </button>
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                            <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Clientes / unidades</p>
-                                <p id="statTotalClients" class="mt-3 text-3xl font-black text-white">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">CNPJs cadastrados</p>
-                            </article>
-                            <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários cadastrados</p>
-                                <p id="statTotalUsers" class="mt-3 text-3xl font-black text-white">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Em todas as unidades</p>
-                            </article>
-                            <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários ativos</p>
-                                <p id="statActiveUsers" class="mt-3 text-3xl font-black text-emerald-300">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Acesso não bloqueado</p>
-                            </article>
-                            <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários bloqueados</p>
-                                <p id="statBlockedUsers" class="mt-3 text-3xl font-black text-rose-300">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Sem acesso ao sistema</p>
-                            </article>
-                        </div>
-
-                        <div class="glass mt-6 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h3 class="font-bold">Localizar um cliente</h3>
-                                <p class="mt-1 text-xs text-slate-400">Pesquise a lista completa pelo CNPJ ou nome fantasia.</p>
-                            </div>
-                            <button type="button" data-admin-view="clients" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
-                                <i class="fa-solid fa-magnifying-glass mr-2"></i>Buscar clientes
-                            </button>
-                        </div>
-                    </section>
-
-                    <section id="clientsView" class="hidden">
-                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-                            <div>
-                                <h2 class="text-xl font-black">Clientes cadastrados</h2>
-                                <p class="mt-1 text-sm text-slate-400">Consulte unidades por CNPJ ou nome fantasia.</p>
-                            </div>
-                            <label class="relative block w-full sm:max-w-md">
-                                <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                                <input id="clientSearch" type="search" autocomplete="off" placeholder="Buscar CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
-                            </label>
-                        </div>
-                        <div class="glass overflow-hidden rounded-2xl">
-                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                                <p class="text-xs font-bold text-slate-300">Unidades cadastradas</p>
-                                <span id="clientResultCount" class="text-[11px] text-slate-500">Carregando...</span>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full min-w-[850px] text-left">
-                                    <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
-                                        <tr>
-                                            <th class="px-5 py-3">CNPJ</th>
-                                            <th class="px-5 py-3">Nome fantasia</th>
-                                            <th class="px-5 py-3 text-right">Usuários</th>
-                                            <th class="px-5 py-3 text-right">Ativos</th>
-                                            <th class="px-5 py-3 text-right">Bloqueados</th>
-                                            <th class="px-5 py-3 text-right">Dados</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="clientTableBody" class="divide-y divide-white/5 text-sm">
-                                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section id="activityView" class="hidden">
-                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-                            <div>
-                                <h2 class="text-xl font-black">Consultas por cliente</h2>
-                                <p class="mt-1 text-sm text-slate-400">Consulte remessas, usuários e ordens de serviço de cada CNPJ.</p>
-                            </div>
-                            <button id="refreshActivityButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar consulta
-                            </button>
-                        </div>
-                        <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-4">
-                            <div>
-                                <label for="activityCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">Buscar cliente / CNPJ</label>
-                                <div class="relative">
-                                    <input id="activityCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="activityCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Digite o CNPJ ou nome fantasia" class="field w-full rounded-xl px-4 py-3 text-sm">
-                                    <input id="activityCompanyId" type="hidden">
-                                    <div id="activityCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
-                                </div>
-                            </div>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">O que deseja consultar?</span>
-                                <select id="companyDataType" class="field w-full rounded-xl px-4 py-3 text-sm">
-                                    <option value="">Selecione uma informação</option>
-                                    <option value="remittances">REMESSAS DE SELOS</option>
-                                    <option value="users">USUÁRIOS CADASTRADOS</option>
-                                    <option value="os">ORDENS DE SERVIÇO</option>
-                                </select>
-                            </label>
-                            <label id="companyDataStatusFilter" class="hidden">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar situação</span>
-                                <select id="companyDataStatus" class="field w-full rounded-xl px-4 py-3 text-sm"></select>
-                            </label>
-                            <label id="companyOsNumberFilter" class="hidden">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar número da OS</span>
-                                <input id="companyOsNumber" type="search" inputmode="numeric" autocomplete="off" placeholder="Digite o número da OS" class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                        </div>
-                        <div id="companyDataPanel" class="glass hidden overflow-hidden rounded-2xl">
-                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                                <p id="companyDataTitle" class="text-xs font-bold text-slate-300">Selecione uma informação</p>
-                                <span id="companyDataCount" class="text-[11px] text-slate-500">—</span>
-                            </div>
-                            <div id="osDetailPanel" class="hidden border-b border-white/10 p-5">
-                                <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-                                    <h3 id="osDetailTitle" class="text-lg font-black text-white"></h3>
-                                    <button id="osDetailBackButton" type="button" class="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-white/5">Voltar às OS</button>
-                                </div>
-                                <div id="osHeaderDetails" class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"></div>
-                                <h4 class="mb-3 text-xs font-black uppercase tracking-wider text-amber-400">Itens cadastrados na OS</h4>
-                                <div class="overflow-x-auto">
-                                    <table class="w-full min-w-[700px] text-left">
-                                        <thead id="osItemsTableHead" class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"></thead>
-                                        <tbody id="osItemsTableBody" class="divide-y divide-white/5 text-xs"></tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <div id="companyDataTableWrap" class="overflow-x-auto">
-                                <table class="w-full min-w-[720px] text-left">
-                                    <thead id="companyDataTableHead" class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"></thead>
-                                    <tbody id="companyDataTableBody" class="divide-y divide-white/5 text-sm"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section id="usersView" class="hidden">
-                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-                            <div>
-                                <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Equipe e acessos</p>
-                                <h2 class="text-xl font-black">Gestão de usuários</h2>
-                                <p class="mt-1 text-sm text-slate-400">Edite perfis e bloqueie ou reative acessos sem apagar históricos. Use “Redefinir senha” na linha do usuário para atualizar o acesso.</p>
-                            </div>
-                            <button id="refreshManagedUsersButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar lista
-                            </button>
-                        </div>
-
-                        <div class="glass mb-5 rounded-2xl p-5">
-                            <label for="managementCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">Unidade / CNPJ</label>
-                            <div class="relative">
-                                <i class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                                <input id="managementCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="managementCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Pesquise por CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
-                                <input id="managementCompanyId" type="hidden">
-                                <div id="managementCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
-                            </div>
-                            <p class="mt-2 text-[11px] text-slate-500">A lista só carrega depois que uma unidade for selecionada.</p>
-                        </div>
-
-                        <div id="managedUsersPanel" class="hidden">
-                            <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                <article class="glass rounded-2xl p-4">
-                                    <p class="text-[11px] font-bold text-slate-400">Total de usuários</p>
-                                    <p id="managedUsersTotal" class="mt-2 text-2xl font-black text-white">0</p>
-                                </article>
-                                <article class="glass rounded-2xl p-4">
-                                    <p class="text-[11px] font-bold text-slate-400">Ativos</p>
-                                    <p id="managedUsersActive" class="mt-2 text-2xl font-black text-emerald-300">0</p>
-                                </article>
-                                <article class="glass rounded-2xl p-4">
-                                    <p class="text-[11px] font-bold text-slate-400">Bloqueados</p>
-                                    <p id="managedUsersBlocked" class="mt-2 text-2xl font-black text-rose-300">0</p>
-                                </article>
-                            </div>
-
-                            <div class="glass overflow-hidden rounded-2xl">
-                                <div class="flex flex-col gap-4 border-b border-white/10 p-4 md:flex-row md:items-center md:justify-between">
-                                    <div>
-                                        <h3 id="managedUsersCompanyTitle" class="font-bold text-white">Usuários da unidade</h3>
-                                        <p id="managedUsersResultCount" class="mt-1 text-[11px] text-slate-500">Selecione uma unidade para começar.</p>
-                                    </div>
-                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                        <label class="sr-only" for="managedUserSearch">Buscar usuário</label>
-                                        <input id="managedUserSearch" type="search" autocomplete="off" placeholder="Nome ou código" class="field rounded-lg px-3 py-2 text-xs">
-                                        <label class="sr-only" for="managedUserStatusFilter">Filtrar por status</label>
-                                        <select id="managedUserStatusFilter" class="field rounded-lg px-3 py-2 text-xs">
-                                            <option value="">Todos os status</option>
-                                            <option value="ativo">Ativos</option>
-                                            <option value="bloqueado">Bloqueados</option>
-                                        </select>
-                                        <label class="sr-only" for="managedUserRoleFilter">Filtrar por permissão</label>
-                                        <select id="managedUserRoleFilter" class="field rounded-lg px-3 py-2 text-xs">
-                                            <option value="">Todas as permissões</option>
-                                            <option value="gestor">Gestor</option>
-                                            <option value="gerente">Gerente</option>
-                                            <option value="operador">Operador</option>
-                                            <option value="vendedor">Vendedor</option>
-                                            <option value="admin">Admin</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="overflow-x-auto">
-                                    <table class="w-full min-w-[900px] text-left">
-                                        <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
-                                            <tr>
-                                                <th class="px-5 py-3">Usuário</th>
-                                                <th class="px-5 py-3">Código</th>
-                                                <th class="px-5 py-3">Permissão</th>
-                                                <th class="px-5 py-3">Status</th>
-                                                <th class="px-5 py-3 text-right">Ações</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="managedUsersTableBody" class="divide-y divide-white/5 text-sm">
-                                            <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Selecione uma unidade para carregar os usuários.</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                            <p class="mt-3 text-[11px] text-slate-500">Bloquear mantém o perfil e todos os registros vinculados; o acesso pode ser reativado a qualquer momento.</p>
-                        </div>
-
-                        <div id="managedUsersEmptyState" class="glass rounded-2xl px-5 py-10 text-center">
-                            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><i class="fa-solid fa-users"></i></span>
-                            <h3 class="mt-4 font-bold text-white">Escolha uma unidade</h3>
-                            <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">Pesquise acima por CNPJ ou nome fantasia para administrar a equipe daquela empresa.</p>
-                        </div>
-                    </section>
-
-                    <section id="passwordsView" class="hidden">
-                        <div class="mb-6">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Segurança da conta</p>
-                            <h2 class="text-xl font-black">Redefinir senha de usuário</h2>
-                            <p class="mt-1 max-w-2xl text-sm text-slate-400">Escolha a unidade e o usuário para cadastrar uma nova senha. A senha atual não pode ser consultada e nenhum dado ou histórico do perfil será apagado.</p>
-                        </div>
-
-                        <div class="glass rounded-2xl p-5">
-                            <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                                <div>
-                                    <label for="passwordCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">1. Unidade / CNPJ</label>
-                                    <div class="relative">
-                                        <i class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                                        <input id="passwordCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="passwordCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Pesquise por CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
-                                        <input id="passwordCompanyId" type="hidden">
-                                        <div id="passwordCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label for="passwordUserSelect" class="mb-2 block text-xs font-bold text-slate-300">2. Usuário</label>
-                                    <select id="passwordUserSelect" disabled class="field w-full rounded-xl px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
-                                        <option value="">Selecione primeiro uma unidade</option>
-                                    </select>
-                                    <p id="passwordUserListStatus" class="mt-2 text-[11px] text-slate-500" aria-live="polite">A lista de usuários será carregada após selecionar a unidade.</p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <article id="passwordSelectedUserCard" class="glass mt-5 hidden rounded-2xl p-5" aria-live="polite">
-                            <div class="flex flex-wrap items-center gap-4">
-                                <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-lg font-black text-amber-300"><i class="fa-solid fa-user-shield"></i></span>
-                                <div class="min-w-0 flex-1">
-                                    <p class="text-[10px] font-black uppercase tracking-wider text-slate-500">Senha sendo redefinida para</p>
-                                    <h3 id="passwordSelectedUserName" class="mt-1 truncate font-bold text-white"></h3>
-                                    <p id="passwordSelectedUserDetails" class="mt-1 text-xs text-slate-400"></p>
-                                </div>
-                                <span id="passwordSelectedUserStatus" class="rounded-full border px-3 py-1 text-[10px] font-bold"></span>
-                            </div>
-                        </article>
-
-                        <form id="passwordResetForm" class="glass mt-5 hidden max-w-3xl rounded-2xl p-5 md:p-7">
-                            <div class="mb-6">
-                                <h3 class="font-bold text-white">Cadastrar nova senha</h3>
-                                <p class="mt-1 text-xs text-slate-400">Use pelo menos 12 caracteres. A senha será atualizada imediatamente.</p>
-                            </div>
-                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <label class="block">
-                                    <span class="mb-2 block text-xs font-bold text-slate-300">Nova senha</span>
-                                    <span class="relative block">
-                                        <input id="passwordNewValue" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 pr-12 text-sm">
-                                        <button type="button" data-toggle-password="passwordNewValue" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300" aria-label="Mostrar senha"><i class="fa-solid fa-eye"></i></button>
-                                    </span>
-                                    <span id="passwordLengthStatus" class="mt-2 block text-[11px] text-slate-500" aria-live="polite">0 / 12 caracteres mínimos</span>
-                                </label>
-                                <label class="block">
-                                    <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar nova senha</span>
-                                    <span class="relative block">
-                                        <input id="passwordConfirmValue" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 pr-12 text-sm">
-                                        <button type="button" data-toggle-password="passwordConfirmValue" class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300" aria-label="Mostrar confirmação"><i class="fa-solid fa-eye"></i></button>
-                                    </span>
-                                </label>
-                            </div>
-                            <div class="mt-7 flex flex-wrap items-center justify-between gap-3">
-                                <p class="text-[11px] text-slate-500"><i class="fa-solid fa-circle-info mr-1 text-amber-300"></i>Não é possível recuperar ou visualizar a senha anterior.</p>
-                                <button id="savePasswordButton" type="submit" class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">
-                                    <i class="fa-solid fa-key mr-2"></i>Salvar nova senha
-                                </button>
-                            </div>
-                        </form>
-
-                        <div id="passwordUsersEmptyState" class="glass mt-5 rounded-2xl px-5 py-10 text-center">
-                            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><i class="fa-solid fa-key"></i></span>
-                            <h3 class="mt-4 font-bold text-white">Selecione uma unidade e um usuário</h3>
-                            <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">A redefinição acontece somente depois que você escolher a conta correta.</p>
-                        </div>
-                    </section>
-
-                    <section id="announcementsView" class="hidden">
-                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-                            <div>
-                                <h2 class="text-xl font-black">Avisos do sino</h2>
-                                <p class="mt-1 text-sm text-slate-400">Publique para todas as empresas. O aviso some do sino ao vencer ou quando for encerrado.</p>
-                            </div>
-                            <button id="refreshAnnouncementsButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar avisos
-                            </button>
-                        </div>
-
-                        <form id="announcementForm" class="glass mb-6 grid grid-cols-1 gap-4 rounded-2xl p-5 md:grid-cols-2">
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Tema</span>
-                                <select id="announcementCategory" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                                    <option value="AVISO">Aviso</option>
-                                    <option value="TREINAMENTO">Treinamento</option>
-                                    <option value="MANUTENCAO">Manutenção</option>
-                                    <option value="SISTEMA">Sistema</option>
-                                </select>
-                            </label>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Exibir até</span>
-                                <input id="announcementExpiresAt" type="datetime-local" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Título</span>
-                                <input id="announcementTitle" type="text" maxlength="120" required placeholder="Ex.: Treinamento de atualização do sistema" class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Mensagem</span>
-                                <textarea id="announcementDescription" rows="4" maxlength="2000" required placeholder="Descreva o aviso, treinamento ou manutenção." class="field w-full resize-y rounded-xl px-4 py-3 text-sm"></textarea>
-                            </label>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Link para chamada ou material (opcional)</span>
-                                <input id="announcementLinkUrl" type="url" maxlength="2048" placeholder="https://meet.google.com/..." class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Texto do link (opcional)</span>
-                                <input id="announcementLinkLabel" type="text" maxlength="80" placeholder="Entrar na chamada" class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <button id="publishAnnouncementButton" type="submit" class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
-                                <i class="fa-solid fa-paper-plane mr-2"></i>Publicar aviso
-                            </button>
-                        </form>
-
-                        <div class="glass overflow-hidden rounded-2xl">
-                            <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                                <p class="text-xs font-bold text-slate-300">Avisos publicados</p>
-                                <span id="announcementResultCount" class="text-[11px] text-slate-500">—</span>
-                            </div>
-                            <div id="announcementList" class="space-y-3 p-4">
-                                <p class="px-2 py-6 text-center text-sm text-slate-500">Carregue os avisos para consultar.</p>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section id="createView" class="hidden">
-                        <div class="mb-7">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Cadastro</p>
-                            <h2 class="text-2xl font-black tracking-tight">Criar unidade e primeiro acesso</h2>
-                            <p class="mt-2 text-sm text-slate-400">A nova unidade e sua conta Gestor serão criadas juntas.</p>
-                        </div>
-                        <form id="companyForm" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">CNPJ</span>
-                                <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Nome fantasia</span>
-                                <input id="companyName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Nome do primeiro Gestor</span>
-                                <input id="managerName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
-                                <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</span>
-                                <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar senha inicial</span>
-                                <input id="managerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <button id="createButton" type="submit" class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
-                                <i class="fa-solid fa-plus mr-2"></i>Criar unidade
-                            </button>
-                        </form>
-                    </section>
-                </main>
-            </div>
-        </section>
-    </div>
-    <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
-    <div id="editUserModal" class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
-        <form id="editUserForm" class="glass my-auto w-full max-w-xl rounded-3xl p-6 shadow-2xl md:p-8">
-            <div class="mb-6 flex items-start justify-between gap-4">
-                <div>
-                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Perfil da equipe</p>
-                    <h2 id="editUserTitle" class="mt-1 text-2xl font-black">Editar usuário</h2>
-                    <p class="mt-2 text-sm text-slate-400">Atualize os dados de acesso sem alterar os registros já vinculados.</p>
-                </div>
-                <button type="button" data-close-edit-user class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white" aria-label="Fechar">✕</button>
-            </div>
-            <input id="editUserId" type="hidden">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <label class="block sm:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Nome completo</span>
-                    <input id="editUserName" type="text" minlength="2" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                </label>
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
-                    <input id="editUserCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                    <span class="mt-1 block text-[10px] text-slate-500">3 a 40 caracteres: letras, números, ponto, traço ou sublinhado.</span>
-                </label>
-                <label class="block">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Nível de permissão</span>
-                    <select id="editUserPermission" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                        <option value="Gestor">Gestor</option>
-                        <option value="Gerente">Gerente</option>
-                        <option value="Operador">Operador</option>
-                        <option value="Vendedor Externo">Vendedor Externo</option>
-                        <option value="Admin">Admin</option>
-                    </select>
-                </label>
-                <label class="block sm:col-span-2">
-                    <span class="mb-2 block text-xs font-bold text-slate-300">Status do acesso</span>
-                    <select id="editUserStatus" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                        <option value="ativo">Ativo</option>
-                        <option value="bloqueado">Bloqueado</option>
-                    </select>
-                </label>
-            </div>
-            <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button type="button" data-close-edit-user class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5">Cancelar</button>
-                <button id="saveEditedUserButton" type="submit" class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">Salvar alterações</button>
-            </div>
+      <section id="loginPanel" class="glass rounded-3xl p-6 md:p-10">
+        <div class="mb-7">
+          <p
+            class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400"
+          >
+            Acesso restrito
+          </p>
+          <h1 class="text-2xl font-black tracking-tight">
+            Painel do proprietário
+          </h1>
+          <p class="mt-2 text-sm text-slate-400">
+            Entre com a conta administrativa cadastrada no Supabase.
+          </p>
+        </div>
+        <form id="loginForm" class="space-y-4">
+          <label class="block">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >E-mail do proprietário</span
+            >
+            <input
+              id="ownerEmail"
+              type="email"
+              required
+              autocomplete="username"
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            />
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >Senha</span
+            >
+            <input
+              id="ownerPassword"
+              type="password"
+              required
+              autocomplete="current-password"
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            />
+          </label>
+          <button
+            id="loginButton"
+            type="submit"
+            class="w-full rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+          >
+            Entrar
+          </button>
         </form>
-    </div>
+      </section>
 
-    <div id="userStatusModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="userStatusTitle">
-        <div class="glass w-full max-w-md rounded-3xl p-6 shadow-2xl md:p-8">
-            <span id="userStatusIcon" class="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-400/10 text-xl text-rose-300"><i class="fa-solid fa-user-lock"></i></span>
-            <p class="mt-5 text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Acesso do usuário</p>
-            <h2 id="userStatusTitle" class="mt-1 text-2xl font-black">Bloquear acesso?</h2>
-            <p id="userStatusDescription" class="mt-3 text-sm leading-6 text-slate-400"></p>
-            <div class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                <button id="cancelUserStatusButton" type="button" class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5">Cancelar</button>
-                <button id="confirmUserStatusButton" type="button" class="rounded-xl bg-rose-500 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition hover:bg-rose-400 disabled:cursor-wait disabled:opacity-60">Bloquear acesso</button>
+      <section
+        id="companyPanel"
+        class="hidden fixed inset-0 z-30 overflow-y-auto bg-[#020617]/95"
+      >
+        <div class="min-h-full flex">
+          <div
+            id="adminSidebarBackdrop"
+            data-sidebar-close
+            class="fixed inset-0 z-40 hidden bg-slate-950/75 backdrop-blur-sm lg:hidden"
+          ></div>
+          <aside
+            id="adminSidebar"
+            class="fixed inset-y-0 left-0 z-50 flex w-72 -translate-x-full flex-col overflow-y-auto border-r border-white/10 bg-slate-950/95 p-5 transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0"
+          >
+            <div
+              class="mb-8 flex items-center gap-3 border-b border-white/10 pb-5"
+            >
+              <span
+                class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-slate-950"
+              >
+                <i class="fa-solid fa-building-shield"></i>
+              </span>
+              <div>
+                <span class="text-lg font-black"
+                  >YaSe <span class="text-amber-400">PRO</span></span
+                >
+                <span
+                  class="block text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500"
+                  >Proprietário</span
+                >
+              </div>
+              <button
+                type="button"
+                data-sidebar-close
+                class="ml-auto text-slate-400 hover:text-white lg:hidden"
+                aria-label="Fechar menu"
+              >
+                <i class="fa-solid fa-xmark"></i>
+              </button>
             </div>
+
+            <nav class="space-y-2" aria-label="Menu administrativo">
+              <button
+                type="button"
+                data-admin-view="overview"
+                class="admin-nav-link active"
+              >
+                <i class="fa-solid fa-chart-pie w-5 text-center"></i
+                ><span>Visão geral</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="clients"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-building w-5 text-center"></i
+                ><span>Clientes / CNPJs</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="activity"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i
+                ><span>Atividades</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="users"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-users-gear w-5 text-center"></i
+                ><span>Gestão de usuários</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="passwords"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-key w-5 text-center"></i
+                ><span>Redefinir senhas</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="announcements"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-bell w-5 text-center"></i
+                ><span>Avisos do sino</span>
+              </button>
+              <button
+                type="button"
+                data-admin-view="create"
+                class="admin-nav-link"
+              >
+                <i class="fa-solid fa-circle-plus w-5 text-center"></i
+                ><span>Criar unidade</span>
+              </button>
+            </nav>
+
+            <div class="mt-auto border-t border-white/10 pt-5">
+              <button
+                id="logoutButton"
+                type="button"
+                class="admin-nav-link text-red-300 hover:text-red-200"
+              >
+                <i
+                  class="fa-solid fa-arrow-right-from-bracket w-5 text-center"
+                ></i
+                ><span>Sair do painel</span>
+              </button>
+            </div>
+          </aside>
+
+          <main class="min-w-0 flex-1 p-4 md:p-8 lg:p-10">
+            <div class="mb-8 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  data-sidebar-open
+                  class="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-amber-400 lg:hidden"
+                  aria-label="Abrir menu"
+                >
+                  <i class="fa-solid fa-bars"></i>
+                </button>
+                <div>
+                  <p
+                    class="mb-1 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400"
+                  >
+                    Administração
+                  </p>
+                  <h1 class="text-2xl font-black tracking-tight">
+                    Painel do proprietário
+                  </h1>
+                </div>
+              </div>
+              <span
+                class="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 sm:inline-flex"
+              >
+                <i class="fa-solid fa-shield-halved mr-2"></i>Acesso restrito
+              </span>
+            </div>
+
+            <section id="overviewView">
+              <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 class="text-xl font-black">Visão geral</h2>
+                  <p class="mt-1 text-sm text-slate-400">
+                    Resumo das unidades e dos usuários cadastrados.
+                  </p>
+                </div>
+                <button
+                  id="refreshOverviewButton"
+                  type="button"
+                  class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+                >
+                  <i class="fa-solid fa-rotate mr-2"></i>Atualizar dados
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <article class="glass rounded-2xl p-5">
+                  <p class="text-xs font-bold text-slate-400">
+                    Clientes / unidades
+                  </p>
+                  <p
+                    id="statTotalClients"
+                    class="mt-3 text-3xl font-black text-white"
+                  >
+                    —
+                  </p>
+                  <p class="mt-1 text-[11px] text-slate-500">
+                    CNPJs cadastrados
+                  </p>
+                </article>
+                <article class="glass rounded-2xl p-5">
+                  <p class="text-xs font-bold text-slate-400">
+                    Usuários cadastrados
+                  </p>
+                  <p
+                    id="statTotalUsers"
+                    class="mt-3 text-3xl font-black text-white"
+                  >
+                    —
+                  </p>
+                  <p class="mt-1 text-[11px] text-slate-500">
+                    Em todas as unidades
+                  </p>
+                </article>
+                <article class="glass rounded-2xl p-5">
+                  <p class="text-xs font-bold text-slate-400">
+                    Usuários ativos
+                  </p>
+                  <p
+                    id="statActiveUsers"
+                    class="mt-3 text-3xl font-black text-emerald-300"
+                  >
+                    —
+                  </p>
+                  <p class="mt-1 text-[11px] text-slate-500">
+                    Acesso não bloqueado
+                  </p>
+                </article>
+                <article class="glass rounded-2xl p-5">
+                  <p class="text-xs font-bold text-slate-400">
+                    Usuários bloqueados
+                  </p>
+                  <p
+                    id="statBlockedUsers"
+                    class="mt-3 text-3xl font-black text-rose-300"
+                  >
+                    —
+                  </p>
+                  <p class="mt-1 text-[11px] text-slate-500">
+                    Sem acesso ao sistema
+                  </p>
+                </article>
+              </div>
+
+              <div
+                class="glass mt-6 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <h3 class="font-bold">Localizar um cliente</h3>
+                  <p class="mt-1 text-xs text-slate-400">
+                    Pesquise a lista completa pelo CNPJ ou nome fantasia.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-admin-view="clients"
+                  class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300"
+                >
+                  <i class="fa-solid fa-magnifying-glass mr-2"></i>Buscar
+                  clientes
+                </button>
+              </div>
+            </section>
+
+            <section id="clientsView" class="hidden">
+              <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 class="text-xl font-black">Clientes cadastrados</h2>
+                  <p class="mt-1 text-sm text-slate-400">
+                    Consulte unidades por CNPJ ou nome fantasia.
+                  </p>
+                </div>
+                <label class="relative block w-full sm:max-w-md">
+                  <i
+                    class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                  ></i>
+                  <input
+                    id="clientSearch"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Buscar CNPJ ou nome fantasia"
+                    class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm"
+                  />
+                </label>
+              </div>
+              <div class="glass overflow-hidden rounded-2xl">
+                <div
+                  class="flex items-center justify-between border-b border-white/10 px-5 py-4"
+                >
+                  <p class="text-xs font-bold text-slate-300">
+                    Unidades cadastradas
+                  </p>
+                  <span
+                    id="clientResultCount"
+                    class="text-[11px] text-slate-500"
+                    >Carregando...</span
+                  >
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full min-w-[850px] text-left">
+                    <thead
+                      class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"
+                    >
+                      <tr>
+                        <th class="px-5 py-3">CNPJ</th>
+                        <th class="px-5 py-3">Nome fantasia</th>
+                        <th class="px-5 py-3 text-right">Usuários</th>
+                        <th class="px-5 py-3 text-right">Ativos</th>
+                        <th class="px-5 py-3 text-right">Bloqueados</th>
+                        <th class="px-5 py-3 text-right">Dados</th>
+                      </tr>
+                    </thead>
+                    <tbody
+                      id="clientTableBody"
+                      class="divide-y divide-white/5 text-sm"
+                    >
+                      <tr>
+                        <td
+                          colspan="6"
+                          class="px-5 py-8 text-center text-slate-500"
+                        >
+                          Carregue a visão administrativa para consultar
+                          clientes.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="activityView" class="hidden">
+              <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 class="text-xl font-black">Consultas por cliente</h2>
+                  <p class="mt-1 text-sm text-slate-400">
+                    Consulte remessas, usuários e ordens de serviço de cada
+                    CNPJ.
+                  </p>
+                </div>
+                <button
+                  id="refreshActivityButton"
+                  type="button"
+                  class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+                >
+                  <i class="fa-solid fa-rotate mr-2"></i>Atualizar consulta
+                </button>
+              </div>
+              <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-4">
+                <div>
+                  <label
+                    for="activityCompanySearch"
+                    class="mb-2 block text-xs font-bold text-slate-300"
+                    >Buscar cliente / CNPJ</label
+                  >
+                  <div class="relative">
+                    <input
+                      id="activityCompanySearch"
+                      type="search"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-controls="activityCompanyOptions"
+                      aria-expanded="false"
+                      autocomplete="off"
+                      placeholder="Digite o CNPJ ou nome fantasia"
+                      class="field w-full rounded-xl px-4 py-3 text-sm"
+                    />
+                    <input id="activityCompanyId" type="hidden" />
+                    <div
+                      id="activityCompanyOptions"
+                      role="listbox"
+                      class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"
+                    ></div>
+                  </div>
+                </div>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >O que deseja consultar?</span
+                  >
+                  <select
+                    id="companyDataType"
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  >
+                    <option value="">Selecione uma informação</option>
+                    <option value="remittances">REMESSAS DE SELOS</option>
+                    <option value="users">USUÁRIOS CADASTRADOS</option>
+                    <option value="os">ORDENS DE SERVIÇO</option>
+                  </select>
+                </label>
+                <label id="companyDataStatusFilter" class="hidden">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Filtrar situação</span
+                  >
+                  <select
+                    id="companyDataStatus"
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  ></select>
+                </label>
+                <label id="companyOsNumberFilter" class="hidden">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Filtrar número da OS</span
+                  >
+                  <input
+                    id="companyOsNumber"
+                    type="search"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    placeholder="Digite o número da OS"
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+              </div>
+              <div
+                id="companyDataPanel"
+                class="glass hidden overflow-hidden rounded-2xl"
+              >
+                <div
+                  class="flex items-center justify-between border-b border-white/10 px-5 py-4"
+                >
+                  <p
+                    id="companyDataTitle"
+                    class="text-xs font-bold text-slate-300"
+                  >
+                    Selecione uma informação
+                  </p>
+                  <span id="companyDataCount" class="text-[11px] text-slate-500"
+                    >—</span
+                  >
+                </div>
+                <div
+                  id="osDetailPanel"
+                  class="hidden border-b border-white/10 p-5"
+                >
+                  <div
+                    class="mb-5 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <h3
+                      id="osDetailTitle"
+                      class="text-lg font-black text-white"
+                    ></h3>
+                    <button
+                      id="osDetailBackButton"
+                      type="button"
+                      class="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-white/5"
+                    >
+                      Voltar às OS
+                    </button>
+                  </div>
+                  <div
+                    id="osHeaderDetails"
+                    class="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                  ></div>
+                  <h4
+                    class="mb-3 text-xs font-black uppercase tracking-wider text-amber-400"
+                  >
+                    Itens cadastrados na OS
+                  </h4>
+                  <div class="overflow-x-auto">
+                    <table class="w-full min-w-[700px] text-left">
+                      <thead
+                        id="osItemsTableHead"
+                        class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"
+                      ></thead>
+                      <tbody
+                        id="osItemsTableBody"
+                        class="divide-y divide-white/5 text-xs"
+                      ></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div id="companyDataTableWrap" class="overflow-x-auto">
+                  <table class="w-full min-w-[720px] text-left">
+                    <thead
+                      id="companyDataTableHead"
+                      class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"
+                    ></thead>
+                    <tbody
+                      id="companyDataTableBody"
+                      class="divide-y divide-white/5 text-sm"
+                    ></tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="usersView" class="hidden">
+              <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p
+                    class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400"
+                  >
+                    Equipe e acessos
+                  </p>
+                  <h2 class="text-xl font-black">Gestão de usuários</h2>
+                  <p class="mt-1 text-sm text-slate-400">
+                    Edite perfis e bloqueie ou reative acessos sem apagar
+                    históricos. Use “Redefinir senha” na linha do usuário para
+                    atualizar o acesso.
+                  </p>
+                </div>
+                <button
+                  id="refreshManagedUsersButton"
+                  type="button"
+                  class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+                >
+                  <i class="fa-solid fa-rotate mr-2"></i>Atualizar lista
+                </button>
+              </div>
+
+              <div class="glass mb-5 rounded-2xl p-5">
+                <label
+                  for="managementCompanySearch"
+                  class="mb-2 block text-xs font-bold text-slate-300"
+                  >Unidade / CNPJ</label
+                >
+                <div class="relative">
+                  <i
+                    class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                  ></i>
+                  <input
+                    id="managementCompanySearch"
+                    type="search"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-controls="managementCompanyOptions"
+                    aria-expanded="false"
+                    autocomplete="off"
+                    placeholder="Pesquise por CNPJ ou nome fantasia"
+                    class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm"
+                  />
+                  <input id="managementCompanyId" type="hidden" />
+                  <div
+                    id="managementCompanyOptions"
+                    role="listbox"
+                    class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"
+                  ></div>
+                </div>
+                <p class="mt-2 text-[11px] text-slate-500">
+                  A lista só carrega depois que uma unidade for selecionada.
+                </p>
+              </div>
+
+              <div id="managedUsersPanel" class="hidden">
+                <div class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <article class="glass rounded-2xl p-4">
+                    <p class="text-[11px] font-bold text-slate-400">
+                      Total de usuários
+                    </p>
+                    <p
+                      id="managedUsersTotal"
+                      class="mt-2 text-2xl font-black text-white"
+                    >
+                      0
+                    </p>
+                  </article>
+                  <article class="glass rounded-2xl p-4">
+                    <p class="text-[11px] font-bold text-slate-400">Ativos</p>
+                    <p
+                      id="managedUsersActive"
+                      class="mt-2 text-2xl font-black text-emerald-300"
+                    >
+                      0
+                    </p>
+                  </article>
+                  <article class="glass rounded-2xl p-4">
+                    <p class="text-[11px] font-bold text-slate-400">
+                      Bloqueados
+                    </p>
+                    <p
+                      id="managedUsersBlocked"
+                      class="mt-2 text-2xl font-black text-rose-300"
+                    >
+                      0
+                    </p>
+                  </article>
+                </div>
+
+                <div class="glass overflow-hidden rounded-2xl">
+                  <div
+                    class="flex flex-col gap-4 border-b border-white/10 p-4 md:flex-row md:items-center md:justify-between"
+                  >
+                    <div>
+                      <h3
+                        id="managedUsersCompanyTitle"
+                        class="font-bold text-white"
+                      >
+                        Usuários da unidade
+                      </h3>
+                      <p
+                        id="managedUsersResultCount"
+                        class="mt-1 text-[11px] text-slate-500"
+                      >
+                        Selecione uma unidade para começar.
+                      </p>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <label class="sr-only" for="managedUserSearch"
+                        >Buscar usuário</label
+                      >
+                      <input
+                        id="managedUserSearch"
+                        type="search"
+                        autocomplete="off"
+                        placeholder="Nome ou código"
+                        class="field rounded-lg px-3 py-2 text-xs"
+                      />
+                      <label class="sr-only" for="managedUserStatusFilter"
+                        >Filtrar por status</label
+                      >
+                      <select
+                        id="managedUserStatusFilter"
+                        class="field rounded-lg px-3 py-2 text-xs"
+                      >
+                        <option value="">Todos os status</option>
+                        <option value="ativo">Ativos</option>
+                        <option value="bloqueado">Bloqueados</option>
+                      </select>
+                      <label class="sr-only" for="managedUserRoleFilter"
+                        >Filtrar por permissão</label
+                      >
+                      <select
+                        id="managedUserRoleFilter"
+                        class="field rounded-lg px-3 py-2 text-xs"
+                      >
+                        <option value="">Todas as permissões</option>
+                        <option value="gestor">Gestor</option>
+                        <option value="gerente">Gerente</option>
+                        <option value="operador">Operador</option>
+                        <option value="vendedor">Vendedor</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full min-w-[900px] text-left">
+                      <thead
+                        class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"
+                      >
+                        <tr>
+                          <th class="px-5 py-3">Usuário</th>
+                          <th class="px-5 py-3">Código</th>
+                          <th class="px-5 py-3">Permissão</th>
+                          <th class="px-5 py-3">Status</th>
+                          <th class="px-5 py-3 text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody
+                        id="managedUsersTableBody"
+                        class="divide-y divide-white/5 text-sm"
+                      >
+                        <tr>
+                          <td
+                            colspan="5"
+                            class="px-5 py-8 text-center text-slate-500"
+                          >
+                            Selecione uma unidade para carregar os usuários.
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <p class="mt-3 text-[11px] text-slate-500">
+                  Bloquear mantém o perfil e todos os registros vinculados; o
+                  acesso pode ser reativado a qualquer momento.
+                </p>
+              </div>
+
+              <div
+                id="managedUsersEmptyState"
+                class="glass rounded-2xl px-5 py-10 text-center"
+              >
+                <span
+                  class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"
+                  ><i class="fa-solid fa-users"></i
+                ></span>
+                <h3 class="mt-4 font-bold text-white">Escolha uma unidade</h3>
+                <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">
+                  Pesquise acima por CNPJ ou nome fantasia para administrar a
+                  equipe daquela empresa.
+                </p>
+              </div>
+            </section>
+
+            <section id="passwordsView" class="hidden">
+              <div class="mb-6">
+                <p
+                  class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400"
+                >
+                  Segurança da conta
+                </p>
+                <h2 class="text-xl font-black">Redefinir senha de usuário</h2>
+                <p class="mt-1 max-w-2xl text-sm text-slate-400">
+                  Escolha a unidade e o usuário para cadastrar uma nova senha. A
+                  senha atual não pode ser consultada e nenhum dado ou histórico
+                  do perfil será apagado.
+                </p>
+              </div>
+
+              <div class="glass rounded-2xl p-5">
+                <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                  <div>
+                    <label
+                      for="passwordCompanySearch"
+                      class="mb-2 block text-xs font-bold text-slate-300"
+                      >1. Unidade / CNPJ</label
+                    >
+                    <div class="relative">
+                      <i
+                        class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                      ></i>
+                      <input
+                        id="passwordCompanySearch"
+                        type="search"
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-controls="passwordCompanyOptions"
+                        aria-expanded="false"
+                        autocomplete="off"
+                        placeholder="Pesquise por CNPJ ou nome fantasia"
+                        class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm"
+                      />
+                      <input id="passwordCompanyId" type="hidden" />
+                      <div
+                        id="passwordCompanyOptions"
+                        role="listbox"
+                        class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"
+                      ></div>
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      for="passwordUserSelect"
+                      class="mb-2 block text-xs font-bold text-slate-300"
+                      >2. Usuário</label
+                    >
+                    <select
+                      id="passwordUserSelect"
+                      disabled
+                      class="field w-full rounded-xl px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <option value="">Selecione primeiro uma unidade</option>
+                    </select>
+                    <p
+                      id="passwordUserListStatus"
+                      class="mt-2 text-[11px] text-slate-500"
+                      aria-live="polite"
+                    >
+                      A lista de usuários será carregada após selecionar a
+                      unidade.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <article
+                id="passwordSelectedUserCard"
+                class="glass mt-5 hidden rounded-2xl p-5"
+                aria-live="polite"
+              >
+                <div class="flex flex-wrap items-center gap-4">
+                  <span
+                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-lg font-black text-amber-300"
+                    ><i class="fa-solid fa-user-shield"></i
+                  ></span>
+                  <div class="min-w-0 flex-1">
+                    <p
+                      class="text-[10px] font-black uppercase tracking-wider text-slate-500"
+                    >
+                      Senha sendo redefinida para
+                    </p>
+                    <h3
+                      id="passwordSelectedUserName"
+                      class="mt-1 truncate font-bold text-white"
+                    ></h3>
+                    <p
+                      id="passwordSelectedUserDetails"
+                      class="mt-1 text-xs text-slate-400"
+                    ></p>
+                  </div>
+                  <span
+                    id="passwordSelectedUserStatus"
+                    class="rounded-full border px-3 py-1 text-[10px] font-bold"
+                  ></span>
+                </div>
+              </article>
+
+              <form
+                id="passwordResetForm"
+                class="glass mt-5 hidden max-w-3xl rounded-2xl p-5 md:p-7"
+              >
+                <div class="mb-6">
+                  <h3 class="font-bold text-white">Cadastrar nova senha</h3>
+                  <p class="mt-1 text-xs text-slate-400">
+                    Use pelo menos 6 caracteres. A senha será atualizada
+                    imediatamente.
+                  </p>
+                </div>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300"
+                      >Nova senha</span
+                    >
+                    <span class="relative block">
+                      <input
+                        id="passwordNewValue"
+                        type="password"
+                        minlength="6"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        required
+                        class="field w-full rounded-xl px-4 py-3 pr-12 text-sm"
+                      />
+                      <button
+                        type="button"
+                        data-toggle-password="passwordNewValue"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300"
+                        aria-label="Mostrar senha"
+                      >
+                        <i class="fa-solid fa-eye"></i>
+                      </button>
+                    </span>
+                    <span
+                      id="passwordLengthStatus"
+                      class="mt-2 block text-[11px] text-slate-500"
+                      aria-live="polite"
+                      >0 / 6 caracteres mínimos</span
+                    >
+                  </label>
+                  <label class="block">
+                    <span class="mb-2 block text-xs font-bold text-slate-300"
+                      >Confirmar nova senha</span
+                    >
+                    <span class="relative block">
+                      <input
+                        id="passwordConfirmValue"
+                        type="password"
+                        minlength="6"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        required
+                        class="field w-full rounded-xl px-4 py-3 pr-12 text-sm"
+                      />
+                      <button
+                        type="button"
+                        data-toggle-password="passwordConfirmValue"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-amber-300"
+                        aria-label="Mostrar confirmação"
+                      >
+                        <i class="fa-solid fa-eye"></i>
+                      </button>
+                    </span>
+                  </label>
+                </div>
+                <div
+                  class="mt-7 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <p class="text-[11px] text-slate-500">
+                    <i class="fa-solid fa-circle-info mr-1 text-amber-300"></i
+                    >Não é possível recuperar ou visualizar a senha anterior.
+                  </p>
+                  <button
+                    id="savePasswordButton"
+                    type="submit"
+                    class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <i class="fa-solid fa-key mr-2"></i>Salvar nova senha
+                  </button>
+                </div>
+              </form>
+              <div
+                id="passwordUsersEmptyState"
+                class="glass mt-5 rounded-2xl px-5 py-10 text-center"
+              >
+                <span
+                  class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"
+                  ><i class="fa-solid fa-key"></i
+                ></span>
+                <h3 class="mt-4 font-bold text-white">
+                  Selecione uma unidade e um usuário
+                </h3>
+                <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">
+                  A redefinição acontece somente depois que você escolher a
+                  conta correta.
+                </p>
+              </div>
+            </section>
+
+            <section id="announcementsView" class="hidden">
+              <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 class="text-xl font-black">Avisos do sino</h2>
+                  <p class="mt-1 text-sm text-slate-400">
+                    Publique para todas as empresas. O aviso some do sino ao
+                    vencer ou quando for encerrado.
+                  </p>
+                </div>
+                <button
+                  id="refreshAnnouncementsButton"
+                  type="button"
+                  class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+                >
+                  <i class="fa-solid fa-rotate mr-2"></i>Atualizar avisos
+                </button>
+              </div>
+
+              <form
+                id="announcementForm"
+                class="glass mb-6 grid grid-cols-1 gap-4 rounded-2xl p-5 md:grid-cols-2"
+              >
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Tema</span
+                  >
+                  <select
+                    id="announcementCategory"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  >
+                    <option value="AVISO">Aviso</option>
+                    <option value="TREINAMENTO">Treinamento</option>
+                    <option value="MANUTENCAO">Manutenção</option>
+                    <option value="SISTEMA">Sistema</option>
+                  </select>
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Exibir até</span
+                  >
+                  <input
+                    id="announcementExpiresAt"
+                    type="datetime-local"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Título</span
+                  >
+                  <input
+                    id="announcementTitle"
+                    type="text"
+                    maxlength="120"
+                    required
+                    placeholder="Ex.: Treinamento de atualização do sistema"
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Mensagem</span
+                  >
+                  <textarea
+                    id="announcementDescription"
+                    rows="4"
+                    maxlength="2000"
+                    required
+                    placeholder="Descreva o aviso, treinamento ou manutenção."
+                    class="field w-full resize-y rounded-xl px-4 py-3 text-sm"
+                  ></textarea>
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Link para chamada ou material (opcional)</span
+                  >
+                  <input
+                    id="announcementLinkUrl"
+                    type="url"
+                    maxlength="2048"
+                    placeholder="https://meet.google.com/..."
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Texto do link (opcional)</span
+                  >
+                  <input
+                    id="announcementLinkLabel"
+                    type="text"
+                    maxlength="80"
+                    placeholder="Entrar na chamada"
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <button
+                  id="publishAnnouncementButton"
+                  type="submit"
+                  class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2"
+                >
+                  <i class="fa-solid fa-paper-plane mr-2"></i>Publicar aviso
+                </button>
+              </form>
+
+              <div class="glass overflow-hidden rounded-2xl">
+                <div
+                  class="flex items-center justify-between border-b border-white/10 px-5 py-4"
+                >
+                  <p class="text-xs font-bold text-slate-300">
+                    Avisos publicados
+                  </p>
+                  <span
+                    id="announcementResultCount"
+                    class="text-[11px] text-slate-500"
+                    >—</span
+                  >
+                </div>
+                <div id="announcementList" class="space-y-3 p-4">
+                  <p class="px-2 py-6 text-center text-sm text-slate-500">
+                    Carregue os avisos para consultar.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section id="createView" class="hidden">
+              <div class="mb-7">
+                <p
+                  class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400"
+                >
+                  Cadastro
+                </p>
+                <h2 class="text-2xl font-black tracking-tight">
+                  Criar unidade e primeiro acesso
+                </h2>
+                <p class="mt-2 text-sm text-slate-400">
+                  A nova unidade e sua conta Gestor serão criadas juntas.
+                </p>
+              </div>
+              <form
+                id="companyForm"
+                class="grid grid-cols-1 gap-4 md:grid-cols-2"
+              >
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >CNPJ</span
+                  >
+                  <input
+                    id="companyCnpj"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    maxlength="18"
+                    placeholder="00.000.000/0000-00"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Nome fantasia</span
+                  >
+                  <input
+                    id="companyName"
+                    type="text"
+                    maxlength="120"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Nome do primeiro Gestor</span
+                  >
+                  <input
+                    id="managerName"
+                    type="text"
+                    maxlength="120"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Código de acesso</span
+                  >
+                  <input
+                    id="managerCode"
+                    type="text"
+                    minlength="3"
+                    maxlength="40"
+                    pattern="[A-Za-z0-9._-]+"
+                    autocomplete="off"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Senha inicial (mínimo 12 caracteres)</span
+                  >
+                  <input
+                    id="managerPassword"
+                    type="password"
+                    minlength="12"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-2 block text-xs font-bold text-slate-300"
+                    >Confirmar senha inicial</span
+                  >
+                  <input
+                    id="managerPasswordConfirm"
+                    type="password"
+                    minlength="12"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    required
+                    class="field w-full rounded-xl px-4 py-3 text-sm"
+                  />
+                </label>
+                <button
+                  id="createButton"
+                  type="submit"
+                  class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2"
+                >
+                  <i class="fa-solid fa-plus mr-2"></i>Criar unidade
+                </button>
+              </form>
+            </section>
+          </main>
         </div>
+      </section>
+    </div>
+    <p
+      id="statusMessage"
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"
+    ></p>
+    <div
+      id="editUserModal"
+      class="fixed inset-0 z-[70] hidden items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="editUserTitle"
+    >
+      <form
+        id="editUserForm"
+        class="glass my-auto w-full max-w-xl rounded-3xl p-6 shadow-2xl md:p-8"
+      >
+        <div class="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p
+              class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400"
+            >
+              Perfil da equipe
+            </p>
+            <h2 id="editUserTitle" class="mt-1 text-2xl font-black">
+              Editar usuário
+            </h2>
+            <p class="mt-2 text-sm text-slate-400">
+              Atualize os dados de acesso sem alterar os registros já
+              vinculados.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-edit-user
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
+        </div>
+        <input id="editUserId" type="hidden" />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block sm:col-span-2">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >Nome completo</span
+            >
+            <input
+              id="editUserName"
+              type="text"
+              minlength="2"
+              maxlength="120"
+              required
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            />
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >Código de acesso</span
+            >
+            <input
+              id="editUserCode"
+              type="text"
+              minlength="3"
+              maxlength="40"
+              pattern="[A-Za-z0-9._-]+"
+              autocomplete="off"
+              required
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            />
+            <span class="mt-1 block text-[10px] text-slate-500"
+              >3 a 40 caracteres: letras, números, ponto, traço ou
+              sublinhado.</span
+            >
+          </label>
+          <label class="block">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >Nível de permissão</span
+            >
+            <select
+              id="editUserPermission"
+              required
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            >
+              <option value="Gestor">Gestor</option>
+              <option value="Gerente">Gerente</option>
+              <option value="Operador">Operador</option>
+              <option value="Vendedor Externo">Vendedor Externo</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="mb-2 block text-xs font-bold text-slate-300"
+              >Status do acesso</span
+            >
+            <select
+              id="editUserStatus"
+              required
+              class="field w-full rounded-xl px-4 py-3 text-sm"
+            >
+              <option value="ativo">Ativo</option>
+              <option value="bloqueado">Bloqueado</option>
+            </select>
+          </label>
+        </div>
+        <div
+          class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
+        >
+          <button
+            type="button"
+            data-close-edit-user
+            class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+          <button
+            id="saveEditedUserButton"
+            type="submit"
+            class="rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+          >
+            Salvar alterações
+          </button>
+        </div>
+      </form>
     </div>
 
-    <div id="editCnpjModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="editCnpjTitle">
-    <form id="editCnpjForm" class="glass w-full max-w-md rounded-3xl p-6 shadow-2xl md:p-8">
+    <div
+      id="userStatusModal"
+      class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="userStatusTitle"
+    >
+      <div class="glass w-full max-w-md rounded-3xl p-6 shadow-2xl md:p-8">
+        <span
+          id="userStatusIcon"
+          class="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-400/10 text-xl text-rose-300"
+          ><i class="fa-solid fa-user-lock"></i
+        ></span>
+        <p
+          class="mt-5 text-[10px] font-black uppercase tracking-[0.2em] text-amber-400"
+        >
+          Acesso do usuário
+        </p>
+        <h2 id="userStatusTitle" class="mt-1 text-2xl font-black">
+          Bloquear acesso?
+        </h2>
+        <p
+          id="userStatusDescription"
+          class="mt-3 text-sm leading-6 text-slate-400"
+        ></p>
+        <div
+          class="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
+        >
+          <button
+            id="cancelUserStatusButton"
+            type="button"
+            class="rounded-xl border border-white/10 px-5 py-3 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+          <button
+            id="confirmUserStatusButton"
+            type="button"
+            class="rounded-xl bg-rose-500 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition hover:bg-rose-400 disabled:cursor-wait disabled:opacity-60"
+          >
+            Bloquear acesso
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="editCnpjModal"
+      class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="editCnpjTitle"
+    >
+      <form
+        id="editCnpjForm"
+        class="glass w-full max-w-md rounded-3xl p-6 shadow-2xl md:p-8"
+      >
         <div class="mb-5 flex items-start justify-between gap-4">
-            <div>
-                <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Cadastro da unidade</p>
-                <h2 id="editCnpjTitle" class="mt-1 text-xl font-black text-white">Editar CNPJ</h2>
-                <p id="editCnpjCompanyName" class="mt-1 text-xs text-slate-400"></p>
-            </div>
-            <button type="button" id="closeEditCnpjButton" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white" aria-label="Fechar">✕</button>
+          <div>
+            <p
+              class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400"
+            >
+              Cadastro da unidade
+            </p>
+            <h2 id="editCnpjTitle" class="mt-1 text-xl font-black text-white">
+              Editar CNPJ
+            </h2>
+            <p id="editCnpjCompanyName" class="mt-1 text-xs text-slate-400"></p>
+          </div>
+          <button
+            type="button"
+            id="closeEditCnpjButton"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/5 hover:text-white"
+            aria-label="Fechar"
+          >
+            ✕
+          </button>
         </div>
-        <input id="editCnpjCompanyId" type="hidden">
+        <input id="editCnpjCompanyId" type="hidden" />
         <label class="block">
-            <span class="mb-2 block text-xs font-bold text-slate-300">Novo CNPJ</span>
-            <input id="editCnpjInput" type="text" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
+          <span class="mb-2 block text-xs font-bold text-slate-300"
+            >Novo CNPJ</span
+          >
+          <input
+            id="editCnpjInput"
+            type="text"
+            inputmode="numeric"
+            maxlength="18"
+            placeholder="00.000.000/0000-00"
+            required
+            class="field w-full rounded-xl px-4 py-3 text-sm"
+          />
         </label>
-        <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button type="button" id="cancelEditCnpjButton" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">Cancelar</button>
-            <button id="saveEditCnpjButton" type="submit" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60">Salvar CNPJ</button>
+        <div
+          class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"
+        >
+          <button
+            type="button"
+            id="cancelEditCnpjButton"
+            class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+          <button
+            id="saveEditCnpjButton"
+            type="submit"
+            class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+          >
+            Salvar CNPJ
+          </button>
         </div>
-    </form>
-</div>
+      </form>
+    </div>
 
-   <meta name="supabase-url" content="https://gzojpxgpgjapsegerscb.supabase.co">
-<meta name="supabase-anon-key" content="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s">
-<script>
-  window.__YASE_CONFIG__ = {
-    supabaseUrl: "https://gzojpxgpgjapsegerscb.supabase.co",
-    supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s"
-  };
-</script>
-<script type="module" src="/src/admin-empresas.js"></script>
-</body>
+    <meta
+      name="supabase-url"
+      content="https://gzojpxgpgjapsegerscb.supabase.co"
+    />
+    <meta
+      name="supabase-anon-key"
+      content="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s"
+    />
+    <script>
+      window.__YASE_CONFIG__ = {
+        supabaseUrl: "https://gzojpxgpgjapsegerscb.supabase.co",
+        supabaseAnonKey:
+          "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s",
+      };
+    </script>
+    <script type="module" src="/src/admin-empresas.js"></script>
+  </body>
 </html>

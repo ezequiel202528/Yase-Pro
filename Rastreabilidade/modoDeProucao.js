@@ -269,6 +269,9 @@ async function renderizarCardDemandaAtivaAside() {
         container.innerHTML = `
             <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center">
                 <span class="text-[9px] text-slate-500 uppercase font-bold">Nenhuma carga vinculada.</span>
+                <button type="button" onclick="abrirModalDemandasDisponiveis()" class="mt-3 w-full rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-indigo-300 hover:bg-indigo-500/20">
+                    Listar demandas pendentes e atrasadas
+                </button>
             </div>
         `;
         return;
@@ -335,7 +338,17 @@ async function renderizarCardDemandaAtivaAside() {
         });
 
         const progressoGeral = totalGeralMeta > 0 ? Math.min(Math.round((totalGeralRealizado / totalGeralMeta) * 100), 100) : 0;
-        const isCargaConcluida = totalGeralRealizado >= totalGeralMeta || carga.status === 'concluido';
+        const statusCarga = (carga.status || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase();
+        const isCargaConcluida = statusCarga === "concluido" ||
+            (totalGeralMeta > 0 && totalGeralRealizado >= totalGeralMeta);
+        const botaoProximaDemanda = isCargaConcluida ? `
+            <button type="button" onclick="abrirModalDemandasDisponiveis()" class="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2.5 text-[9px] font-black uppercase tracking-wider text-indigo-300 transition hover:bg-indigo-500/20">
+                <i class="fa-solid fa-list-check mr-1"></i> Listar demandas pendentes e atrasadas
+            </button>
+        ` : '';
 
         container.innerHTML = `
             <div class="bg-slate-900 border ${isCargaConcluida ? 'border-emerald-500/30' : 'border-amber-500/30'} p-3.5 rounded-2xl shadow-inner space-y-2.5">
@@ -355,6 +368,7 @@ async function renderizarCardDemandaAtivaAside() {
                     <div class="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Espelho de Produção (Andamento)</div>
                     ${htmlItensUnificados}
                 </div>
+                ${botaoProximaDemanda}
             </div>
         `;
     } catch (err) {
@@ -368,10 +382,151 @@ async function renderizarCardDemandaAtivaAside() {
     }
 }
 
+function abrirModalDemandasDisponiveis() {
+    const modal = document.getElementById("modalSelecaoDemandas");
+    const lista = document.getElementById("listaDemandasDisponiveis");
+    if (!modal || !lista) return;
+
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+    lista.innerHTML = '<p class="text-center text-xs text-slate-400">Carregando demandas...</p>';
+    carregarDemandasDisponiveis(lista);
+}
+
+function fecharModalDemandasDisponiveis() {
+    const modal = document.getElementById("modalSelecaoDemandas");
+    if (!modal) return;
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+}
+
+async function carregarDemandasDisponiveis(lista) {
+    try {
+        const supabase = window._supabase;
+        if (!supabase) throw new Error("O serviço de demandas ainda está inicializando. Aguarde e tente novamente.");
+
+        const empresaId = localStorage.getItem("empresa_id");
+        if (!empresaId) throw new Error("Não foi possível identificar a unidade logada.");
+
+        const { data, error } = await supabase
+            .from("cargas_demandas")
+            .select("id, nota_fiscal, cliente, vendedor_nome, itens, status, data_criacao")
+            .eq("empresa_id", empresaId)
+            .order("data_criacao", { ascending: true });
+
+        if (error) throw error;
+
+        const activeCargaId = localStorage.getItem("active_carga_id");
+        const agora = Date.now();
+        const demandas = (data || [])
+            .map((carga) => {
+                const status = (carga.status || "pendente")
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .toLowerCase();
+                const pendente = status === "pendente";
+                const atrasadaPorStatus =
+                    status === "atrasada" ||
+                    status === "atrasado" ||
+                    status === "atraso";
+                const horasEmAberto = carga.data_criacao
+                    ? (agora - new Date(carga.data_criacao).getTime()) / (1000 * 60 * 60)
+                    : 0;
+                const atrasadaPorTempo = pendente && horasEmAberto > 24;
+                if (
+                    String(carga.id) === String(activeCargaId) ||
+                    (!pendente && !atrasadaPorStatus)
+                ) return null;
+
+                return {
+                    ...carga,
+                    statusLista: atrasadaPorStatus || atrasadaPorTempo ? "Atrasada" : "Pendente",
+                    dataOrdenacao: Number.isFinite(Date.parse(carga.data_criacao))
+                        ? Date.parse(carga.data_criacao)
+                        : agora,
+                };
+            })
+            .filter(Boolean)
+            .sort((a, b) => {
+                if (a.statusLista !== b.statusLista) return a.statusLista === "Atrasada" ? -1 : 1;
+                return a.dataOrdenacao - b.dataOrdenacao;
+            });
+
+        lista.replaceChildren();
+        if (demandas.length === 0) {
+            const vazio = document.createElement("p");
+            vazio.className = "py-8 text-center text-xs text-slate-400";
+            vazio.textContent = "Não há outras demandas pendentes ou atrasadas para esta unidade.";
+            lista.appendChild(vazio);
+            return;
+        }
+
+        demandas.forEach((carga) => {
+            const botao = document.createElement("button");
+            botao.type = "button";
+            botao.className = "w-full rounded-2xl border border-slate-700 bg-slate-950/60 p-4 text-left transition hover:border-indigo-400/60 hover:bg-indigo-950/30";
+            botao.addEventListener("click", () => selecionarDemandaDisponivel(carga));
+
+            const topo = document.createElement("div");
+            topo.className = "flex items-start justify-between gap-3";
+
+            const titulo = document.createElement("span");
+            titulo.className = "text-xs font-black text-white";
+            titulo.textContent = `NF: ${carga.nota_fiscal || "S/N"} — ${carga.cliente || "Cliente não informado"}`;
+
+            const status = document.createElement("span");
+            status.className = carga.statusLista === "Atrasada"
+                ? "shrink-0 rounded-full border border-red-500/30 bg-red-500/10 px-2 py-1 text-[9px] font-black uppercase text-red-300"
+                : "shrink-0 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[9px] font-black uppercase text-amber-300";
+            status.textContent = carga.statusLista;
+            topo.append(titulo, status);
+
+            const detalhes = document.createElement("p");
+            detalhes.className = "mt-2 text-[10px] text-slate-400";
+            detalhes.textContent = `${carga.vendedor_nome || "Oficina / Interno"} • ${(carga.itens || []).map((item) => `${item.qtd}x ${item.tipo}`).join(", ") || "Sem itens"}`;
+
+            botao.append(topo, detalhes);
+            lista.appendChild(botao);
+        });
+    } catch (error) {
+        console.error("Erro ao carregar demandas pendentes e atrasadas:", error);
+        lista.replaceChildren();
+        const erro = document.createElement("p");
+        erro.className = "py-8 text-center text-xs text-red-300";
+        erro.textContent = error.message || "Não foi possível carregar as demandas.";
+        lista.appendChild(erro);
+
+        const tentarNovamente = document.createElement("button");
+        tentarNovamente.type = "button";
+        tentarNovamente.className = "mx-auto block rounded-lg border border-slate-700 px-4 py-2 text-[10px] font-bold uppercase text-slate-300 hover:border-indigo-400 hover:text-white";
+        tentarNovamente.textContent = "Tentar novamente";
+        tentarNovamente.addEventListener("click", () => carregarDemandasDisponiveis(lista));
+        lista.appendChild(tentarNovamente);
+    }
+}
+
+function selecionarDemandaDisponivel(carga) {
+    localStorage.setItem("active_carga_id", carga.id);
+    localStorage.setItem("active_nf", carga.nota_fiscal || "");
+    localStorage.removeItem("modo_balcao_ativo");
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("cargaId", carga.id);
+    if (carga.nota_fiscal) url.searchParams.set("nf", carga.nota_fiscal);
+    else url.searchParams.delete("nf");
+    window.history.replaceState(null, "", url.toString());
+
+    fecharModalDemandasDisponiveis();
+    atualizarIndicadorModo();
+    renderizarCardDemandaAtivaAside();
+}
+
 // 5. EXPORTAÇÕES GLOBAIS
 window.toggleModoBalcao = toggleModoBalcao;
 window.atualizarIndicadorModo = atualizarIndicadorModo;
 window.renderizarCardDemandaAtivaAside = renderizarCardDemandaAtivaAside;
+window.abrirModalDemandasDisponiveis = abrirModalDemandasDisponiveis;
+window.fecharModalDemandasDisponiveis = fecharModalDemandasDisponiveis;
 
 
 // 6. Função para alternar entre as abas do modal de configurações

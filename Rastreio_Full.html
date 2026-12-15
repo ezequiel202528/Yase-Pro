@@ -1151,6 +1151,23 @@
  
 </div>
 
+<div id="modalSelecaoDemandas" class="fixed inset-0 z-[100000] hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-4" role="dialog" aria-modal="true" aria-labelledby="tituloModalDemandas">
+    <section class="w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden rounded-3xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <header class="flex items-center justify-between gap-4 border-b border-slate-800 bg-slate-950/50 p-5">
+            <div>
+                <h2 id="tituloModalDemandas" class="text-sm font-black uppercase tracking-wider text-white">Demandas pendentes e atrasadas</h2>
+                <p class="mt-1 text-xs text-slate-400">Selecione a próxima demanda para vinculá-la ao card do aside.</p>
+            </div>
+            <button type="button" onclick="fecharModalDemandasDisponiveis()" class="rounded-lg bg-slate-800 px-3 py-2 text-slate-400 hover:text-white" aria-label="Fechar lista de demandas">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </header>
+        <div id="listaDemandasDisponiveis" class="flex-1 space-y-3 overflow-y-auto p-5" aria-live="polite">
+            <p class="text-center text-xs text-slate-400">Carregando demandas...</p>
+        </div>
+    </section>
+</div>
+
 
         <script>
             const appContainer = document.querySelector(".app-container");

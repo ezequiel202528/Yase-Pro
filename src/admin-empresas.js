@@ -898,67 +898,6 @@ function bindNavigation() {
     };
 }
 
-async function init() {
-    state.supabase = getSupabaseClient();
-    bindCombobox();
-    bindNavigation();
-
-    els.companyPanel?.classList.add("hidden");
-    els.loginPanel?.classList.remove("hidden");
-    showAdminView("overview");
-
-    els.loginForm?.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (!state.supabase) {
-            notify("Configure URL e Anon Key do Supabase na página.", true);
-            return;
-        }
-        els.loginButton.disabled = true;
-        try {
-            const { data, error } = await state.supabase.auth.signInWithPassword({
-                email: String(els.ownerEmail.value || "").trim(),
-                password: String(els.ownerPassword.value || ""),
-            });
-            if (error) throw error;
-            state.session = data.session;
-            els.loginPanel?.classList.add("hidden");
-            els.companyPanel?.classList.remove("hidden");
-            showAdminView("overview");
-            await loadOverviewData();
-            notify("Sessão iniciada e dados carregados.");
-        } catch (err) {
-            els.companyPanel?.classList.add("hidden");
-            els.loginPanel?.classList.remove("hidden");
-            notify(err.message || "Falha ao entrar.", true);
-        } finally {
-            els.loginButton.disabled = false;
-        }
-    });
-
-    els.refreshOverviewButton?.addEventListener("click", () => {
-        loadOverviewData({ showToast: true });
-    });
-    els.clientSearch?.addEventListener("input", renderClientsTable);
-
-    els.companyDataType?.addEventListener("change", () => {
-        syncStatusSelect(els.companyDataType.value);
-        runCompanyQuery();
-    });
-    els.companyDataStatus?.addEventListener("change", runCompanyQuery);
-    els.companyOsNumber?.addEventListener("input", runCompanyQuery);
-    els.refreshActivityButton?.addEventListener("click", runCompanyQuery);
-    els.osDetailBackButton?.addEventListener("click", () => {
-        els.osDetailPanel?.classList.add("hidden");
-        els.companyDataTableWrap?.classList.remove("hidden");
-    });
-    document.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-os-idx]");
-        if (btn) openOsItems(Number(btn.dataset.osIdx));
-    });
-}
-
-init();
-
 async function handleCreateCompanySubmit(e) {
     e.preventDefault();
 
@@ -1044,3 +983,86 @@ async function handleCreateCompanySubmit(e) {
         if (submitBtn) submitBtn.disabled = false;
     }
 }
+
+async function applySessionState(session) {
+    state.session = session || null;
+    if (state.session?.access_token) {
+        els.loginPanel?.classList.add("hidden");
+        els.companyPanel?.classList.remove("hidden");
+        showAdminView("overview");
+        await loadOverviewData();
+    } else {
+        setSidebarOpen(false);
+        els.companyPanel?.classList.add("hidden");
+        els.loginPanel?.classList.remove("hidden");
+    }
+}
+
+async function init() {
+    state.supabase = getSupabaseClient();
+    bindCombobox();
+    bindNavigation();
+
+    document.getElementById("companyForm")?.addEventListener("submit", handleCreateCompanySubmit);
+
+    if (state.supabase) {
+        const { data } = await state.supabase.auth.getSession().catch(() => ({ data: null }));
+        await applySessionState(data?.session || null);
+
+        state.supabase.auth.onAuthStateChange(async (_event, session) => {
+            if (!session) {
+                await applySessionState(null);
+            } else {
+                state.session = session;
+            }
+        });
+    } else {
+        await applySessionState(null);
+    }
+
+    els.loginForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!state.supabase) {
+            notify("Configure URL e Anon Key do Supabase na página.", true);
+            return;
+        }
+        els.loginButton.disabled = true;
+        try {
+            const { data, error } = await state.supabase.auth.signInWithPassword({
+                email: String(els.ownerEmail.value || "").trim(),
+                password: String(els.ownerPassword.value || ""),
+            });
+            if (error) throw error;
+            await applySessionState(data.session);
+            notify("Sessão iniciada e dados carregados.");
+        } catch (err) {
+            await applySessionState(null);
+            notify(err.message || "Falha ao entrar.", true);
+        } finally {
+            els.loginButton.disabled = false;
+        }
+    });
+
+    els.refreshOverviewButton?.addEventListener("click", () => {
+        loadOverviewData({ showToast: true });
+    });
+    els.clientSearch?.addEventListener("input", renderClientsTable);
+
+    els.companyDataType?.addEventListener("change", () => {
+        syncStatusSelect(els.companyDataType.value);
+        runCompanyQuery();
+    });
+    els.companyDataStatus?.addEventListener("change", runCompanyQuery);
+    els.companyOsNumber?.addEventListener("input", runCompanyQuery);
+    els.refreshActivityButton?.addEventListener("click", runCompanyQuery);
+    els.osDetailBackButton?.addEventListener("click", () => {
+        els.osDetailPanel?.classList.add("hidden");
+        els.companyDataTableWrap?.classList.remove("hidden");
+    });
+    document.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-os-idx]");
+        if (btn) openOsItems(Number(btn.dataset.osIdx));
+    });
+}
+
+init();

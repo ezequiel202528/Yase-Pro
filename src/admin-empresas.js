@@ -620,7 +620,7 @@ async function openOsItems(idx) {
     els.osDetailTitle.textContent = `OS #${os.numero_os ?? ""}`;
 
     const meta = Object.entries(os)
-        .filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id")
+        .filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id" && k !== "id")
         .slice(0, 9);
 
     if (els.osHeaderDetails) {

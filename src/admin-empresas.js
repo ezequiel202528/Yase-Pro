@@ -623,12 +623,21 @@ async function openOsItems(idx) {
         .filter(([k, v]) => v !== null && v !== undefined && k !== "empresa_id")
         .slice(0, 9);
 
-    els.osHeaderDetails.innerHTML = meta.map(([k, v]) => `
-        <div class="rounded-xl border border-white/10 bg-white/[0.02] p-3">
-            <p class="text-[10px] font-bold uppercase text-slate-500">${esc(k)}</p>
-            <p class="mt-1 break-all text-xs font-semibold text-white">${esc(typeof v === "object" ? JSON.stringify(v) : v)}</p>
-        </div>
-    `).join("");
+    if (els.osHeaderDetails) {
+        els.osHeaderDetails.setAttribute("translate", "no");
+        els.osHeaderDetails.innerHTML = meta.map(([k, v]) => {
+            let displayValue = typeof v === "object" ? JSON.stringify(v) : String(v);
+            if (/_em$|^data_/i.test(k)) {
+                displayValue = formatDateTimeBR(v);
+            }
+            return `
+                <div translate="no" class="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                    <p class="text-[10px] font-bold uppercase text-slate-500">${esc(k)}</p>
+                    <p class="mt-1 break-all text-xs font-semibold text-white">${esc(displayValue)}</p>
+                </div>
+            `;
+        }).join("");
+    }
 
     const tableEl = els.osItemsTableHead?.closest("table");
     if (tableEl) {

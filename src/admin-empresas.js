@@ -958,3 +958,89 @@ async function init() {
 }
 
 init();
+
+async function handleCreateCompanySubmit(e) {
+    e.preventDefault();
+
+    const form = e.currentTarget;
+    const cnpjInput = document.getElementById("companyCnpj");
+    const nameInput = document.getElementById("companyName");
+    const managerNameInput = document.getElementById("managerName");
+    const managerCodeInput = document.getElementById("managerCode");
+    const passwordInput = document.getElementById("managerPassword");
+    const confirmInput = document.getElementById("managerPasswordConfirm");
+    const submitBtn = document.getElementById("createButton");
+
+    const cnpj = String(cnpjInput?.value || "").replace(/\D/g, "");
+    const nomeFantasia = String(nameInput?.value || "").trim();
+    const nomeGestor = String(managerNameInput?.value || "").trim();
+    const codigoId = String(managerCodeInput?.value || "").trim().toUpperCase();
+    const senha = String(passwordInput?.value || "");
+    const senhaConfirm = String(confirmInput?.value || "");
+
+    if (cnpj.length !== 14) {
+        notify("Informe um CNPJ válido com 14 dígitos.", true);
+        return;
+    }
+    if (nomeFantasia.length < 2) {
+        notify("Informe o nome fantasia da unidade.", true);
+        return;
+    }
+    if (nomeGestor.length < 2) {
+        notify("Informe o nome do primeiro gestor.", true);
+        return;
+    }
+    if (!/^[A-Z0-9._-]{3,40}$/.test(codigoId)) {
+        notify("O código de acesso deve ter de 3 a 40 caracteres (letras, números, ., _ ou -).", true);
+        return;
+    }
+    if (senha.length < 12 || senha.length > 128) {
+        notify("A senha inicial deve ter entre 12 e 128 caracteres.", true);
+        return;
+    }
+    if (senha !== senhaConfirm) {
+        notify("A confirmação da senha não confere.", true);
+        return;
+    }
+
+    const token = await getToken();
+    if (!token) {
+        notify("Sessão não encontrada. Faça login novamente.", true);
+        els.companyPanel?.classList.add("hidden");
+        els.loginPanel?.classList.remove("hidden");
+        return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+        const res = await fetch("/api/provision-company", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+                cnpj,
+                nomeFantasia,
+                nomeGestor,
+                codigoId,
+                senha,
+            }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const err = new Error(data?.error || `Erro HTTP ${res.status}`);
+            err.status = res.status;
+            throw err;
+        }
+
+        form?.reset();
+        await loadOverviewData({ showToast: false });
+        notify(`Unidade "${data?.empresa?.nomeFantasia || nomeFantasia}" criada com sucesso.`);
+    } catch (err) {
+        notify(err.message || "Não foi possível criar a unidade.", true);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+}

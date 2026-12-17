@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { normalizeEmail, isValidEmail } = require("../lib/password-reset");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });
@@ -73,11 +74,15 @@ module.exports = async function handler(req, res) {
 
     const nome = String(input?.nome || "").trim();
     const codigoId = String(input?.codigoId || "").trim().toUpperCase();
+    const email = normalizeEmail(input?.email);
     const nivel = String(input?.nivelPermissao || "");
     const senha = String(input?.senha || "");
     const permissoes = input?.permissoes;
 
     if (nome.length < 2 || nome.length > 120) return sendError(res, 400, "Informe um nome válido.");
+    if (email && !isValidEmail(email)) {
+        return sendError(res, 400, "Informe um e-mail válido.");
+    }
     if (!/^[A-Z0-9._-]{3,40}$/.test(codigoId)) {
         return sendError(res, 400, "O código deve ter de 3 a 40 caracteres: letras, números, ponto, traço ou sublinhado.");
     }
@@ -167,6 +172,7 @@ module.exports = async function handler(req, res) {
                 empresa_id: manager.empresa_id,
                 nome_completo: nome,
                 codigo_id: codigoId,
+                email: email || null,
                 senha: "AUTH_ONLY",
                 nivel_permissao: nivel,
                 status: "ativo",
@@ -177,6 +183,9 @@ module.exports = async function handler(req, res) {
         const insertedProfiles = await readJson(insertResponse);
         if (!insertResponse.ok || !Array.isArray(insertedProfiles) || insertedProfiles.length !== 1) {
             await deleteAuthUser(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, createdAuthUserId);
+            if (insertResponse.status === 409 || insertedProfiles?.code === "23505") {
+                return sendError(res, 409, "Já existe um usuário cadastrado com esse e-mail ou código.");
+            }
             console.error("Falha ao criar perfil de usuário:", insertedProfiles);
             return sendError(res, 502, "Não foi possível salvar o perfil do usuário.");
         }
@@ -188,6 +197,7 @@ module.exports = async function handler(req, res) {
                 empresa_id: profile.empresa_id,
                 nome_completo: profile.nome_completo,
                 codigo_id: profile.codigo_id,
+                email: profile.email || null,
                 nivel_permissao: profile.nivel_permissao,
                 status: profile.status,
                 permissoes_telas: profile.permissoes_telas,

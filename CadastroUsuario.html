@@ -394,6 +394,20 @@
                 placeholder="OPER-01"
               />
             </div>
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                for="campo_email"
+                >E-mail para recuperação de senha</label
+              >
+              <input
+                type="email"
+                id="campo_email"
+                maxlength="254"
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+                placeholder="colaborador@empresa.com.br"
+              />
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -667,6 +681,20 @@
               class="login-input w-full h-12 px-4 rounded-xl text-sm"
             />
           </div>
+          <div>
+            <label
+              class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+              for="edit_email"
+              >E-mail para recuperação de senha</label
+            >
+            <input
+              type="email"
+              id="edit_email"
+              maxlength="254"
+              class="login-input w-full h-12 px-4 rounded-xl text-sm"
+              placeholder="colaborador@empresa.com.br"
+            />
+          </div>
           <p class="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-slate-400">
             Para redefinir a senha, informe e confirme uma nova senha. Deixe os campos vazios para manter a senha atual.
           </p>
@@ -932,7 +960,7 @@
         try {
           const { data, error } = await sb
             .from("usu_arios")
-            .select("id, empresa_id, nome_completo, codigo_id, nivel_permissao, status, permissoes_telas")
+            .select("id, empresa_id, nome_completo, email, codigo_id, nivel_permissao, status, permissoes_telas")
             .eq("empresa_id", empresaId);
           if (error) throw error;
           usuariosCache = data || [];
@@ -999,7 +1027,7 @@
         try {
           const { data, error } = await sb
             .from("usu_arios")
-            .select("id, empresa_id, nome_completo, codigo_id, nivel_permissao, status, permissoes_telas")
+            .select("id, empresa_id, nome_completo, email, codigo_id, nivel_permissao, status, permissoes_telas")
             .eq("empresa_id", empresaId);
           if (error) throw error;
           usuariosCache = data || [];
@@ -1260,6 +1288,8 @@
         document.getElementById("edit_id").value = user.id;
         document.getElementById("edit_nome").value = user.nome_completo || "";
         document.getElementById("edit_codigo").value = user.codigo_id || "";
+        const editEmailEl = document.getElementById("edit_email");
+        if (editEmailEl) editEmailEl.value = user.email || "";
         document.getElementById("edit_senha").value = "";
         document.getElementById("edit_confirmar_senha").value = "";
         document.getElementById("edit_nivel").value =
@@ -1298,15 +1328,22 @@
           }
           let profileUpdated = false;
           try {
+            const emailEditado = String(document.getElementById("edit_email")?.value || "").trim().toLowerCase();
             const { error } = await sb
               .from("usu_arios")
               .update({
                 nome_completo: document.getElementById("edit_nome").value,
                 codigo_id: document.getElementById("edit_codigo").value,
+                email: emailEditado || null,
                 nivel_permissao: document.getElementById("edit_nivel").value,
               })
               .eq("id", id);
-            if (error) throw error;
+            if (error) {
+              if (error.code === "23505") {
+                throw new Error("Este e-mail já está em uso por outro usuário.");
+              }
+              throw error;
+            }
 
             profileUpdated = true;
             if (newPassword) {
@@ -1397,6 +1434,7 @@
               body: JSON.stringify({
                 nome: document.getElementById("campo_nome").value,
                 codigoId: document.getElementById("campo_codigo").value,
+                email: String(document.getElementById("campo_email")?.value || "").trim().toLowerCase(),
                 nivelPermissao: nivelEscolhido,
                 senha,
                 permissoes: telasIniciais,

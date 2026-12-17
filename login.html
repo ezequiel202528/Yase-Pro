@@ -319,6 +319,15 @@
                             <i id="eyeIcon" class="fas fa-eye text-xs"></i>
                         </button>
                     </div>
+                    <div class="flex justify-end mt-2">
+                        <button
+                            type="button"
+                            onclick="ForgotPasswordModal.open()"
+                            class="text-[11px] font-semibold text-sky-400 hover:text-[#fbbf24] transition-colors cursor-pointer"
+                        >
+                            Esqueci minha senha
+                        </button>
+                    </div>
                 </div>
 
                 <p id="avisoTrocaSenha" class="hidden text-xs text-slate-300 mb-4 text-center">
@@ -361,6 +370,101 @@
             <h3 id="dialogTitle" class="font-black uppercase tracking-tight text-white text-xl mb-2"></h3>
             <p id="dialogMsg" class="text-slate-400 text-sm mb-8"></p>
             <button type="button" onclick="Dialog.close()" class="btn-action">OK, ENTENDIDO</button>
+        </div>
+    </div>
+
+    <!-- MODAL ESQUECI MINHA SENHA -->
+    <div id="forgotPasswordModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-[90] flex items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="forgotModalTitle">
+        <div class="bg-[#090f1d] border border-slate-700/80 w-full max-w-md rounded-3xl p-7 shadow-2xl relative">
+            <button type="button" onclick="ForgotPasswordModal.close()" aria-label="Fechar recuperação de senha" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="mb-6 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center mx-auto mb-3">
+                    <i class="fas fa-envelope-open-text text-lg"></i>
+                </div>
+                <h2 id="forgotModalTitle" class="text-xl font-black text-white tracking-tight">Recuperar Senha</h2>
+                <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                    Informe o e-mail cadastrado na sua conta. Enviaremos um link válido por 30 minutos.
+                </p>
+            </div>
+            <form id="forgotPasswordForm" class="space-y-4">
+                <div class="input-group !mb-2">
+                    <div class="label-row">
+                        <span class="input-label">E-mail Corporativo</span>
+                        <i class="fas fa-envelope"></i>
+                    </div>
+                    <input type="email" id="forgotEmail" required maxlength="254" autocomplete="email" class="login-input" placeholder="seuemail@empresa.com.br" />
+                </div>
+                <div id="forgotFeedback" class="hidden rounded-xl border px-3.5 py-2.5 text-xs text-center"></div>
+                <div class="flex gap-3 pt-1">
+                    <button type="button" onclick="ForgotPasswordModal.close()" class="w-1/3 rounded-xl border border-slate-700 bg-slate-900 py-3 text-xs font-bold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="btnForgotSubmit" class="btn-action !mt-0 w-2/3">
+                        ENVIAR LINK <i class="fas fa-paper-plane ml-1.5"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL REDEFINIR SENHA (LINK DE RECUPERAÇÃO) -->
+    <div id="resetPasswordModal" class="fixed inset-0 bg-black/90 backdrop-blur-md z-[95] flex items-center justify-center p-4 hidden" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+        <div class="bg-[#090f1d] border border-[#fbbf24]/30 w-full max-w-md rounded-3xl p-7 shadow-2xl relative">
+            <button type="button" onclick="ResetPasswordModal.close()" aria-label="Fechar redefinição de senha" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
+                <i class="fas fa-times"></i>
+            </button>
+            <div class="mb-6 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[#fbbf24] flex items-center justify-center mx-auto mb-3">
+                    <i class="fas fa-key text-lg"></i>
+                </div>
+                <h2 id="resetModalTitle" class="text-xl font-black text-white tracking-tight">Definir Nova Senha</h2>
+                <p id="resetSubtitle" class="text-xs text-slate-400 mt-1.5">
+                    Validando seu link de recuperação...
+                </p>
+            </div>
+            <div id="resetTokenErrorBox" class="hidden space-y-4 text-center">
+                <p id="resetTokenErrorMsg" class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"></p>
+                <div class="flex gap-3">
+                    <button type="button" onclick="ResetPasswordModal.close()" class="w-1/2 rounded-xl border border-slate-700 bg-slate-900 py-3 text-xs font-bold uppercase tracking-wider text-slate-300 hover:text-white cursor-pointer">
+                        Fechar
+                    </button>
+                    <button type="button" onclick="ResetPasswordModal.requestNew()" class="btn-action !mt-0 w-1/2">
+                        Novo Link
+                    </button>
+                </div>
+            </div>
+            <form id="resetPasswordForm" class="hidden space-y-4">
+                <div class="input-group !mb-2">
+                    <div class="label-row">
+                        <span class="input-label">Nova senha (mín. 8 caracteres)</span>
+                        <i class="fas fa-lock"></i>
+                    </div>
+                    <div class="input-wrapper">
+                        <input type="password" id="resetNewPassword" required minlength="8" maxlength="128" autocomplete="new-password" class="login-input px-10" placeholder="••••••••" />
+                        <button type="button" onclick="ResetPasswordModal.togglePass('resetNewPassword', 'resetEye1')" class="toggle-pass-btn" aria-label="Mostrar ou ocultar nova senha">
+                            <i id="resetEye1" class="fas fa-eye text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="input-group !mb-2">
+                    <div class="label-row">
+                        <span class="input-label">Confirmar nova senha</span>
+                        <i class="fas fa-lock"></i>
+                    </div>
+                    <div class="input-wrapper">
+                        <input type="password" id="resetConfirmPassword" required minlength="8" maxlength="128" autocomplete="new-password" class="login-input px-10" placeholder="••••••••" />
+                        <button type="button" onclick="ResetPasswordModal.togglePass('resetConfirmPassword', 'resetEye2')" class="toggle-pass-btn" aria-label="Mostrar ou ocultar confirmação">
+                            <i id="resetEye2" class="fas fa-eye text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="resetFeedback" class="hidden rounded-xl border px-3.5 py-2.5 text-xs text-center"></div>
+                <button type="submit" id="btnResetSubmit" class="btn-action !mt-2">
+                    SALVAR NOVA SENHA <i class="fas fa-check ml-1.5"></i>
+                </button>
+            </form>
         </div>
     </div>
 
@@ -692,11 +796,198 @@
             }
         });
 
+        const ForgotPasswordModal = {
+            open() {
+                const modal = document.getElementById('forgotPasswordModal');
+                const form = document.getElementById('forgotPasswordForm');
+                const feedback = document.getElementById('forgotFeedback');
+                if (form) form.reset();
+                if (feedback) feedback.classList.add('hidden');
+                if (modal) modal.classList.remove('hidden');
+                setTimeout(() => document.getElementById('forgotEmail')?.focus(), 50);
+            },
+            close() {
+                document.getElementById('forgotPasswordModal')?.classList.add('hidden');
+            },
+            showFeedback(msg, isError = false) {
+                const el = document.getElementById('forgotFeedback');
+                if (!el) return;
+                el.textContent = msg;
+                el.className = isError
+                    ? 'rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-center text-rose-200'
+                    : 'rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-center text-emerald-200';
+                el.classList.remove('hidden');
+            },
+        };
+
+        const ResetPasswordModal = {
+            activeToken: '',
+            async openWithToken(token) {
+                this.activeToken = String(token || '').trim();
+                const modal = document.getElementById('resetPasswordModal');
+                const form = document.getElementById('resetPasswordForm');
+                const errorBox = document.getElementById('resetTokenErrorBox');
+                const errorMsg = document.getElementById('resetTokenErrorMsg');
+                const subtitle = document.getElementById('resetSubtitle');
+                const feedback = document.getElementById('resetFeedback');
+
+                if (form) {
+                    form.reset();
+                    form.classList.add('hidden');
+                }
+                if (errorBox) errorBox.classList.add('hidden');
+                if (feedback) feedback.classList.add('hidden');
+                if (subtitle) subtitle.textContent = 'Validando seu link de recuperação...';
+                if (modal) modal.classList.remove('hidden');
+
+                try {
+                    const response = await fetch(`/api/auth-reset-password?token=${encodeURIComponent(this.activeToken)}`);
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload?.valid) {
+                        throw new Error(payload?.error || 'Este link de recuperação é inválido ou expirou.');
+                    }
+                    if (subtitle) subtitle.textContent = 'Crie uma nova senha forte para acessar sua conta.';
+                    if (form) form.classList.remove('hidden');
+                    setTimeout(() => document.getElementById('resetNewPassword')?.focus(), 50);
+                } catch (err) {
+                    if (subtitle) subtitle.textContent = 'Não foi possível validar o link.';
+                    if (errorMsg) errorMsg.textContent = err.message || 'Link inválido ou expirado.';
+                    if (errorBox) errorBox.classList.remove('hidden');
+                }
+            },
+            close() {
+                this.activeToken = '';
+                document.getElementById('resetPasswordModal')?.classList.add('hidden');
+            },
+            requestNew() {
+                this.close();
+                ForgotPasswordModal.open();
+            },
+            showFeedback(msg, isError = false) {
+                const el = document.getElementById('resetFeedback');
+                if (!el) return;
+                el.textContent = msg;
+                el.className = isError
+                    ? 'rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-center text-rose-200'
+                    : 'rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-center text-emerald-200';
+                el.classList.remove('hidden');
+            },
+            togglePass(inputId, iconId) {
+                const input = document.getElementById(inputId);
+                const icon = document.getElementById(iconId);
+                if (!input || !icon) return;
+                if (input.type === 'password') {
+                    input.type = 'text';
+                    icon.classList.replace('fa-eye', 'fa-eye-slash');
+                } else {
+                    input.type = 'password';
+                    icon.classList.replace('fa-eye-slash', 'fa-eye');
+                }
+            },
+        };
+
+        document.getElementById('forgotPasswordForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnForgotSubmit');
+            const email = document.getElementById('forgotEmail')?.value.trim();
+            if (!email) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-1.5"></i> ENVIANDO...';
+            document.getElementById('forgotFeedback')?.classList.add('hidden');
+
+            try {
+                if (!navigator.onLine) {
+                    throw new Error('Sem conexão com a internet. Verifique sua rede.');
+                }
+                const response = await fetch('/api/auth-forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email }),
+                });
+                const result = await response.json().catch(() => null);
+                if (!result) {
+                    throw new Error(`Resposta inválida do servidor (HTTP ${response.status}).`);
+                }
+                if (!response.ok) {
+                    throw new Error(result.error || 'Não foi possível enviar o e-mail de recuperação.');
+                }
+                ForgotPasswordModal.showFeedback(result.message, false);
+                document.getElementById('forgotPasswordForm')?.reset();
+            } catch (err) {
+                ForgotPasswordModal.showFeedback(err.message || 'Falha ao solicitar recuperação.', true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'ENVIAR LINK <i class="fas fa-paper-plane ml-1.5"></i>';
+            }
+        });
+
+        document.getElementById('resetPasswordForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnResetSubmit');
+            const novaSenha = document.getElementById('resetNewPassword')?.value || '';
+            const confirmar = document.getElementById('resetConfirmPassword')?.value || '';
+
+            if (novaSenha.length < 8 || novaSenha.length > 128) {
+                ResetPasswordModal.showFeedback('A nova senha deve ter entre 8 e 128 caracteres.', true);
+                return;
+            }
+            if (novaSenha !== confirmar) {
+                ResetPasswordModal.showFeedback('As senhas digitadas não coincidem.', true);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-1.5"></i> SALVANDO...';
+            document.getElementById('resetFeedback')?.classList.add('hidden');
+
+            try {
+                const response = await fetch('/api/auth-reset-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        token: ResetPasswordModal.activeToken,
+                        novaSenha,
+                    }),
+                });
+                const result = await response.json().catch(() => null);
+                if (!result) {
+                    throw new Error(`Resposta inválida do servidor (HTTP ${response.status}).`);
+                }
+                if (!response.ok) {
+                    throw new Error(result.error || 'Não foi possível redefinir a senha.');
+                }
+
+                ResetPasswordModal.close();
+                Dialog.show('Senha Redefinida', result.message || 'Sua senha foi atualizada com sucesso.', 'success');
+            } catch (err) {
+                ResetPasswordModal.showFeedback(err.message || 'Falha ao redefinir a senha.', true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'SALVAR NOVA SENHA <i class="fas fa-check ml-1.5"></i>';
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                ForgotPasswordModal.close();
+                ResetPasswordModal.close();
+            }
+        });
+
         window.onload = async () => {
             await AvisosManager.init();
             document.getElementById('loader').classList.add('hidden');
             document.getElementById('loginCard').classList.remove('hidden');
             localStorage.removeItem('yase_last_cnpj');
+
+            const url = new URL(window.location.href);
+            const resetToken = url.searchParams.get('resetToken');
+            if (resetToken) {
+                url.searchParams.delete('resetToken');
+                window.history.replaceState(null, '', url.toString());
+                await ResetPasswordModal.openWithToken(resetToken);
+            }
         };
     </script>
 </body>

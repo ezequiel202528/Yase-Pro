@@ -841,7 +841,7 @@
                 if (modal) modal.classList.remove('hidden');
 
                 try {
-                    const response = await fetch(`/api/auth-reset-password?token=${encodeURIComponent(this.activeToken)}`);
+                    const response = await fetch(`/api/auth-recovery?token=${encodeURIComponent(this.activeToken)}`);
                     const payload = await response.json().catch(() => ({}));
                     if (!response.ok || !payload?.valid) {
                         throw new Error(payload?.error || 'Este link de recuperação é inválido ou expirou.');
@@ -900,10 +900,10 @@
                 if (!navigator.onLine) {
                     throw new Error('Sem conexão com a internet. Verifique sua rede.');
                 }
-                const response = await fetch('/api/auth-forgot-password', {
+                const response = await fetch('/api/auth-recovery', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email }),
+                    body: JSON.stringify({ action: 'forgot', email }),
                 });
                 const result = await response.json().catch(() => null);
                 if (!result) {
@@ -942,10 +942,11 @@
             document.getElementById('resetFeedback')?.classList.add('hidden');
 
             try {
-                const response = await fetch('/api/auth-reset-password', {
+                const response = await fetch('/api/auth-recovery', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                        action: 'reset',
                         token: ResetPasswordModal.activeToken,
                         novaSenha,
                     }),

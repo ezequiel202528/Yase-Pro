@@ -225,7 +225,7 @@
   </script> -->
 
 <script>
-    const sb = YaseSession.createSupabaseClient("seller");
+    const sb = YaseSession.createSupabaseClient("seller", { freshTab: true });
 
     const cnpjParam = new URLSearchParams(window.location.search).get("cnpj");
     if (cnpjParam) document.getElementById("cnpjEmpresa").value = cnpjParam;
@@ -239,7 +239,6 @@
       button.disabled = true;
 
       try {
-        await sb.auth.signOut({ scope: "local" });
         YaseSession.clearAuthStorage("seller");
 
         const response = await fetch("/api/auth-login", {

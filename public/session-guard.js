@@ -60,16 +60,54 @@
     return "unit";
   }
 
+  function getTabId() {
+    let tabId = window.sessionStorage.getItem("yase_tab_id");
+    if (!tabId) {
+      tabId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem("yase_tab_id", tabId);
+    }
+    return tabId;
+  }
+
+  function rotateTabId() {
+    const tabId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem("yase_tab_id", tabId);
+    return tabId;
+  }
+
+  function getStorageKey(portal = "unit") {
+    const baseKey = PORTAL_STORAGE_KEYS[portal] || PORTAL_STORAGE_KEYS.unit;
+    return `${baseKey}:${getTabId()}`;
+  }
+
+  function removePortalAuthKeys(portal = "unit") {
+    const baseKey = PORTAL_STORAGE_KEYS[portal] || PORTAL_STORAGE_KEYS.unit;
+    const toRemove = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (k && (k === baseKey || k.startsWith(`${baseKey}:`))) {
+        toRemove.push(k);
+      }
+    }
+    toRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  }
+
   function createSupabaseClient(portal = "unit", overrides = {}) {
     if (!window.supabase || typeof window.supabase.createClient !== "function") {
       throw new Error("SDK do Supabase não carregado.");
     }
+    if (overrides.freshTab) {
+      resetTabSession(portal);
+    }
     const url = String(overrides.url || SUPABASE_URL).trim();
     const key = String(overrides.anonKey || SUPABASE_ANON_KEY).trim();
-    const storageKey =
-      overrides.storageKey ||
-      PORTAL_STORAGE_KEYS[portal] ||
-      PORTAL_STORAGE_KEYS.unit;
+    const storageKey = overrides.storageKey || getStorageKey(portal);
 
     return window.supabase.createClient(url, key, {
       auth: {
@@ -88,10 +126,13 @@
   }
 
   function clearAuthStorage(portal = "unit") {
-    const storageKey =
-      PORTAL_STORAGE_KEYS[portal] || PORTAL_STORAGE_KEYS.unit;
-    window.sessionStorage.removeItem(storageKey);
+    removePortalAuthKeys(portal);
     clearPortalContext(portal);
+  }
+
+  function resetTabSession(portal = "unit") {
+    clearAuthStorage(portal);
+    rotateTabId();
   }
 
   function isManagerRole(nivelPermissao) {
@@ -192,17 +233,10 @@
   ) {
     const fallbackRedirect =
       portal === "seller" ? "LoginVendedor.html" : "login.html";
-    try {
-      if (sb?.auth?.signOut) {
-        await sb.auth.signOut({ scope: "local" });
-      }
-    } catch (err) {
-      console.warn("Aviso ao encerrar sessão local:", err);
-    } finally {
-      clearAuthStorage(portal);
-      if (redirectTo !== false) {
-        window.location.replace(redirectTo || fallbackRedirect);
-      }
+    clearAuthStorage(portal);
+    rotateTabId();
+    if (redirectTo !== false) {
+      window.location.replace(redirectTo || fallbackRedirect);
     }
   }
 
@@ -277,16 +311,21 @@
   }
 
   function getActiveAccessToken(portal = detectPortalByPath()) {
-    const orderedKeys = [
-      PORTAL_STORAGE_KEYS[portal],
-      PORTAL_STORAGE_KEYS.unit,
-      PORTAL_STORAGE_KEYS.seller,
-      PORTAL_STORAGE_KEYS.owner,
-    ].filter(Boolean);
+    const orderedPortals = [portal, "unit", "seller", "owner"];
+    for (const currentPortal of orderedPortals) {
+      const exactKey = getStorageKey(currentPortal);
+      const exactSession = safeParse(window.sessionStorage.getItem(exactKey));
+      if (exactSession?.access_token) return exactSession.access_token;
 
-    for (const key of orderedKeys) {
-      const session = safeParse(window.sessionStorage.getItem(key));
-      if (session?.access_token) return session.access_token;
+      const baseKey = PORTAL_STORAGE_KEYS[currentPortal];
+      if (!baseKey) continue;
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const k = window.sessionStorage.key(i);
+        if (k && (k === baseKey || k.startsWith(`${baseKey}:`))) {
+          const session = safeParse(window.sessionStorage.getItem(k));
+          if (session?.access_token) return session.access_token;
+        }
+      }
     }
     return null;
   }
@@ -296,9 +335,12 @@
     SUPABASE_ANON_KEY,
     PORTAL_STORAGE_KEYS,
     detectPortalByPath,
+    getTabId,
+    getStorageKey,
     createSupabaseClient,
     clearPortalContext,
     clearAuthStorage,
+    resetTabSession,
     saveUnitSession,
     updateUnitOperator,
     saveSellerSession,

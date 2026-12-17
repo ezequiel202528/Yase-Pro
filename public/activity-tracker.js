@@ -12,11 +12,13 @@
                 "yase-seller-auth-v1",
                 "yase-owner-auth-v1",
             ];
-            for (const key of portalKeys) {
-                const raw = sessionStorage.getItem(key);
-                if (!raw) continue;
-                const session = JSON.parse(raw);
-                if (session?.access_token) return session.access_token;
+            for (const baseKey of portalKeys) {
+                for (let index = 0; index < sessionStorage.length; index += 1) {
+                    const key = sessionStorage.key(index);
+                    if (!key || (key !== baseKey && !key.startsWith(`${baseKey}:`))) continue;
+                    const session = JSON.parse(sessionStorage.getItem(key) || "{}");
+                    if (session?.access_token) return session.access_token;
+                }
             }
         } catch (error) {
             console.error("Não foi possível ler a sessão para registrar a atividade.", error);

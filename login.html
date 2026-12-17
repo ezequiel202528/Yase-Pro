@@ -366,7 +366,7 @@
 
     <script>
         // 1. Configuração Supabase (isolada por aba e portal)
-        const sb = YaseSession.createSupabaseClient("unit");
+        const sb = YaseSession.createSupabaseClient("unit", { freshTab: true });
 
         // =========================================================================
         // MÓDULO DO SINO DINÂMICO (Pronto para conectar com a Tela Admin Geral)
@@ -630,7 +630,6 @@
             btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-2"></i> AUTENTICANDO...';
 
             try {
-                await sb.auth.signOut({ scope: "local" });
                 YaseSession.clearAuthStorage("unit");
 
                 if (!navigator.onLine) {

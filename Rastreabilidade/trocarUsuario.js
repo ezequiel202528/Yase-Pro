@@ -193,10 +193,9 @@ async function abrirModalTrocaUsuario() {
   let empresaIdLocal = null;
   let usuarioLogadoId = null;
   try {
-    const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-    if (userJson) {
-      const parsedUser = JSON.parse(userJson);
-      empresaIdLocal = parsedUser.empresa_id;
+    const parsedUser = window.YaseSession?.getUnitUser?.();
+    if (parsedUser) {
+      empresaIdLocal = window.YaseSession.getUnitEmpresaId();
       usuarioLogadoId = parsedUser.id; // Captura o ID do usuário logado para ocultá-lo
     }
   } catch (e) {
@@ -268,20 +267,15 @@ async function confirmarTrocaUsuario() {
 
   if (!codigo || !senha) return;
 
-  let empresaIdLocal = null;
-  try {
-    const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-    if (userJson) {
-      const parsedUser = JSON.parse(userJson);
-      empresaIdLocal = parsedUser.empresa_id;
-    }
-  } catch (e) {
-    console.error("Erro ao ler dados da sessão:", e);
-  }
+  const empresaIdLocal = window.YaseSession?.getUnitEmpresaId?.() || null;
 
   if (!empresaIdLocal) {
     alert("Sessão expirada. Faça login novamente.");
-    window.location.replace('index.html');
+    if (window.YaseSession?.logout) {
+      await window.YaseSession.logout(_supabase, { portal: "unit", redirectTo: "login.html" });
+    } else {
+      window.location.replace('login.html');
+    }
     return;
   }
 
@@ -297,6 +291,9 @@ async function confirmarTrocaUsuario() {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Credenciais inválidas.");
+    if (String(result.company?.id || "") !== String(empresaIdLocal)) {
+      throw new Error("O operador informado não pertence à unidade ativa.");
+    }
     const { error: sessionError } = await _supabase.auth.setSession(result.session);
     if (sessionError) throw sessionError;
     const data = result.user;
@@ -316,9 +313,7 @@ async function confirmarTrocaUsuario() {
       displayElement.innerText = data.nome_completo.toUpperCase();
     }
 
-    localStorage.setItem("yase_user", JSON.stringify(data));
-    localStorage.setItem("yase_colab", JSON.stringify(data));
-    localStorage.setItem("nome_operador", data.nome_completo);
+    window.YaseSession.updateUnitOperator(data, empresaIdLocal);
 
     window.nomeOperadorLogado = data.nome_completo;
 

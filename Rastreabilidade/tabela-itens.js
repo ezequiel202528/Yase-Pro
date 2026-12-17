@@ -337,9 +337,9 @@ let selectedRowIndex = -1;
 
 function obterEmpresaIdAtiva() {
   const empresaId =
+    window.YaseSession?.getUnitEmpresaId?.() ||
     window.currentEmpresaId ||
     window.empresa_id ||
-    localStorage.getItem("empresa_id") ||
     sessionStorage.getItem("empresa_id");
 
   if (!empresaId) return null;
@@ -373,11 +373,8 @@ async function carregarItens() {
     window.currentOS = osAtiva;
     sessionStorage.setItem("currentOS", osAtiva);
 
-    const empresaId =
-      window.currentEmpresaId ||
-      window.empresa_id ||
-      localStorage.getItem("empresa_id") ||
-      sessionStorage.getItem("empresa_id");
+    const empresaId = obterEmpresaIdAtiva();
+    if (!empresaId) return;
 
     let query = _supabase
       .from("itens_os")

@@ -319,6 +319,7 @@
         border-radius: 10px;
       }
     </style>
+    <script src="/session-guard.js"></script>
     <script src="/activity-tracker.js"></script>
   </head>
   <body class="min-h-screen flex bg-slate-950 text-slate-50 relative">
@@ -722,24 +723,12 @@
         const avatarEl = document.getElementById("avatarUsuarioLogado");
         if (!nomeEl || !cargoEl || !avatarEl) return;
 
-        const vendedorObj = JSON.parse(
-          localStorage.getItem("yase_vendedor_logado") || "{}"
-        );
-        const usuarioObj = JSON.parse(
-          localStorage.getItem("yase_usuario_logado") ||
-            localStorage.getItem("yase_user") ||
-            localStorage.getItem("yase_colab") ||
-            "{}"
-        );
+        const usuarioObj = YaseSession.getUnitUser() || {};
 
         let nome =
           usuarioObj.nome_completo ||
           usuarioObj.nome ||
-          vendedorObj.nome_completo ||
-          vendedorObj.nome ||
-          localStorage.getItem("yase_usuario_nome") ||
-          localStorage.getItem("usuario_nome") ||
-          localStorage.getItem("nome_operador") ||
+          sessionStorage.getItem("nome_operador") ||
           "";
 
         let cargo =
@@ -747,22 +736,14 @@
           usuarioObj.nivel_permissao ||
           usuarioObj.perfil ||
           usuarioObj.funcao ||
-          (vendedorObj.id ? "Vendedor" : "") ||
-          localStorage.getItem("yase_usuario_cargo") ||
           "";
 
-        const usuarioId =
-          usuarioObj.id ||
-          vendedorObj.id ||
-          localStorage.getItem("yase_usuario_id");
+        const usuarioId = usuarioObj.id || null;
 
         const clienteSupabase =
           window._supabase ||
           (window.supabase && window.supabase.createClient
-            ? window.supabase.createClient(
-                SUPABASE_URL_REMESSA,
-                SUPABASE_KEY_REMESSA
-              )
+            ? YaseSession.createSupabaseClient("unit")
             : null);
 
         if (

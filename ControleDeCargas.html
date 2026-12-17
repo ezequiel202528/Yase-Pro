@@ -196,6 +196,7 @@
         border-radius: 10px;
       }
     </style>
+    <script src="/session-guard.js"></script>
     <script src="/activity-tracker.js"></script>
   </head>
   <body class="min-h-screen flex bg-slate-950 text-slate-50">
@@ -805,10 +806,7 @@
     ></div>
 
     <script>
-      const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
-      const KEY_SB =
-        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-      const sb = supabase.createClient(URL_SB, KEY_SB);
+      const sb = YaseSession.createSupabaseClient("unit");
 
       function limparCnpj(valor) {
         return String(valor || "").replace(/\D/g, "");
@@ -842,36 +840,22 @@
         const avatarEl = document.getElementById("avatarUsuarioLogado");
         if (!nomeEl || !cargoEl || !avatarEl) return;
 
-        const vendedorObj = JSON.parse(
-          localStorage.getItem("yase_vendedor_logado") || "{}"
-        );
-        const usuarioObj = JSON.parse(
-          localStorage.getItem("yase_usuario_logado") ||
-            localStorage.getItem("yase_user") ||
-            "{}"
-        );
+        const usuarioObj = YaseSession.getUnitUser() || {};
 
         let nome =
           usuarioObj.nome_completo ||
           usuarioObj.nome ||
-          vendedorObj.nome_completo ||
-          vendedorObj.nome ||
-          localStorage.getItem("yase_usuario_nome") ||
-          localStorage.getItem("usuario_nome") ||
+          sessionStorage.getItem("nome_operador") ||
           "";
 
         let cargo =
           usuarioObj.cargo ||
+          usuarioObj.nivel_permissao ||
           usuarioObj.perfil ||
           usuarioObj.funcao ||
-          (vendedorObj.id ? "Vendedor" : "") ||
-          localStorage.getItem("yase_usuario_cargo") ||
           "";
 
-        const usuarioId =
-          usuarioObj.id ||
-          vendedorObj.id ||
-          localStorage.getItem("yase_usuario_id");
+        const usuarioId = usuarioObj.id || null;
 
         if ((!nome || !cargo) && usuarioId) {
           try {
@@ -906,6 +890,12 @@
 
       window.addEventListener("DOMContentLoaded", async () => {
         if (window.lucide) lucide.createIcons();
+        const auth = await YaseSession.requireTenantSession(sb, {
+          portal: "unit",
+          loginUrl: "login.html",
+        });
+        if (!auth) return;
+
         await carregarUsuarioLogadoAside();
         await carregarDadosEmpresa();
         await carregarDemandasDoSupabase();
@@ -1792,10 +1782,16 @@
 
       // ESCUTA ALTERAÇÕES EM TEMPO REAL NO KANBAN
       function configurarRealtimeCargas() {
-        sb.channel("public:cargas_demandas")
+        if (!empresaIdLogada) return;
+        sb.channel(`public:cargas_demandas:${empresaIdLogada}`)
           .on(
             "postgres_changes",
-            { event: "*", schema: "public", table: "cargas_demandas" },
+            {
+              event: "*",
+              schema: "public",
+              table: "cargas_demandas",
+              filter: `empresa_id=eq.${empresaIdLogada}`,
+            },
             (payload) => {
               console.log(
                 "⚡ Mudança detectada nas cargas em tempo real:",

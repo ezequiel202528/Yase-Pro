@@ -6,6 +6,7 @@
     <title>YaSe PRO - Acesso Institucional</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/session-guard.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
@@ -364,10 +365,8 @@
     </div>
 
     <script>
-        // 1. Configuração Supabase
-        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
-        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        // 1. Configuração Supabase (isolada por aba e portal)
+        const sb = YaseSession.createSupabaseClient("unit");
 
         // =========================================================================
         // MÓDULO DO SINO DINÂMICO (Pronto para conectar com a Tela Admin Geral)
@@ -630,14 +629,9 @@
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-circle-notch animate-spin mr-2"></i> AUTENTICANDO...';
 
-            const avisosLidosBackup = localStorage.getItem(AvisosManager.STORAGE_LIDOS_KEY);
-
             try {
                 await sb.auth.signOut({ scope: "local" });
-                localStorage.clear();
-                if (avisosLidosBackup) {
-                    localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
-                }
+                YaseSession.clearAuthStorage("unit");
 
                 if (!navigator.onLine) {
                     throw new Error("Sem conexão com a internet. Verifique sua rede.");
@@ -672,25 +666,21 @@
                 const { error: sessionError } = await sb.auth.setSession(result.session);
                 if (sessionError) throw sessionError;
 
-                localStorage.setItem('nome_operador', result.user.nome_completo);
-                localStorage.setItem('empresa_id', result.company.id);
-                localStorage.setItem('user_cnpj', cnpjDigitado);
-                localStorage.setItem('nome_empresa', result.company.nome_fantasia);
+                YaseSession.saveUnitSession({
+                    user: result.user,
+                    company: result.company,
+                    cnpjDigitado,
+                });
 
                 if (result.user.nivel_permissao === 'Gestor' || result.user.nivel_permissao === 'Gerente') {
-                    localStorage.setItem('yase_user', JSON.stringify(result.user));
                     Dialog.show("Acesso Autorizado", "Bem-vindo ao painel administrativo.", "success");
                     setTimeout(() => window.location.href = 'Dashboard.html', 1200);
                 } else {
-                    localStorage.setItem('yase_colab', JSON.stringify(result.user));
                     Dialog.show("Acesso Autorizado", "Iniciando painel de rastreio...", "success");
                     setTimeout(() => window.location.href = 'Rastreio_Full.html', 1200);
                 }
             } catch (err) {
-                localStorage.clear();
-                if (avisosLidosBackup) {
-                    localStorage.setItem(AvisosManager.STORAGE_LIDOS_KEY, avisosLidosBackup);
-                }
+                YaseSession.clearAuthStorage("unit");
                 const mensagemErro = err.message === 'Failed to fetch'
                     ? `Falha de conexão com o ${etapaAutenticacao}. Verifique sua internet e se o serviço está disponível.`
                     : err.message;

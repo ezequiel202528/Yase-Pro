@@ -4,14 +4,10 @@
 const getSupa = () => window._supabase || null;
 
 function obterEmpresaRastreabilidade() {
-  const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-  const usuario = sessao ? JSON.parse(sessao) : {};
-  return String(
-    usuario.empresa_id
-      || localStorage.getItem("yase_empresa_id")
-      || localStorage.getItem("empresa_id")
-      || "",
-  ).trim();
+  if (window.YaseSession?.getUnitEmpresaId) {
+    return window.YaseSession.getUnitEmpresaId() || "";
+  }
+  return String(window.sessionStorage.getItem("empresa_id") || "").trim();
 }
 
 // Função para obter o cliente Supabase de forma segura

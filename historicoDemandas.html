@@ -16,6 +16,7 @@
     .custom-scroll::-webkit-scrollbar { width: 4px; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
   </style>
+  <script src="/session-guard.js"></script>
   <script src="/activity-tracker.js"></script>
 </head>
 <body class="min-h-screen flex flex-col pb-24">
@@ -159,26 +160,21 @@
   <!-- Supabase CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    const URL_SB = "https://gzojpxgpgjapsegerscb.supabase.co";
-    const KEY_SB = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-    const sb = supabase.createClient(URL_SB, KEY_SB);
+    const sb = YaseSession.createSupabaseClient("seller");
 
     let vendedorLogado = null;
     let empresaId = null;
     let demandasCache = [];
 
-    window.addEventListener("DOMContentLoaded", () => {
-      const vJson = localStorage.getItem("yase_vendedor_logado");
-      const eId = localStorage.getItem("yase_empresa_id");
+    window.addEventListener("DOMContentLoaded", async () => {
+      const auth = await YaseSession.requireTenantSession(sb, {
+        portal: "seller",
+        loginUrl: "LoginVendedor.html",
+      });
+      if (!auth) return;
 
-      if (!vJson || !eId) {
-        mostrarToast("Sessão expirada. Faça login novamente.", "erro");
-        setTimeout(() => window.location.href = "LoginVendedor.html", 1500);
-        return;
-      }
-
-      vendedorLogado = JSON.parse(vJson);
-      empresaId = eId;
+      vendedorLogado = auth.user;
+      empresaId = auth.empresaId;
       document.getElementById("nomeVendedorHeader").textContent = `${vendedorLogado.nome_completo} (${vendedorLogado.nivel_permissao || 'Vendedor'})`;
 
       carregarMinhasDemandas();
@@ -397,10 +393,11 @@
       });
     }
 
-    function fazerLogout() {
-      localStorage.removeItem("yase_vendedor_logado");
-      localStorage.removeItem("yase_empresa_id");
-      window.location.href = "LoginVendedor.html";
+    async function fazerLogout() {
+      await YaseSession.logout(sb, {
+        portal: "seller",
+        redirectTo: "LoginVendedor.html",
+      });
     }
 
     function mostrarToast(mensagem, tipo = "sucesso") {

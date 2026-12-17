@@ -48,7 +48,9 @@ async function registrarItem() {
 
   if (typeof validarAnoReteste === "function" && !validarAnoReteste()) return;
 
-  const nomeOperadorLogado = localStorage.getItem("nome_operador");
+  const nomeOperadorLogado =
+    window.YaseSession?.getUnitUser?.()?.nome_completo ||
+    sessionStorage.getItem("nome_operador");
   const osAtiva = window.currentOS || sessionStorage.getItem("currentOS");
 
   if (!osAtiva) {
@@ -69,8 +71,8 @@ async function registrarItem() {
     // 🔒 CADEADO E CONTAGEM PRECISA POR MODELO
     // ==========================================
     const switchElement = document.getElementById("switchModoBalcao");
-    const modoBalcaoAtivo = switchElement ? switchElement.checked : (localStorage.getItem("modo_balcao_ativo") === "true");
-    const activeCargaId = localStorage.getItem("active_carga_id");
+    const modoBalcaoAtivo = switchElement ? switchElement.checked : (sessionStorage.getItem("modo_balcao_ativo") === "true");
+    const activeCargaId = sessionStorage.getItem("active_carga_id");
 
     if (modoBalcaoAtivo) {
         console.log("🛒 Modo Balcão ativado: Lançamento avulso (não afeta nenhuma carga).");
@@ -158,7 +160,7 @@ async function registrarItem() {
 
     const textoReteste = document.getElementById("display_prox_reteste")?.innerText;
     const textoRecarga = document.getElementById("display_prox_recarga")?.innerText;
-    const activeNf = localStorage.getItem("active_nf");
+    const activeNf = sessionStorage.getItem("active_nf");
     const dvhCubagem = limpar("dvm_et", "num");
     const dvpCubagem = limpar("dvp_ep", "num");
     const etEnsaio = limpar("et_ensaio", "num");

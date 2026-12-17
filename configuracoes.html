@@ -94,6 +94,7 @@
         border-radius: 10px;
       }
     </style>
+    <script src="/session-guard.js"></script>
     <script src="/activity-tracker.js"></script>
   </head>
   <body class="min-h-screen flex bg-slate-950 text-slate-50 relative">
@@ -419,7 +420,7 @@
       const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
 
       const db = window.supabase && window.supabase.createClient
-        ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+        ? YaseSession.createSupabaseClient("unit")
         : window.supabase;
 
       function alternarAside(abrir) {
@@ -442,36 +443,22 @@
         const avatarEl = document.getElementById("avatarUsuarioLogado");
         if (!nomeEl || !cargoEl || !avatarEl) return;
 
-        const vendedorObj = JSON.parse(
-          localStorage.getItem("yase_vendedor_logado") || "{}"
-        );
-        const usuarioObj = JSON.parse(
-          localStorage.getItem("yase_usuario_logado") ||
-            localStorage.getItem("yase_user") ||
-            "{}"
-        );
+        const usuarioObj = YaseSession.getUnitUser() || {};
 
         let nome =
           usuarioObj.nome_completo ||
           usuarioObj.nome ||
-          vendedorObj.nome_completo ||
-          vendedorObj.nome ||
-          localStorage.getItem("yase_usuario_nome") ||
-          localStorage.getItem("usuario_nome") ||
+          sessionStorage.getItem("nome_operador") ||
           "";
 
         let cargo =
           usuarioObj.cargo ||
+          usuarioObj.nivel_permissao ||
           usuarioObj.perfil ||
           usuarioObj.funcao ||
-          (vendedorObj.id ? "Vendedor" : "") ||
-          localStorage.getItem("yase_usuario_cargo") ||
           "";
 
-        const usuarioId =
-          usuarioObj.id ||
-          vendedorObj.id ||
-          localStorage.getItem("yase_usuario_id");
+        const usuarioId = usuarioObj.id || null;
 
         if ((!nome || !cargo) && usuarioId && db && typeof db.from === "function") {
           try {
@@ -531,20 +518,19 @@
         }, 3500);
       }
 
-      // Carrega os dados estritamente usando o ID da empresa guardado no login
       window.onload = async () => {
         try {
-          await carregarUsuarioLogadoAside();
-
           if (!db || typeof db.from !== 'function') return;
 
-          // Pega o UUID exato da empresa que acabou de fazer login
-          empresaIdAtual = localStorage.getItem('empresa_id') || localStorage.getItem('yase_empresa_id');
+          const auth = await YaseSession.requireTenantSession(db, {
+            portal: "unit",
+            loginUrl: "login.html",
+          });
+          if (!auth) return;
 
-          if (!empresaIdAtual) {
-            mostrarAlerta("Sessão da empresa não encontrada. Faça login novamente!", "erro");
-            return;
-          }
+          await carregarUsuarioLogadoAside();
+
+          empresaIdAtual = auth.empresaId;
 
           // Busca direto na tabela 'empresas' pelo ID único vinculado ao login
           const { data, error } = await db
@@ -649,9 +635,9 @@
             if (error) throw error;
           }
 
-          // Atualiza também o nome da empresa na sessão caso tenha sido alterado
-          localStorage.setItem('nome_empresa', nomeVal);
-          localStorage.setItem('user_cnpj', cnpjVal);
+          // Atualiza também o nome da empresa na sessão da aba caso tenha sido alterado
+          sessionStorage.setItem('nome_empresa', nomeVal);
+          sessionStorage.setItem('user_cnpj', cnpjVal);
 
           mostrarAlerta("Identidade da empresa atualizada com sucesso!", "sucesso");
 

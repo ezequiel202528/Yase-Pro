@@ -4,7 +4,6 @@ const ADMIN_VIEWS = [
     "overview",
     "clients",
     "activity",
-    "passwords",
     "announcements",
     "create",
 ];
@@ -148,8 +147,17 @@ function getSupabaseClient() {
     const url = (cfg.supabaseUrl || cfg.SUPABASE_URL || document.querySelector('meta[name="supabase-url"]')?.content || "").trim();
     const key = (cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || document.querySelector('meta[name="supabase-anon-key"]')?.content || "").trim();
     if (!url || !key || !window.supabase?.createClient) return null;
+    if (window.YaseSession?.createSupabaseClient) {
+        return window.YaseSession.createSupabaseClient("owner", { url, anonKey: key });
+    }
     return window.supabase.createClient(url, key, {
-        auth: { persistSession: true, autoRefreshToken: true },
+        auth: {
+            storage: window.sessionStorage,
+            storageKey: "yase-owner-auth-v1",
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+        },
     });
 }
 

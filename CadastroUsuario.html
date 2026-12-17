@@ -146,6 +146,7 @@
   border-color: rgba(245, 158, 11, 0.35);
 }
     </style>
+    <script src="/session-guard.js"></script>
     <script src="/activity-tracker.js"></script>
   </head>
   <body class="min-h-screen flex bg-slate-950 text-slate-50">
@@ -778,23 +779,12 @@
         const avatarEl = document.getElementById("avatarUsuarioLogado");
         if (!nomeEl || !cargoEl || !avatarEl) return;
 
-        const vendedorObj = JSON.parse(
-          localStorage.getItem("yase_vendedor_logado") || "{}"
-        );
-        const usuarioObj = JSON.parse(
-          localStorage.getItem("yase_usuario_logado") ||
-            localStorage.getItem("yase_user") ||
-            localStorage.getItem("yase_colab") ||
-            "{}"
-        );
+        const usuarioObj = YaseSession.getUnitUser() || {};
 
         let nome =
           usuarioObj.nome_completo ||
           usuarioObj.nome ||
-          vendedorObj.nome_completo ||
-          vendedorObj.nome ||
-          localStorage.getItem("yase_usuario_nome") ||
-          localStorage.getItem("usuario_nome") ||
+          sessionStorage.getItem("nome_operador") ||
           "";
 
         let cargo =
@@ -802,14 +792,9 @@
           usuarioObj.nivel_permissao ||
           usuarioObj.perfil ||
           usuarioObj.funcao ||
-          (vendedorObj.id ? "Vendedor" : "") ||
-          localStorage.getItem("yase_usuario_cargo") ||
           "";
 
-        const usuarioId =
-          usuarioObj.id ||
-          vendedorObj.id ||
-          localStorage.getItem("yase_usuario_id");
+        const usuarioId = usuarioObj.id || null;
 
         if ((!nome || !cargo) && usuarioId && sb) {
           try {
@@ -881,15 +866,14 @@
 
       async function init() {
         try {
-          const userJson =
-            localStorage.getItem("yase_user") ||
-            localStorage.getItem("yase_colab");
-          const usuarioLogado = userJson ? JSON.parse(userJson) : null;
-          empresaId = usuarioLogado ? usuarioLogado.empresa_id : null;
+          sb = YaseSession.createSupabaseClient("unit");
+          const auth = await YaseSession.requireTenantSession(sb, {
+            portal: "unit",
+            loginUrl: "login.html",
+          });
+          if (!auth) return;
 
-          if (!empresaId) throw new Error("Empresa não identificada.");
-
-          sb = supabase.createClient(URL_SB, KEY_SB);
+          empresaId = auth.empresaId;
           if (txtStatus) {
             txtStatus.innerText = "✅ Sistema Pronto para Cadastro";
             txtStatus.className = "text-emerald-400 text-sm";

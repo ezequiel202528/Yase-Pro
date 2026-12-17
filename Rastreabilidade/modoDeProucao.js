@@ -9,8 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const cargaId = urlParams.get('cargaId');
     const notaFiscal = urlParams.get('nf');
     if (cargaId) {
-        localStorage.setItem('active_carga_id', cargaId);
-        localStorage.setItem('active_nf', notaFiscal || '');
+        sessionStorage.setItem('active_carga_id', cargaId);
+        sessionStorage.setItem('active_nf', notaFiscal || '');
     }
 
     // 1. Controle de Abertura e Fechamento do Modal de Configurações
@@ -57,9 +57,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // 3. Função Inteligente de Atualização e Sincronização Estrita dos Modos
 async function atualizarIndicadorModo() {
-    const isBalcao = localStorage.getItem('modo_balcao_ativo') === 'true';
-    const activeCargaId = localStorage.getItem('active_carga_id');
-    const nfAtiva = localStorage.getItem('active_nf');
+    const isBalcao = sessionStorage.getItem('modo_balcao_ativo') === 'true';
+    const activeCargaId = sessionStorage.getItem('active_carga_id');
+    const nfAtiva = sessionStorage.getItem('active_nf');
 
     // Elementos da UI
     const badgeDiv = document.getElementById('badgeModoAtivo');
@@ -172,13 +172,13 @@ function selecionarModoRegistro(modo, ativar) {
     if (modo === 'balcao') {
         if (ativar) {
             // Ligou o Balcão -> Força a Demanda a desligar visualmente e no storage
-            localStorage.setItem('modo_balcao_ativo', 'true');
+            sessionStorage.setItem('modo_balcao_ativo', 'true');
             if (switchBalcao) switchBalcao.checked = true;
             if (switchDemanda) switchDemanda.checked = false;
             console.log("🛒 Modo Balcão ATIVADO. Modo Demanda puxado para desligado.");
         } else {
             // Se tentou desligar o balcão manualmente, força a demanda a ligar (nunca ficam os dois desligados)
-            localStorage.removeItem('modo_balcao_ativo');
+            sessionStorage.removeItem('modo_balcao_ativo');
             if (switchBalcao) switchBalcao.checked = false;
             if (switchDemanda) switchDemanda.checked = true;
             console.log("🔒 Modo Balcão DESATIVADO. Retornando para Modo Demanda.");
@@ -186,13 +186,13 @@ function selecionarModoRegistro(modo, ativar) {
     } else if (modo === 'demanda') {
         if (ativar) {
             // Ligou a Demanda -> Força o Balcão a desligar visualmente e no storage
-            localStorage.removeItem('modo_balcao_ativo');
+            sessionStorage.removeItem('modo_balcao_ativo');
             if (switchBalcao) switchBalcao.checked = false;
             if (switchDemanda) switchDemanda.checked = true;
             console.log("📦 Modo Demanda ATIVADO. Modo Balcão puxado para desligado.");
         } else {
             // Se tentou desligar a demanda manualmente, força o balcão a ligar
-            localStorage.setItem('modo_balcao_ativo', 'true');
+            sessionStorage.setItem('modo_balcao_ativo', 'true');
             if (switchBalcao) switchBalcao.checked = true;
             if (switchDemanda) switchDemanda.checked = false;
             console.log("🛒 Modo Demanda DESATIVADO. Alternado para Modo Balcão.");
@@ -201,7 +201,7 @@ function selecionarModoRegistro(modo, ativar) {
 
     // ⚡ ADIÇÃO CIRÚRGICA: Limpa o card do meio instantaneamente no clique
     if (containerPedido) {
-        const isBalcaoAgora = localStorage.getItem('modo_balcao_ativo') === 'true';
+        const isBalcaoAgora = sessionStorage.getItem('modo_balcao_ativo') === 'true';
         if (isBalcaoAgora) {
             containerPedido.innerHTML = `
                 <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-2xl text-center shadow-inner">
@@ -235,10 +235,10 @@ window.selecionarModoRegistro = selecionarModoRegistro;
 // 4. Controle Único do Switch de Modo Balcão (Persistente)
 function toggleModoBalcao(checkbox) {
     if (checkbox.checked) {
-        localStorage.setItem('modo_balcao_ativo', 'true');
+        sessionStorage.setItem('modo_balcao_ativo', 'true');
         console.log("🛒 Modo Balcão ATIVADO.");
     } else {
-        localStorage.removeItem('modo_balcao_ativo');
+        sessionStorage.removeItem('modo_balcao_ativo');
         console.log("🔒 Modo Balcão DESATIVADO.");
     }
     
@@ -249,9 +249,9 @@ function toggleModoBalcao(checkbox) {
 }
 
 async function renderizarCardDemandaAtivaAside() {
-    const activeCargaId = localStorage.getItem('active_carga_id');
+    const activeCargaId = sessionStorage.getItem('active_carga_id');
     const container = document.getElementById('containerPedidoAtivo');
-    const modoBalcaoAtivo = localStorage.getItem('modo_balcao_ativo') === 'true';
+    const modoBalcaoAtivo = sessionStorage.getItem('modo_balcao_ativo') === 'true';
     
     if (!container) return;
 
@@ -296,8 +296,8 @@ async function renderizarCardDemandaAtivaAside() {
         if (error) throw error;
         if (!carga) {
             console.warn("A carga ativa não pertence à unidade autenticada ou não existe.");
-            localStorage.removeItem("active_carga_id");
-            localStorage.removeItem("active_nf");
+            sessionStorage.removeItem("active_carga_id");
+            sessionStorage.removeItem("active_nf");
             const url = new URL(window.location.href);
             if (url.searchParams.get("cargaId") === String(activeCargaId)) {
                 url.searchParams.delete("cargaId");
@@ -443,7 +443,7 @@ async function carregarDemandasDisponiveis(lista) {
 
         if (error) throw error;
 
-        const activeCargaId = localStorage.getItem("active_carga_id");
+        const activeCargaId = sessionStorage.getItem("active_carga_id");
         const agora = Date.now();
         const demandas = (data || [])
             .map((carga) => {
@@ -533,9 +533,9 @@ async function carregarDemandasDisponiveis(lista) {
 }
 
 function selecionarDemandaDisponivel(carga) {
-    localStorage.setItem("active_carga_id", carga.id);
-    localStorage.setItem("active_nf", carga.nota_fiscal || "");
-    localStorage.removeItem("modo_balcao_ativo");
+    sessionStorage.setItem("active_carga_id", carga.id);
+    sessionStorage.setItem("active_nf", carga.nota_fiscal || "");
+    sessionStorage.removeItem("modo_balcao_ativo");
 
     const url = new URL(window.location.href);
     url.searchParams.set("cargaId", carga.id);

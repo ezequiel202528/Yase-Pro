@@ -102,6 +102,7 @@
             color: #fbbf24;
         }
     </style>
+  <script src="/session-guard.js"></script>
   <script src="/activity-tracker.js"></script>
 </head>
 <body class="p-6 md:p-12">
@@ -516,20 +517,17 @@
     </div>
 
     <script>
-        // Supabase Init
-        const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co"; 
-        const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        // Supabase Init (isolado por aba e portal)
+        const sb = YaseSession.createSupabaseClient("unit");
 
         async function checkSession() {
-            const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-            
-            if (!userJson) {
-                window.location.href = 'index.html';
-                return;
-            }
+            const auth = await YaseSession.requireTenantSession(sb, {
+                portal: "unit",
+                loginUrl: "login.html",
+            });
+            if (!auth) return;
 
-            const user = JSON.parse(userJson);
+            const user = auth.user;
             const nivel = user.nivel_permissao || '';
 
             // Preencher UI
@@ -538,7 +536,7 @@
             document.getElementById('nome-operador-laudos').innerText = user.nome_completo;
             
             // Buscar nome da Unidade
-            const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', user.empresa_id).single();
+            const { data: emp } = await sb.from('empresas').select('nome_fantasia').eq('id', auth.empresaId).single();
             if (emp) {
                 document.getElementById('unidadeNome').innerText = emp.nome_fantasia;
                 document.getElementById('nome-unidade-laudos').innerText = emp.nome_fantasia;
@@ -550,8 +548,7 @@
             // 1. Validação de bloqueio geral
             if (usuarioAtual && usuarioAtual.status === 'bloqueado') {
                 alert("O seu acesso foi bloqueado pelo gestor.");
-                localStorage.clear();
-                window.location.href = 'index.html';
+                await YaseSession.logout(sb, { portal: "unit", redirectTo: "login.html" });
                 return;
             }
 
@@ -588,9 +585,8 @@
             }
         }
 
-        function logout() {
-            localStorage.clear();
-            window.location.href = 'index.html';
+        async function logout() {
+            await YaseSession.logout(sb, { portal: "unit", redirectTo: "login.html" });
         }
 
         // ==========================================
@@ -627,10 +623,9 @@
             let empresaIdLocal = null;
             let usuarioLogadoId = null;
             try {
-                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-                if (userJson) {
-                    const parsedUser = JSON.parse(userJson);
-                    empresaIdLocal = parsedUser.empresa_id;
+                const parsedUser = YaseSession.getUnitUser();
+                if (parsedUser) {
+                    empresaIdLocal = YaseSession.getUnitEmpresaId();
                     usuarioLogadoId = parsedUser.id; 
                 }
             } catch (e) {
@@ -700,20 +695,11 @@
 
             if (!codigo || !senha) return;
 
-            let empresaIdLocal = null;
-            try {
-                const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-                if (userJson) {
-                    const parsedUser = JSON.parse(userJson);
-                    empresaIdLocal = parsedUser.empresa_id;
-                }
-            } catch (e) {
-                console.error("Erro ao ler dados da sessão:", e);
-            }
+            const empresaIdLocal = YaseSession.getUnitEmpresaId();
 
             if (!empresaIdLocal) {
                 alert("Sessão expirada. Faça login novamente.");
-                window.location.replace('index.html');
+                await YaseSession.logout(sb, { portal: "unit", redirectTo: "login.html" });
                 return;
             }
 
@@ -729,6 +715,9 @@
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Credenciais inválidas.");
+                if (String(result.company?.id || "") !== String(empresaIdLocal)) {
+                    throw new Error("O operador informado não pertence à unidade ativa.");
+                }
                 const { error: sessionError } = await _supabaseClient.auth.setSession(result.session);
                 if (sessionError) throw sessionError;
                 const data = result.user;
@@ -743,9 +732,7 @@
                     return; 
                 }
 
-                localStorage.setItem("yase_user", JSON.stringify(data));
-                localStorage.setItem("yase_colab", JSON.stringify(data));
-                localStorage.setItem("nome_operador", data.nome_completo);
+                YaseSession.updateUnitOperator(data, empresaIdLocal);
 
                 fecharModalTrocaUsuario();
                 location.reload(); 
@@ -916,9 +903,8 @@
             lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carregando ordens de serviço...</td></tr>';
 
             try {
-                const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-                const usuario = sessao ? JSON.parse(sessao) : null;
-                if (!usuario?.empresa_id) {
+                const empresaIdSessao = YaseSession.getUnitEmpresaId();
+                if (!empresaIdSessao) {
                     throw new Error("Não foi possível identificar a empresa da sessão.");
                 }
 
@@ -931,7 +917,7 @@
                     const { data, error } = await sb
                         .from("itens_os")
                         .select("os_number")
-                        .eq("empresa_id", usuario.empresa_id)
+                        .eq("empresa_id", empresaIdSessao)
                         .order("created_at", { ascending: true })
                         .range(deslocamento, deslocamento + tamanhoPagina - 1);
 
@@ -954,7 +940,7 @@
                         .from("ordens_servico")
                         .select("numero_os, cliente, mes_referencia, status, data_abertura")
                         .in("numero_os", lote)
-                        .eq("empresa_id", usuario.empresa_id)
+                        .eq("empresa_id", empresaIdSessao)
                         .order("data_abertura", { ascending: false });
 
                     if (error) throw error;
@@ -1011,17 +997,9 @@
                 return;
             }
 
-            let usuario;
-            try {
-                const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-                usuario = sessao ? JSON.parse(sessao) : null;
-            } catch (error) {
-                console.error("Não foi possível ler a sessão do usuário:", error);
-                exibirStatusLaudo("A sessão está inválida. Entre novamente no sistema.", "erro");
-                return;
-            }
-
-            if (!usuario?.empresa_id) {
+            const usuario = YaseSession.getUnitUser();
+            const empresaIdSessao = YaseSession.getUnitEmpresaId();
+            if (!usuario || !empresaIdSessao) {
                 exibirStatusLaudo("Não foi possível identificar a empresa da sessão.", "erro");
                 return;
             }
@@ -1034,7 +1012,7 @@
                 const { data, error } = await sb
                     .from("itens_os")
                     .select("*")
-                    .eq("empresa_id", usuario.empresa_id)
+                    .eq("empresa_id", empresaIdSessao)
                     .eq("os_number", numeroOS)
                     .order("created_at", { ascending: true });
 
@@ -1043,7 +1021,7 @@
                 const itensDaOS = (data || []).filter(
                     (item) =>
                         String(item.os_number ?? "").trim() === numeroOS &&
-                        String(item.empresa_id ?? "") === String(usuario.empresa_id),
+                        String(item.empresa_id ?? "") === String(empresaIdSessao),
                 );
 
                 if (campoOS?.value.trim() !== numeroOS) return;

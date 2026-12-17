@@ -5,14 +5,10 @@ let remessasCache = [];
 let editorOriginal = null;
 
 function obterEmpresaRemessas() {
-  const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-  const usuario = sessao ? JSON.parse(sessao) : {};
-  return String(
-    usuario.empresa_id
-      || localStorage.getItem("yase_empresa_id")
-      || localStorage.getItem("empresa_id")
-      || "",
-  ).trim();
+  if (window.YaseSession?.getUnitEmpresaId) {
+    return window.YaseSession.getUnitEmpresaId() || "";
+  }
+  return String(window.sessionStorage.getItem("empresa_id") || "").trim();
 }
 
 function dataHoje() {
@@ -483,7 +479,14 @@ function vincularEventosGrade() {
   document.getElementById("selo_fim").addEventListener("input", atualizarQuantidade);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (window.YaseSession?.requireTenantSession) {
+    const auth = await window.YaseSession.requireTenantSession(_supabase, {
+      portal: "unit",
+      loginUrl: "login.html",
+    });
+    if (!auth) return;
+  }
   vincularEventosGrade();
   document.getElementById("saibaMaisModal")?.addEventListener("click", (event) => {
     if (event.target === event.currentTarget) fecharSaibaMais();

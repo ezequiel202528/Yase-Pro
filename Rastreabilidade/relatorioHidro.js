@@ -22,8 +22,14 @@ async function gerarRelatorioSaida(
       .from("itens_os")
       .select("*")
       .eq("os_number", currentOS);
-    const empresaId = localStorage.getItem("empresa_id");
-    if (empresaId) query = query.eq("empresa_id", empresaId);
+    const empresaId = window.YaseSession?.getUnitEmpresaId
+      ? window.YaseSession.getUnitEmpresaId()
+      : window.sessionStorage.getItem("empresa_id");
+    if (!empresaId) {
+      alert("Não foi possível identificar a unidade autenticada.");
+      return;
+    }
+    query = query.eq("empresa_id", empresaId);
 
     const { data, error } = await query.order("created_at", { ascending: true });
     if (error) {

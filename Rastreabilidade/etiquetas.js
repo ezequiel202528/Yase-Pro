@@ -14,15 +14,9 @@ async function buscarDadosEmpresaSupabase() {
   };
 
   try {
-    let empresaIdLocal = localStorage.getItem('empresa_id');
-
-    if (!empresaIdLocal) {
-      const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-      if (userJson) {
-        const parsedUser = JSON.parse(userJson);
-        empresaIdLocal = parsedUser.empresa_id || parsedUser.empresaId;
-      }
-    }
+    let empresaIdLocal = window.YaseSession?.getUnitEmpresaId
+      ? window.YaseSession.getUnitEmpresaId()
+      : window.sessionStorage.getItem('empresa_id');
 
     if (empresaIdLocal && typeof window._supabase !== 'undefined') {
       const { data: empData, error } = await window._supabase
@@ -44,14 +38,10 @@ async function buscarDadosEmpresaSupabase() {
     console.error("Erro ao buscar dados da empresa no Supabase:", err);
   }
 
-  // Fallback para o localStorage se necessário
+  // Fallback para a sessão da aba se necessário
   if (dadosEmpresa.nome === "NOME DA EMPRESA LTDA") {
-    dadosEmpresa.nome = localStorage.getItem('nome_empresa') || dadosEmpresa.nome;
-    dadosEmpresa.endereco = localStorage.getItem('endereco_empresa') || dadosEmpresa.endereco;
-    dadosEmpresa.cidade = localStorage.getItem('cidade_empresa') || dadosEmpresa.cidade;
-    dadosEmpresa.cnpj = localStorage.getItem('cnpj_empresa') || dadosEmpresa.cnpj;
-    dadosEmpresa.fone = localStorage.getItem('telefone_empresa') || dadosEmpresa.fone;
-    dadosEmpresa.logo = localStorage.getItem("empresa_logo") || dadosEmpresa.logo;
+    dadosEmpresa.nome = window.sessionStorage.getItem('nome_empresa') || dadosEmpresa.nome;
+    dadosEmpresa.cnpj = window.sessionStorage.getItem('user_cnpj') || dadosEmpresa.cnpj;
   }
 
   const enderecoFinal = `${dadosEmpresa.endereco} - ${dadosEmpresa.cidade}`;

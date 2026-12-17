@@ -29,11 +29,18 @@ let _supabase = null;
 async function inicializarSupabase() {
   try {
     await aguardarSupabase();
-    window._supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    window._supabase = window.YaseSession?.createSupabaseClient
+      ? window.YaseSession.createSupabaseClient("unit")
+      : window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+          auth: {
+            storage: window.sessionStorage,
+            storageKey: "yase-unit-auth-v1",
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+          },
+        });
     _supabase = window._supabase;
-
-    // Inicializa o listener de tempo real após a criação do cliente para evitar erros
-    inicializarRealtime();
 
     console.log("✅ Supabase inicializado com sucesso");
     return true;
@@ -43,15 +50,20 @@ async function inicializarSupabase() {
   }
 }
 
-// Função para escutar mudanças no banco em tempo real de forma segura
-function inicializarRealtime() {
-  if (window._supabase) {
+// Função para escutar mudanças no banco em tempo real de forma segura e isolada por empresa
+function inicializarRealtime(empresaId) {
+  if (window._supabase && empresaId) {
     window._supabase
-      .channel("db-changes")
-      // Monitora itens da OS
+      .channel(`db-changes:${empresaId}`)
+      // Monitora itens da OS apenas da empresa ativa
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "itens_os" },
+        {
+          event: "*",
+          schema: "public",
+          table: "itens_os",
+          filter: `empresa_id=eq.${empresaId}`,
+        },
         (payload) => {
           console.log("🔔 Mudança em itens_os detectada");
           const fn = window.carregarItens || window.loadItens;
@@ -103,7 +115,10 @@ window.currentOS = osBruta;
 
 if (window.currentOS) sessionStorage.setItem("currentOS", window.currentOS);
 
-const nomeOperadorLogado = localStorage.getItem("nome_operador") || "Sistema";
+const nomeOperadorLogado =
+  window.YaseSession?.getUnitUser?.()?.nome_completo ||
+  sessionStorage.getItem("nome_operador") ||
+  "Sistema";
 window.nomeOperadorLogado = nomeOperadorLogado;
 
 window.selectedLevel = 1;
@@ -126,6 +141,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.error("🛑 Sistema interrompido: Supabase não inicializou.");
     return;
   }
+
+  let empresaIdAtiva = null;
+  if (window.YaseSession?.requireTenantSession) {
+    const auth = await window.YaseSession.requireTenantSession(window._supabase, {
+      portal: "unit",
+      loginUrl: "login.html",
+    });
+    if (!auth) return;
+    empresaIdAtiva = auth.empresaId;
+  }
+
+  inicializarRealtime(empresaIdAtiva);
 
   console.log("📋 OS Atual:", window.currentOS);
 
@@ -180,9 +207,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 /**
  * Realiza o logout do sistema limpando a sessão.
  */
-function logout() {
+async function logout() {
+  if (window.YaseSession?.logout) {
+    await window.YaseSession.logout(window._supabase, {
+      portal: "unit",
+      redirectTo: "login.html",
+    });
+    return;
+  }
   sessionStorage.clear();
-  window.location.href = "index.html";
+  window.location.href = "login.html";
 }
 
 const tipoCargaElement = document.getElementById("tipo_carga");
@@ -199,8 +233,9 @@ if (tipoCargaElement) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const nomeOperador = localStorage.getItem("nome_operador");
-  const nomeEmpresa = localStorage.getItem("nome_empresa");
+  const unitUser = window.YaseSession?.getUnitUser?.();
+  const nomeOperador = unitUser?.nome_completo || sessionStorage.getItem("nome_operador");
+  const nomeEmpresa = sessionStorage.getItem("nome_empresa");
   const displayElement = document.getElementById("nome-operador-logado");
 
   if (displayElement && nomeOperador) {

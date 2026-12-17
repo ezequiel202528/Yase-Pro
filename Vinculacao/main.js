@@ -31,8 +31,19 @@ async function carregarExtintores() {
         const selo = document.getElementById('filtroSelo')?.value.trim();
         const patrimonio = document.getElementById('filtroPatrimonio')?.value.trim();
 
-        // Inicia a query
-        let query = supabaseClient.from('itens_os').select('*');
+        const empresaId = window.YaseSession?.getUnitEmpresaId
+            ? window.YaseSession.getUnitEmpresaId()
+            : window.sessionStorage.getItem('empresa_id');
+
+        if (!empresaId) {
+            throw new Error('Não foi possível identificar a empresa autenticada.');
+        }
+
+        // Inicia a query isolada por empresa
+        let query = supabaseClient
+            .from('itens_os')
+            .select('*')
+            .eq('empresa_id', empresaId);
 
         // Filtros dinâmicos (ajustados para os nomes de coluna prováveis)
         if (nrOs) query = query.ilike('nr_os', `%${nrOs}%`);
@@ -106,7 +117,15 @@ async function carregarExtintores() {
 }
 
 // Inicialização
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (window.YaseSession?.requireTenantSession) {
+        const auth = await window.YaseSession.requireTenantSession(supabaseClient, {
+            portal: 'unit',
+            loginUrl: 'login.html',
+        });
+        if (!auth) return;
+    }
+
     const btnBuscar = document.getElementById('btnBuscar');
     if (btnBuscar) {
         btnBuscar.onclick = (e) => {

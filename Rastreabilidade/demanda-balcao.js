@@ -1,7 +1,7 @@
 async function renderizarCardDemandaAtivaAside() {
-  const activeCargaId = localStorage.getItem("active_carga_id");
+  const activeCargaId = sessionStorage.getItem("active_carga_id");
   const container = document.getElementById("containerPedidoAtivo");
-  const modoBalcaoAtivo = localStorage.getItem("modo_balcao_ativo") === "true";
+  const modoBalcaoAtivo = sessionStorage.getItem("modo_balcao_ativo") === "true";
 
   if (!container) return;
 
@@ -30,17 +30,23 @@ async function renderizarCardDemandaAtivaAside() {
     const _supabase = window._supabase;
     if (!_supabase) return;
 
+    const empresaId =
+      window.YaseSession?.getUnitEmpresaId?.() ||
+      sessionStorage.getItem("empresa_id");
+    if (!empresaId) return;
+
     const { data: carga, error } = await _supabase
       .from("cargas_demandas")
       .select("*")
       .eq("id", activeCargaId)
+      .eq("empresa_id", empresaId)
       .maybeSingle();
     if (error || !carga) throw error;
 
     const { data: itensLancados, error: errItens } = await _supabase
       .from("itens_os")
       .select("tipo_carga, capacidade, carga_id")
-      .eq("empresa_id", localStorage.getItem("empresa_id") || "1")
+      .eq("empresa_id", empresaId)
       .eq("carga_id", activeCargaId);
 
     if (errItens) throw errItens;
@@ -251,10 +257,10 @@ function renderizarCardsDuplosTotalmenteFlexivel(
 
 function toggleModoBalcao(checkbox) {
   if (checkbox.checked) {
-    localStorage.setItem("modo_balcao_ativo", "true");
+    sessionStorage.setItem("modo_balcao_ativo", "true");
     console.log("🛒 Modo Balcão ATIVADO: Lançamento avulso permitido.");
   } else {
-    localStorage.removeItem("modo_balcao_ativo");
+    sessionStorage.removeItem("modo_balcao_ativo");
     console.log("🔒 Modo Balcão DESATIVADO: Retornando à demanda original.");
   }
 
@@ -275,11 +281,11 @@ window.addEventListener("DOMContentLoaded", () => {
   const nfUrl = urlParams.get("nf");
 
   if (cargaIdUrl) {
-    localStorage.setItem("active_carga_id", cargaIdUrl);
-    localStorage.setItem("active_nf", nfUrl || "");
+    sessionStorage.setItem("active_carga_id", cargaIdUrl);
+    sessionStorage.setItem("active_nf", nfUrl || "");
   }
 
-  const isBalcao = localStorage.getItem("modo_balcao_ativo") === "true";
+  const isBalcao = sessionStorage.getItem("modo_balcao_ativo") === "true";
   const switchEl = document.getElementById("switchModoBalcao");
   if (switchEl) switchEl.checked = isBalcao;
 
@@ -289,7 +295,7 @@ window.addEventListener("DOMContentLoaded", () => {
 // 2. Inicializa o espelho de produção mantendo a mesma lógica do arquivo original
 window.addEventListener("DOMContentLoaded", async () => {
   const params = new URLSearchParams(window.location.search);
-  const cargaId = params.get("cargaId") || localStorage.getItem("active_carga_id");
+  const cargaId = params.get("cargaId") || sessionStorage.getItem("active_carga_id");
   const container = document.getElementById("containerPedidoAtivo");
 
   if (!container) return;

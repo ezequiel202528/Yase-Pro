@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { getServiceKeyHeaders, insertAdminActivity } = require("../lib/admin-activity");
+const { getServiceKeyHeaders, insertAdminActivity } = require("../../lib/admin-activity");
 
 function sendError(res, status, message) {
     return res.status(status).json({ error: message });

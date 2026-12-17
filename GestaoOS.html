@@ -126,6 +126,7 @@
         border-radius: 10px;
       }
     </style>
+    <script src="/session-guard.js"></script>
     <script src="/activity-tracker.js"></script>
   </head>
   <body class="min-h-screen flex bg-slate-950 text-slate-50 relative">
@@ -621,23 +622,13 @@
       // ==========================================
       // 1. CONFIGURAÇÕES E VARIÁVEIS GLOBAIS
       // ==========================================
-      const SUPABASE_URL = "https://gzojpxgpgjapsegerscb.supabase.co";
-      const SUPABASE_KEY =
-        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd6b2pweGdwZ2phcHNlZ2Vyc2NiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk4Nzc2MzUsImV4cCI6MjA4NTQ1MzYzNX0.vSaIuKyEuzNEGxFsawugLwtUpwWqYpCMP_a3JfWrY5s";
-      const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      const _supabase = YaseSession.createSupabaseClient("unit");
       
       // Disponibiliza o supabase globalmente para as funções de troca
       window._supabase = _supabase;
 
       function obterEmpresaDaSessao() {
-        const sessao = localStorage.getItem("yase_user") || localStorage.getItem("yase_colab");
-        const usuario = sessao ? JSON.parse(sessao) : {};
-        return String(
-          usuario.empresa_id
-            || localStorage.getItem("yase_empresa_id")
-            || localStorage.getItem("empresa_id")
-            || "",
-        ).trim();
+        return YaseSession.getUnitEmpresaId() || "";
       }
 
       const SENHA_GERENTE_DEFINIDA = "1234"; // Senha mestra para operações críticas
@@ -1097,10 +1088,9 @@
         let empresaIdLocal = null;
         let usuarioLogadoId = null;
         try {
-          const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-          if (userJson) {
-            const parsedUser = JSON.parse(userJson);
-            empresaIdLocal = parsedUser.empresa_id;
+          const parsedUser = YaseSession.getUnitUser();
+          if (parsedUser) {
+            empresaIdLocal = YaseSession.getUnitEmpresaId();
             usuarioLogadoId = parsedUser.id;
           }
         } catch (e) {
@@ -1170,20 +1160,11 @@
 
         if (!codigo || !senha) return;
 
-        let empresaIdLocal = null;
-        try {
-          const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-          if (userJson) {
-            const parsedUser = JSON.parse(userJson);
-            empresaIdLocal = parsedUser.empresa_id;
-          }
-        } catch (e) {
-          console.error("Erro ao ler dados da sessão:", e);
-        }
+        const empresaIdLocal = YaseSession.getUnitEmpresaId();
 
         if (!empresaIdLocal) {
           alert("Sessão expirada. Faça login novamente.");
-          window.location.replace('index.html');
+          await YaseSession.logout(_supabaseClient, { portal: "unit", redirectTo: "login.html" });
           return;
         }
 
@@ -1199,6 +1180,9 @@
           });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error || "Credenciais inválidas.");
+          if (String(result.company?.id || "") !== String(empresaIdLocal)) {
+            throw new Error("O operador informado não pertence à unidade ativa.");
+          }
           const { error: sessionError } = await _supabaseClient.auth.setSession(result.session);
           if (sessionError) throw sessionError;
           const data = result.user;
@@ -1218,9 +1202,7 @@
             displayElement.innerText = data.nome_completo.toUpperCase();
           }
 
-          localStorage.setItem("yase_user", JSON.stringify(data));
-          localStorage.setItem("yase_colab", JSON.stringify(data));
-          localStorage.setItem("nome_operador", data.nome_completo);
+          YaseSession.updateUnitOperator(data, empresaIdLocal);
 
           window.nomeOperadorLogado = data.nome_completo;
 
@@ -1242,33 +1224,33 @@
       // 8. INICIALIZAÇÃO DA PÁGINA
       // ==========================================
       document.addEventListener("DOMContentLoaded", async () => {
+        const auth = await YaseSession.requireTenantSession(_supabase, {
+          portal: "unit",
+          loginUrl: "login.html",
+        });
+        if (!auth) return;
+
         carregarOS();
 
-        const userJson = localStorage.getItem('yase_user') || localStorage.getItem('yase_colab');
-        if (userJson) {
-          try {
-            const user = JSON.parse(userJson);
-            
-            const displayElement = document.getElementById("nome-operador-logado");
-            if (displayElement && user.nome_completo) {
-              displayElement.innerText = user.nome_completo.toUpperCase();
-            }
-
-            if (user.empresa_id) {
-              const { data: empData } = await _supabase
-                .from('empresas')
-                .select('nome_fantasia')
-                .eq('id', user.empresa_id)
-                .single();
-
-              const unidadeElement = document.getElementById("nome-unidade-logada");
-              if (unidadeElement && empData?.nome_fantasia) {
-                unidadeElement.innerText = empData.nome_fantasia.toUpperCase();
-              }
-            }
-          } catch (e) {
-            console.error("Erro ao carregar dados do usuário/empresa:", e);
+        const user = auth.user;
+        try {
+          const displayElement = document.getElementById("nome-operador-logado");
+          if (displayElement && user.nome_completo) {
+            displayElement.innerText = user.nome_completo.toUpperCase();
           }
+
+          const { data: empData } = await _supabase
+            .from('empresas')
+            .select('nome_fantasia')
+            .eq('id', auth.empresaId)
+            .single();
+
+          const unidadeElement = document.getElementById("nome-unidade-logada");
+          if (unidadeElement && empData?.nome_fantasia) {
+            unidadeElement.innerText = empData.nome_fantasia.toUpperCase();
+          }
+        } catch (e) {
+          console.error("Erro ao carregar dados do usuário/empresa:", e);
         }
       });
     </script>

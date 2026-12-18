@@ -1267,11 +1267,20 @@ async function gerarAnexoP() {
       return true;
     });
 
-    // Selos inutilizados sempre calculados com base no período selecionado
+    // Selos inutilizados sempre calculados com base no filtro/período selecionado
     const itensInutilizados = todosItens.filter((item) => {
       if (!ehItemInutilizado(item)) return false;
       const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
       const dataItem = obterDataReferenciaItem(item, osHeader, params.filtroPor);
+
+      if (params.filtroPor === "numero_selo" && (seloDeNum !== null || seloAteNum !== null)) {
+        const numSelo = extrairNumeroSelo(item);
+        if (numSelo === null) return false;
+        if (seloDeNum !== null && numSelo < seloDeNum) return false;
+        if (seloAteNum !== null && numSelo > seloAteNum) return false;
+        return true;
+      }
+
       if (params.dataDe && (!dataItem || dataItem < params.dataDe)) return false;
       if (params.dataAte && (!dataItem || dataItem > params.dataAte)) return false;
       return true;

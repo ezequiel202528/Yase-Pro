@@ -429,12 +429,24 @@
               placeholder="Cód. Cliente"
               class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white font-bold outline-none focus:ring-1 ring-indigo-500"
             />
-            <input
-              type="text"
+            <select
               id="add_mes_ref"
-              value="MARÇO"
               class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white font-bold uppercase outline-none focus:ring-1 ring-indigo-500"
-            />
+            >
+              <option value="">Mês Ref...</option>
+              <option value="JANEIRO">JANEIRO</option>
+              <option value="FEVEREIRO">FEVEREIRO</option>
+              <option value="MARÇO">MARÇO</option>
+              <option value="ABRIL">ABRIL</option>
+              <option value="MAIO">MAIO</option>
+              <option value="JUNHO">JUNHO</option>
+              <option value="JULHO">JULHO</option>
+              <option value="AGOSTO">AGOSTO</option>
+              <option value="SETEMBRO">SETEMBRO</option>
+              <option value="OUTUBRO">OUTUBRO</option>
+              <option value="NOVEMBRO">NOVEMBRO</option>
+              <option value="DEZEMBRO">DEZEMBRO</option>
+            </select>
           </div>
           <input
             type="text"
@@ -702,19 +714,11 @@
                 </td>
                 <td class="text-right pr-4">
                     <div class="flex items-center justify-end gap-2">
-                        
-                        <button onclick="visualizarItens('${os.numero_os}')" class="w-8 h-8 flex items-center justify-center btn-visualizar rounded-lg transition-all" title="Espiar Itens">
-                            <i class="fa-solid fa-eye text-[10px]"></i>
-                        </button>
-
                         ${
                           isAberta
                             ? `
                             <button onclick="solicitarSenhaGerente('${os.id}', 'ENCERRAR')" class="w-8 h-8 flex items-center justify-center bg-green-500/10 text-green-500 border border-green-500/20 rounded-lg hover:bg-green-500 hover:text-white" title="Encerrar OS">
                                 <i class="fa-solid fa-check text-[10px]"></i>
-                            </button>
-                            <button onclick="abrirModalDesmembrar('${os.id}', '${os.numero_os}')" class="w-8 h-8 flex items-center justify-center bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-lg hover:bg-amber-500 hover:text-slate-900" title="Desmembrar">
-                                <i class="fa-solid fa-scissors text-[10px]"></i>
                             </button>
                             <button onclick="editarOS('${os.id}', '${os.numero_os}')" class="w-8 h-8 flex items-center justify-center bg-blue-500/10 text-blue-500 border border-blue-500/20 rounded-lg hover:bg-blue-500 hover:text-white" title="Editar">
                                 <i class="fa-solid fa-pen text-[10px]"></i>
@@ -845,6 +849,7 @@
         document.getElementById("add_numero_os").value = "";
         document.getElementById("add_numero_os").disabled = false;
         document.getElementById("add_cod_cliente").value = "";
+        document.getElementById("add_mes_ref").value = "";
         document.getElementById("add_nome_cliente").value = "";
         document
           .getElementById("modalNovaOS")
@@ -864,7 +869,7 @@
         document.getElementById("add_numero_os").disabled = true;
         document.getElementById("add_cod_cliente").value = os.cod_cliente;
         document.getElementById("add_nome_cliente").value = os.cliente;
-        document.getElementById("add_mes_ref").value = os.mes_referencia;
+        document.getElementById("add_mes_ref").value = String(os.mes_referencia || "").toUpperCase();
         document
           .getElementById("modalNovaOS")
           .classList.replace("hidden", "flex");
@@ -883,18 +888,23 @@
           return;
         }
         const idEdicao = document.getElementById("edit_os_id").value;
+        const numeroOsVal = String(document.getElementById("add_numero_os").value || "").trim();
+        const mesRefVal = String(document.getElementById("add_mes_ref").value || "").trim().toUpperCase();
+        const clienteVal = String(document.getElementById("add_nome_cliente").value || "").trim().toUpperCase();
+
+        if (!numeroOsVal || !mesRefVal || !clienteVal) {
+          alert("Preencha o Número da OS, o Mês de Referência e o Nome do Cliente.");
+          return;
+        }
+
         const payload = {
           empresa_id: empresaId,
-          numero_os: String(document.getElementById("add_numero_os").value),
+          numero_os: numeroOsVal,
           cod_cliente: parseInt(
             document.getElementById("add_cod_cliente").value,
-          ),
-          cliente: document
-            .getElementById("add_nome_cliente")
-            .value.toUpperCase(),
-          mes_referencia: document
-            .getElementById("add_mes_ref")
-            .value.toUpperCase(),
+          ) || 0,
+          cliente: clienteVal,
+          mes_referencia: mesRefVal,
         };
 
         let res;

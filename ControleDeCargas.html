@@ -184,8 +184,9 @@
       }
       #modalCarga,
       #modalAssinatura,
-      #modalDetalhesCarga {
-        background-color: rgba(11, 15, 25, 0.8);
+      #modalDetalhesCarga,
+      #modalVincularAvulsos {
+        background-color: rgba(11, 15, 25, 0.85);
         backdrop-filter: blur(12px);
       }
       .custom-scroll::-webkit-scrollbar {
@@ -429,6 +430,17 @@
               class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3.5 py-3 rounded-xl text-xs font-bold transition-all border border-white/10 flex items-center justify-center"
             >
               <i class="fa-solid fa-rotate-right"></i>
+            </button>
+
+            <!-- Botão Avulsos p/ Vincular -->
+            <button
+              type="button"
+              onclick="abrirModalVincularAvulsos()"
+              class="bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 px-4 py-3 rounded-xl text-xs font-black shadow-lg flex items-center gap-2 transition-all active:scale-95 uppercase tracking-wider whitespace-nowrap"
+            >
+              <i class="fa-solid fa-flag text-emerald-400"></i>
+              <span>Avulsos p/ Vincular</span>
+              <span id="badgeAvulsosHeader" class="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">0</span>
             </button>
 
             <!-- Botão Nova Carga -->
@@ -696,14 +708,33 @@
           <div>
             <label
               class="block text-[11px] font-bold text-slate-400 uppercase mb-1"
-              >Vendedor Responsável</label
+              >Origem / Vendedor Responsável</label
             >
             <select
               id="selectVendedorModal"
+              onchange="aoAlterarOrigemCargaModal()"
               class="input-yase w-full h-11 px-3 rounded-xl text-xs"
             >
               <option value="">Selecione o vendedor...</option>
+              <option value="__AVULSO__" data-nome="Lançamento Avulso / Balcão">🛒 Lançar Avulsamente (Oficina / Balcão)</option>
             </select>
+          </div>
+
+          <div
+            id="avisoModoAvulsoModal"
+            class="hidden p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl space-y-2.5"
+          >
+            <div class="text-[11px] text-amber-200 leading-relaxed">
+              <strong class="text-amber-400 uppercase block mb-0.5">🛒 Lançamento Avulso selecionado</strong>
+              Você pode gerar uma carga avulsa abaixo (mesmo sem cliente fixo) ou ir direto ao <strong>Rastreio Full</strong> para lançar avulsamente e vincular os clientes depois.
+            </div>
+            <button
+              type="button"
+              onclick="irLancarAvulsoRastreio()"
+              class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2 rounded-xl text-[11px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+            >
+              <i class="fa-solid fa-barcode"></i> Ir Lançar Avulso no Rastreio Full
+            </button>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -748,13 +779,18 @@
                 class="input-yase flex-1 h-10 px-3 rounded-xl text-xs"
               >
                 <option value="">Escolha o Modelo</option>
+                <option value="Lançamento Avulso (Mix Livre)">🛒 Lançamento Avulso (Mix Livre)</option>
                 <option value="PQS 4kg (ABC)">PQS 4kg (ABC)</option>
                 <option value="PQS 6kg (ABC)">PQS 6kg (ABC)</option>
                 <option value="PQS 12kg (ABC)">PQS 12kg (ABC)</option>
+                <option value="PQS 4kg (BC)">PQS 4kg (BC)</option>
+                <option value="PQS 6kg (BC)">PQS 6kg (BC)</option>
+                <option value="PQS 12kg (BC)">PQS 12kg (BC)</option>
                 <option value="Água Pressurizada 10L">
                   Água Pressurizada 10L
                 </option>
                 <option value="CO2 4kg">CO2 4kg</option>
+                <option value="CO2 6kg">CO2 6kg</option>
               </select>
               <input
                 type="number"
@@ -789,10 +825,233 @@
 
             <button
               type="button"
+              id="btnFinalizarNovaCargaModal"
               onclick="salvarNovaCargaOficina()"
               class="w-full mt-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider transition-all shadow-lg shadow-amber-500/20"
             >
               Finalizar e Gerar Carga
+            </button>
+          </div>
+          <button
+            type="button"
+            id="btnGerarAvulsaRapidaModal"
+            onclick="salvarNovaCargaOficina()"
+            class="hidden w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider transition-all shadow-lg shadow-indigo-600/20"
+          >
+            Gerar Demanda Avulsa Agora
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE VINCULAÇÃO DE EXTINTORES AVULSOS (BASEADO NO MODELO CADEX043D) -->
+    <div
+      id="modalVincularAvulsos"
+      class="fixed inset-0 z-50 hidden flex items-center justify-center p-2 md:p-4"
+    >
+      <div class="glass-card w-full max-w-[96vw] xl:max-w-7xl max-h-[94vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-white/10">
+        <!-- Cabeçalho -->
+        <div class="px-5 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-900/80">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+              <i class="fa-solid fa-flag"></i>
+            </div>
+            <div>
+              <h2 class="font-black text-sm uppercase tracking-wider text-white">
+                Vinculação de Clientes x Extintores Avulsos
+              </h2>
+              <p class="text-[11px] text-slate-400">
+                Extintores lançados avulsamente no Rastreio Full sem cliente/carga vinculada. Clique na linha para marcar com a bandeirinha e vincule ao cliente abaixo.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              onclick="carregarExtintoresAvulsos()"
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/10 flex items-center gap-1.5"
+            >
+              <i class="fa-solid fa-rotate"></i> Atualizar Tela
+            </button>
+            <button
+              type="button"
+              onclick="fecharModalVincularAvulsos()"
+              class="text-slate-400 hover:text-white px-2.5 py-2 rounded-xl bg-slate-800 border border-white/10"
+            >
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros -->
+        <div class="px-5 py-3 border-b border-white/10 bg-slate-950/60 space-y-2.5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Selo DE</label>
+              <input type="text" id="filtroAvulsoSeloDe" oninput="aplicarFiltrosAvulsos()" placeholder="Ex: 34000" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Selo ATÉ</label>
+              <input type="text" id="filtroAvulsoSeloAte" oninput="aplicarFiltrosAvulsos()" placeholder="Ex: 35000" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Código de Barras</label>
+              <input type="text" id="filtroAvulsoCodBarras" oninput="aplicarFiltrosAvulsos()" placeholder="Cód. Barras" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Número Cilindro</label>
+              <input type="text" id="filtroAvulsoCilindro" oninput="aplicarFiltrosAvulsos()" placeholder="Nº Cilindro" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Patrimônio</label>
+              <input type="text" id="filtroAvulsoPatrimonio" oninput="aplicarFiltrosAvulsos()" placeholder="Nº Patrimônio" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Número OS</label>
+              <input type="text" id="filtroAvulsoOS" oninput="aplicarFiltrosAvulsos()" placeholder="Nº OS" class="input-yase w-full px-2.5 py-1.5 rounded-lg text-xs" />
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Tipo</label>
+              <select id="filtroAvulsoTipo" onchange="aplicarFiltrosAvulsos()" class="input-yase w-full px-2 py-1.5 rounded-lg text-xs">
+                <option value="">Todos</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Capacidade</label>
+              <select id="filtroAvulsoCap" onchange="aplicarFiltrosAvulsos()" class="input-yase w-full px-2 py-1.5 rounded-lg text-xs">
+                <option value="">Todas</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Próx. Recarga De:</span>
+                <input type="date" id="filtroAvulsoRecargaDe" onchange="aplicarFiltrosAvulsos()" class="input-yase px-2 py-1 rounded-lg text-xs" />
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Até:</span>
+                <input type="date" id="filtroAvulsoRecargaAte" onchange="aplicarFiltrosAvulsos()" class="input-yase px-2 py-1 rounded-lg text-xs" />
+              </div>
+              <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="filtroAvulsoSemSelo" checked onchange="aplicarFiltrosAvulsos()" class="rounded bg-slate-800 border-slate-600 text-amber-500" />
+                <span>Most. sem Selo</span>
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="aplicarFiltrosAvulsos()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+                Buscar
+              </button>
+              <button type="button" onclick="limparFiltrosAvulsos()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold border border-white/10">
+                Limpar Filtro
+              </button>
+              <button type="button" onclick="marcarTodosAvulsos(true)" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
+                <i class="fa-solid fa-flag mr-1"></i> Marcar Todos
+              </button>
+              <button type="button" onclick="marcarTodosAvulsos(false)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-bold border border-white/10">
+                Desmarcar Todos
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabela Principal -->
+        <div class="flex-1 overflow-auto bg-slate-950/40 min-h-[240px]">
+          <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+            <thead class="bg-slate-900 sticky top-0 z-10 border-b border-white/10 text-[10px] uppercase font-black text-slate-400">
+              <tr>
+                <th class="p-2.5 w-10 text-center" title="Selecionado">Sel.</th>
+                <th class="p-2.5">Número OS</th>
+                <th class="p-2.5">Seq. OS</th>
+                <th class="p-2.5">Num. Cilindro</th>
+                <th class="p-2.5">Ano</th>
+                <th class="p-2.5">Fabricante</th>
+                <th class="p-2.5">Tipo</th>
+                <th class="p-2.5">Capac.</th>
+                <th class="p-2.5">Cód. Barras</th>
+                <th class="p-2.5">Nº Patrimônio</th>
+                <th class="p-2.5">Próx. Recarga</th>
+                <th class="p-2.5">Reteste</th>
+                <th class="p-2.5 text-right">Selo</th>
+                <th class="p-2.5 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tabelaAvulsosVinculoBody" class="divide-y divide-slate-800/80 text-slate-200">
+              <tr>
+                <td colspan="14" class="p-8 text-center text-slate-400">Carregando extintores sem vínculo...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Rodapé igual à barra inferior do CADEX043D -->
+        <div class="p-4 border-t border-white/10 bg-slate-900/90 grid grid-cols-1 lg:grid-cols-[290px_1fr_430px] gap-4 items-center">
+          <!-- Resumo Quantidade / Tipo / Capacidade -->
+          <div class="rounded-xl border border-white/10 bg-slate-950/70 overflow-hidden max-h-36 overflow-y-auto custom-scroll">
+            <table class="w-full text-left text-[11px] border-collapse">
+              <thead class="bg-slate-800 text-slate-300 font-bold uppercase text-[9px] sticky top-0">
+                <tr>
+                  <th class="px-2.5 py-1.5 text-center">Qtd.</th>
+                  <th class="px-2.5 py-1.5">Tipo</th>
+                  <th class="px-2.5 py-1.5">Capacidade</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaResumoAvulsosBody" class="divide-y divide-slate-800 text-slate-300">
+                <tr>
+                  <td colspan="3" class="px-2.5 py-3 text-center text-slate-500">Sem itens</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Status e Contador Selecionados -->
+          <div class="flex flex-col items-center justify-center text-center space-y-2">
+            <div class="flex items-center gap-4 text-[11px] font-bold">
+              <span class="flex items-center gap-1.5 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Aprovado</span>
+              <span class="flex items-center gap-1.5 text-purple-400"><span class="w-2.5 h-2.5 rounded-sm bg-purple-500 inline-block"></span> Novo</span>
+              <span class="flex items-center gap-1.5 text-red-400"><span class="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span> Reprovado</span>
+            </div>
+            <div class="text-sm font-black text-slate-200">
+              Total extintores Selecionado:
+              <span id="qtdAvulsosSelecionados" class="text-red-400 text-base mx-1">0</span>
+              de
+              <span id="qtdAvulsosFiltrados" class="text-amber-400 text-base ml-1">0</span>
+            </div>
+          </div>
+
+          <!-- Destino Cliente / Demanda + Vincular -->
+          <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Vincular ao Cliente / Carga</span>
+              <select id="modoDestinoVinculo" onchange="alternarModoDestinoVinculo()" class="bg-slate-900 border border-white/10 text-amber-300 text-[10px] font-bold rounded-lg px-2 py-1 outline-none">
+                <option value="NOVA">Criar Nova Carga / Cliente</option>
+                <option value="EXISTENTE">Vincular a Carga Existente</option>
+              </select>
+            </div>
+
+            <div id="boxVinculoNovaCarga" class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px] gap-2">
+              <input type="text" id="inputClienteVinculoAvulso" placeholder="Nome do Cliente / Destino *" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
+              <input type="text" id="inputNFVinculoAvulso" placeholder="NF (Opcional)" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
+              <select id="selectStatusVinculoAvulso" class="input-yase px-2 py-2 rounded-lg text-xs">
+                <option value="concluido">Finalizada</option>
+                <option value="pendente">Pendente</option>
+              </select>
+            </div>
+
+            <div id="boxVinculoCargaExistente" class="hidden">
+              <select id="selectDemandaDestinoVinculo" class="input-yase w-full px-2.5 py-2 rounded-lg text-xs">
+                <option value="">Selecione a carga/cliente...</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onclick="vincularExtintoresSelecionados()"
+              class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20"
+            >
+              <i class="fa-solid fa-flag"></i> Vincular Selecionados
             </button>
           </div>
         </div>
@@ -900,9 +1159,17 @@
         await carregarDadosEmpresa();
         await carregarDemandasDoSupabase();
         await carregarVendedoresModal();
+        await atualizarContadorAvulsosHeader();
 
         // ⚡ ATIVA O TEMPO REAL AQUI
         configurarRealtimeCargas();
+
+        // Abre automaticamente o painel de vinculação de avulsos quando encaminhado do Rastreio Full
+        const paramsUrl = new URLSearchParams(window.location.search);
+        if (paramsUrl.get("abrirAvulsos") === "1") {
+          const osParam = paramsUrl.get("os") || "";
+          await abrirModalVincularAvulsos(osParam);
+        }
       });
 
       async function carregarDadosEmpresa() {
@@ -1570,6 +1837,14 @@
         document.getElementById("modalCarga").classList.add("hidden");
         itensModalTemp = [];
         document.getElementById("containerResumoModal").classList.add("hidden");
+        document.getElementById("avisoModoAvulsoModal")?.classList.add("hidden");
+        document.getElementById("btnGerarAvulsaRapidaModal")?.classList.add("hidden");
+        const inputNf = document.getElementById("inputNFModal");
+        const inputCli = document.getElementById("inputLocalDestinoModal");
+        const selectVend = document.getElementById("selectVendedorModal");
+        if (inputNf) inputNf.value = "";
+        if (inputCli) inputCli.value = "";
+        if (selectVend) selectVend.value = "";
       }
 
       function pertenceAEmpresaLogada(registro) {
@@ -1592,11 +1867,30 @@
         return matchId || matchCnpj;
       }
 
+      function aoAlterarOrigemCargaModal() {
+        const select = document.getElementById("selectVendedorModal");
+        const avisoAvulso = document.getElementById("avisoModoAvulsoModal");
+        const btnAvulsaRapida = document.getElementById("btnGerarAvulsaRapidaModal");
+        const ehAvulso = select?.value === "__AVULSO__";
+
+        if (avisoAvulso) avisoAvulso.classList.toggle("hidden", !ehAvulso);
+        if (btnAvulsaRapida) {
+          const temItens = itensModalTemp.length > 0;
+          btnAvulsaRapida.classList.toggle("hidden", !ehAvulso || temItens);
+        }
+      }
+
+      function irLancarAvulsoRastreio() {
+        window.location.href = "Rastreio_Full.html?modo=avulso";
+      }
+
       async function carregarVendedoresModal() {
         const select = document.getElementById("selectVendedorModal");
         if (!select) return;
 
-        select.innerHTML = '<option value="">Selecione o vendedor...</option>';
+        select.innerHTML =
+          '<option value="">Selecione o vendedor...</option>' +
+          '<option value="__AVULSO__" data-nome="Lançamento Avulso / Balcão">🛒 Lançar Avulsamente (Oficina / Balcão)</option>';
 
         try {
           if (!cnpjEmpresaLogada && !empresaIdLogada) {
@@ -1666,8 +1960,12 @@
           unicos.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
           if (unicos.length === 0) {
-            select.innerHTML =
-              '<option value="">Nenhum vendedor cadastrado para este CNPJ</option>';
+            const optVazio = document.createElement("option");
+            optVazio.value = "";
+            optVazio.disabled = true;
+            optVazio.textContent = "Nenhum vendedor cadastrado para este CNPJ";
+            select.appendChild(optVazio);
+            aoAlterarOrigemCargaModal();
             return;
           }
 
@@ -1678,6 +1976,7 @@
             opt.textContent = v.nome;
             select.appendChild(opt);
           });
+          aoAlterarOrigemCargaModal();
         } catch (err) {
           console.error("Erro ao carregar vendedores:", err);
           mostrarToast("Erro ao carregar vendedores do CNPJ.", "erro");
@@ -1707,11 +2006,12 @@
           return;
         }
         container.classList.remove("hidden");
+        aoAlterarOrigemCargaModal();
         itensModalTemp.forEach((item, index) => {
           lista.innerHTML += `
             <div class="flex items-center justify-between bg-slate-900 border border-white/5 px-3 py-2 rounded-xl text-xs">
               <span class="text-white font-medium">${item.qtd}x ${item.tipo}</span>
-              <button type="button" onclick="itensModalTemp.splice(${index},1);renderizarResumoModal();" class="text-red-400 hover:text-red-300 font-bold">Remover</button>
+              <button type="button" onclick="itensModalTemp.splice(${index},1);renderizarResumoModal();aoAlterarOrigemCargaModal();" class="text-red-400 hover:text-red-300 font-bold">Remover</button>
             </div>
           `;
         });
@@ -1720,16 +2020,39 @@
       async function salvarNovaCargaOficina() {
         const select = document.getElementById("selectVendedorModal");
         const opt = select.options[select.selectedIndex];
-        const vendedorId = select.value;
+        const vendedorValor = select.value;
+        const ehAvulso =
+          vendedorValor === "__AVULSO__" ||
+          itensModalTemp.some((i) => String(i.tipo).includes("Avulso"));
+        const vendedorId =
+          vendedorValor && vendedorValor !== "__AVULSO__" ? vendedorValor : null;
         const vendedorNome = opt
-          ? opt.getAttribute("data-nome")
+          ? opt.getAttribute("data-nome") || "Oficina / Interno"
           : "Oficina / Interno";
-        const nf = document.getElementById("inputNFModal").value.trim();
-        const cliente = document
+        let nf = document.getElementById("inputNFModal").value.trim();
+        let cliente = document
           .getElementById("inputLocalDestinoModal")
           .value.trim();
+        let itensParaSalvar = [...itensModalTemp];
 
-        if (!nf || !cliente || itensModalTemp.length === 0) {
+        if (ehAvulso) {
+          if (!nf) {
+            const agora = new Date();
+            const dd = String(agora.getDate()).padStart(2, "0");
+            const mm = String(agora.getMonth() + 1).padStart(2, "0");
+            const hh = String(agora.getHours()).padStart(2, "0");
+            const mi = String(agora.getMinutes()).padStart(2, "0");
+            nf = `AVULSO-${dd}${mm}-${hh}${mi}`;
+          }
+          if (!cliente) {
+            cliente = "A VINCULAR (AVULSO)";
+          }
+          if (itensParaSalvar.length === 0) {
+            itensParaSalvar = [{ tipo: "Lançamento Avulso (Mix Livre)", qtd: 1 }];
+          }
+        }
+
+        if (!nf || !cliente || itensParaSalvar.length === 0) {
           return mostrarToast(
             "Preencha a NF, o cliente e adicione itens.",
             "erro",
@@ -1746,18 +2069,22 @@
           const { error } = await sb.from("cargas_demandas").insert([
             {
               empresa_id: empresaIdLogada,
-              vendedor_id: vendedorId || null,
+              vendedor_id: vendedorId,
               vendedor_nome: vendedorNome,
               nota_fiscal: nf,
               cliente: cliente,
-              itens: itensModalTemp,
+              itens: itensParaSalvar,
               status: "pendente",
               data_criacao: new Date().toISOString(),
             },
           ]);
 
           if (error) throw error;
-          mostrarToast("Carga criada com sucesso!");
+          mostrarToast(
+            ehAvulso
+              ? "Demanda avulsa criada com sucesso!"
+              : "Carga criada com sucesso!",
+          );
           fecharModalCarga();
           await carregarDemandasDoSupabase();
         } catch (err) {
@@ -1780,7 +2107,515 @@
         setTimeout(() => toast.remove(), 3500);
       }
 
-      // ESCUTA ALTERAÇÕES EM TEMPO REAL NO KANBAN
+      // =========================================================================
+      // VINCULAÇÃO DE EXTINTORES AVULSOS (SEM VÍNCULO COM CLIENTE/CARGA)
+      // =========================================================================
+      let todosExtintoresAvulsos = [];
+      let avulsosFiltrados = [];
+      let avulsosSelecionadosIds = new Set();
+
+      function escaparHtmlTexto(valor) {
+        return String(valor ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }[c]));
+      }
+
+      function formatarDataSimplesBR(valor) {
+        if (!valor) return "";
+        const s = String(valor).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+          const [ano, mes, dia] = s.slice(0, 10).split("-");
+          return `${dia}/${mes}/${ano}`;
+        }
+        return s;
+      }
+
+      async function atualizarContadorAvulsosHeader() {
+        const badge = document.getElementById("badgeAvulsosHeader");
+        if (!badge || !empresaIdLogada) return;
+        try {
+          const { count, error } = await sb
+            .from("itens_os")
+            .select("id", { count: "exact", head: true })
+            .eq("empresa_id", empresaIdLogada)
+            .is("carga_id", null);
+
+          if (error) throw error;
+          const total = count || 0;
+          badge.textContent = String(total);
+          badge.className =
+            total > 0
+              ? "px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black"
+              : "px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black";
+        } catch (err) {
+          console.warn("Não foi possível atualizar contador de avulsos:", err);
+        }
+      }
+
+      async function abrirModalVincularAvulsos(osPreFiltro = "") {
+        const modal = document.getElementById("modalVincularAvulsos");
+        if (!modal) return;
+        modal.classList.remove("hidden");
+
+        if (osPreFiltro) {
+          const inputOs = document.getElementById("filtroAvulsoOS");
+          if (inputOs) inputOs.value = osPreFiltro;
+        }
+
+        preencherSelectDemandasDestino();
+        await carregarExtintoresAvulsos();
+      }
+
+      function fecharModalVincularAvulsos() {
+        document.getElementById("modalVincularAvulsos")?.classList.add("hidden");
+      }
+
+      function preencherSelectDemandasDestino() {
+        const select = document.getElementById("selectDemandaDestinoVinculo");
+        if (!select) return;
+        select.innerHTML = '<option value="">Selecione a carga/cliente...</option>';
+
+        (todasDemandas || []).forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = d.id;
+          const statusTxt = (d.status || "pendente").toUpperCase();
+          opt.textContent = `NF ${d.nota_fiscal || "S/N"} — ${d.cliente || "Sem Cliente"} (${statusTxt})`;
+          select.appendChild(opt);
+        });
+      }
+
+      function alternarModoDestinoVinculo() {
+        const modo = document.getElementById("modoDestinoVinculo")?.value || "NOVA";
+        document
+          .getElementById("boxVinculoNovaCarga")
+          ?.classList.toggle("hidden", modo !== "NOVA");
+        document
+          .getElementById("boxVinculoCargaExistente")
+          ?.classList.toggle("hidden", modo !== "EXISTENTE");
+      }
+
+      async function carregarExtintoresAvulsos() {
+        const tbody = document.getElementById("tabelaAvulsosVinculoBody");
+        if (tbody) {
+          tbody.innerHTML =
+            '<tr><td colspan="14" class="p-8 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i> Carregando extintores sem vínculo...</td></tr>';
+        }
+
+        try {
+          if (!empresaIdLogada) {
+            throw new Error("Unidade da sessão não identificada.");
+          }
+
+          const tamanhoPagina = 1000;
+          const listaBruta = [];
+          let offset = 0;
+
+          while (true) {
+            const { data, error } = await sb
+              .from("itens_os")
+              .select("*")
+              .eq("empresa_id", empresaIdLogada)
+              .is("carga_id", null)
+              .order("created_at", { ascending: false })
+              .range(offset, offset + tamanhoPagina - 1);
+
+            if (error) throw error;
+            const lote = data || [];
+            listaBruta.push(...lote);
+            if (lote.length < tamanhoPagina || listaBruta.length >= 3000) break;
+            offset += tamanhoPagina;
+          }
+
+          // Busca nomes de fabricantes em lote
+          const fabIds = Array.from(
+            new Set(listaBruta.map((i) => i.fabricante_id).filter(Boolean)),
+          );
+          const fabMap = new Map();
+          if (fabIds.length > 0) {
+            const { data: fabs } = await sb
+              .from("fabricantes")
+              .select("id, nome")
+              .in("id", fabIds);
+            (fabs || []).forEach((f) => fabMap.set(String(f.id), f.nome || ""));
+          }
+
+          todosExtintoresAvulsos = listaBruta.map((item, idx) => ({
+            ...item,
+            _seqVisual: idx + 1,
+            _fabricanteNome: (
+              fabMap.get(String(item.fabricante_id || "")) ||
+              item.fabricante ||
+              "-"
+            ).toUpperCase(),
+          }));
+
+          // Remove seleções que não existem mais na fila de avulsos
+          const idsDisponiveis = new Set(todosExtintoresAvulsos.map((i) => String(i.id)));
+          avulsosSelecionadosIds.forEach((id) => {
+            if (!idsDisponiveis.has(id)) avulsosSelecionadosIds.delete(id);
+          });
+
+          popularSelectsFiltrosAvulsos();
+          aplicarFiltrosAvulsos();
+          await atualizarContadorAvulsosHeader();
+        } catch (err) {
+          console.error("Erro ao carregar extintores avulsos:", err);
+          if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="14" class="p-8 text-center text-red-400">Erro ao carregar extintores: ${escaparHtmlTexto(err.message || "Falha")}</td></tr>`;
+          }
+        }
+      }
+
+      function popularSelectsFiltrosAvulsos() {
+        const selectTipo = document.getElementById("filtroAvulsoTipo");
+        const selectCap = document.getElementById("filtroAvulsoCap");
+        if (!selectTipo || !selectCap) return;
+
+        const tipoAtual = selectTipo.value;
+        const capAtual = selectCap.value;
+
+        const tipos = Array.from(
+          new Set(
+            todosExtintoresAvulsos
+              .map((i) => String(i.tipo_carga || "").trim())
+              .filter(Boolean),
+          ),
+        ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+        const caps = Array.from(
+          new Set(
+            todosExtintoresAvulsos
+              .map((i) => String(i.capacidade || "").trim())
+              .filter(Boolean),
+          ),
+        ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+        selectTipo.innerHTML = '<option value="">Todos</option>';
+        tipos.forEach((t) => {
+          const opt = document.createElement("option");
+          opt.value = t;
+          opt.textContent = t;
+          selectTipo.appendChild(opt);
+        });
+        selectTipo.value = tipos.includes(tipoAtual) ? tipoAtual : "";
+
+        selectCap.innerHTML = '<option value="">Todas</option>';
+        caps.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c;
+          opt.textContent = c;
+          selectCap.appendChild(opt);
+        });
+        selectCap.value = caps.includes(capAtual) ? capAtual : "";
+      }
+
+      function aplicarFiltrosAvulsos() {
+        const seloDeStr = document.getElementById("filtroAvulsoSeloDe")?.value.trim() || "";
+        const seloAteStr = document.getElementById("filtroAvulsoSeloAte")?.value.trim() || "";
+        const seloDe = seloDeStr ? Number.parseInt(seloDeStr.replace(/\D/g, ""), 10) : null;
+        const seloAte = seloAteStr ? Number.parseInt(seloAteStr.replace(/\D/g, ""), 10) : null;
+
+        const codBarras = (document.getElementById("filtroAvulsoCodBarras")?.value || "").trim().toLowerCase();
+        const cilindro = (document.getElementById("filtroAvulsoCilindro")?.value || "").trim().toLowerCase();
+        const patrimonio = (document.getElementById("filtroAvulsoPatrimonio")?.value || "").trim().toLowerCase();
+        const osNum = (document.getElementById("filtroAvulsoOS")?.value || "").trim().toLowerCase();
+        const tipo = (document.getElementById("filtroAvulsoTipo")?.value || "").trim();
+        const cap = (document.getElementById("filtroAvulsoCap")?.value || "").trim();
+        const recargaDe = document.getElementById("filtroAvulsoRecargaDe")?.value || "";
+        const recargaAte = document.getElementById("filtroAvulsoRecargaAte")?.value || "";
+        const mostrarSemSelo = document.getElementById("filtroAvulsoSemSelo")?.checked ?? true;
+
+        avulsosFiltrados = todosExtintoresAvulsos.filter((item) => {
+          const seloRaw = String(item.selo_inmetro ?? "").trim();
+          const seloNum = seloRaw ? Number.parseInt(seloRaw.replace(/\D/g, ""), 10) : null;
+
+          if (!mostrarSemSelo && !seloRaw) return false;
+          if (seloDe !== null && (seloNum === null || seloNum < seloDe)) return false;
+          if (seloAte !== null && (seloNum === null || seloNum > seloAte)) return false;
+
+          if (codBarras && !String(item.cod_barras || "").toLowerCase().includes(codBarras)) return false;
+          if (cilindro && !String(item.nr_cilindro || "").toLowerCase().includes(cilindro)) return false;
+          if (patrimonio && !String(item.num_patrimonio || "").toLowerCase().includes(patrimonio)) return false;
+          if (osNum && !String(item.os_number || "").toLowerCase().includes(osNum)) return false;
+          if (tipo && String(item.tipo_carga || "").trim() !== tipo) return false;
+          if (cap && String(item.capacidade || "").trim() !== cap) return false;
+
+          if (recargaDe || recargaAte) {
+            const recStr = String(item.prox_recarga || "").slice(0, 10);
+            if (!recStr) return false;
+            if (recargaDe && recStr < recargaDe) return false;
+            if (recargaAte && recStr > recargaAte) return false;
+          }
+
+          return true;
+        });
+
+        renderizarTabelaAvulsos();
+        renderizarResumoAvulsos();
+      }
+
+      function limparFiltrosAvulsos() {
+        [
+          "filtroAvulsoSeloDe",
+          "filtroAvulsoSeloAte",
+          "filtroAvulsoCodBarras",
+          "filtroAvulsoCilindro",
+          "filtroAvulsoPatrimonio",
+          "filtroAvulsoOS",
+          "filtroAvulsoTipo",
+          "filtroAvulsoCap",
+          "filtroAvulsoRecargaDe",
+          "filtroAvulsoRecargaAte",
+        ].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        const chk = document.getElementById("filtroAvulsoSemSelo");
+        if (chk) chk.checked = true;
+        aplicarFiltrosAvulsos();
+      }
+
+      function toggleSelecaoAvulso(id) {
+        const idStr = String(id);
+        if (avulsosSelecionadosIds.has(idStr)) {
+          avulsosSelecionadosIds.delete(idStr);
+        } else {
+          avulsosSelecionadosIds.add(idStr);
+        }
+        renderizarTabelaAvulsos();
+        renderizarResumoAvulsos();
+      }
+
+      function marcarTodosAvulsos(selecionar) {
+        if (selecionar) {
+          avulsosFiltrados.forEach((item) => avulsosSelecionadosIds.add(String(item.id)));
+        } else {
+          avulsosFiltrados.forEach((item) => avulsosSelecionadosIds.delete(String(item.id)));
+        }
+        renderizarTabelaAvulsos();
+        renderizarResumoAvulsos();
+      }
+
+      function renderizarTabelaAvulsos() {
+        const tbody = document.getElementById("tabelaAvulsosVinculoBody");
+        if (!tbody) return;
+
+        const selecionadosVisiveis = avulsosFiltrados.filter((i) =>
+          avulsosSelecionadosIds.has(String(i.id)),
+        ).length;
+
+        const elSel = document.getElementById("qtdAvulsosSelecionados");
+        const elTot = document.getElementById("qtdAvulsosFiltrados");
+        if (elSel) elSel.textContent = String(avulsosSelecionadosIds.size);
+        if (elTot) elTot.textContent = String(avulsosFiltrados.length);
+
+        if (avulsosFiltrados.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="14" class="p-8 text-center text-slate-400">Nenhum extintor avulso aguardando vinculação para este filtro.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = avulsosFiltrados
+          .map((item, idx) => {
+            const idStr = String(item.id);
+            const marcado = avulsosSelecionadosIds.has(idStr);
+            const statusUpper = String(item.status_servico || item.status || "APROVADO").toUpperCase();
+            const seloExibir =
+              item.selo_inmetro !== null && item.selo_inmetro !== undefined && item.selo_inmetro !== ""
+                ? `${item.prefixo_selo ? item.prefixo_selo + "-" : ""}${item.selo_inmetro}`
+                : "";
+
+            const badgeStatus =
+              statusUpper === "NOVO"
+                ? '<span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[9px] font-black">NOVO</span>'
+                : statusUpper.includes("REPROV") || statusUpper === "INUTILIZADO"
+                  ? '<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/30 text-[9px] font-black">REPROV</span>'
+                  : '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-black">APROV</span>';
+
+            const rowClasses = marcado
+              ? "bg-emerald-500/15 hover:bg-emerald-500/20 text-white"
+              : idx % 2 === 0
+                ? "bg-slate-950/30 hover:bg-slate-800/60"
+                : "bg-slate-900/40 hover:bg-slate-800/60";
+
+            const flagHtml = marcado
+              ? '<i class="fa-solid fa-flag text-emerald-400 text-sm drop-shadow"></i>'
+              : '<i class="fa-regular fa-flag text-slate-600 group-hover:text-slate-400 text-xs"></i>';
+
+            return `
+              <tr onclick="toggleSelecaoAvulso('${escaparHtmlTexto(idStr)}')" class="group cursor-pointer transition-colors ${rowClasses}">
+                <td class="p-2 text-center border-r border-slate-800/70">${flagHtml}</td>
+                <td class="p-2 font-bold text-indigo-300">${escaparHtmlTexto(item.os_number || "-")}</td>
+                <td class="p-2 text-slate-400">${item._seqVisual}</td>
+                <td class="p-2 font-bold text-white">${escaparHtmlTexto(item.nr_cilindro || "-")}</td>
+                <td class="p-2 text-slate-300">${escaparHtmlTexto(item.ano_fab || "-")}</td>
+                <td class="p-2 text-slate-300">${escaparHtmlTexto(item._fabricanteNome)}</td>
+                <td class="p-2 font-semibold text-amber-300">${escaparHtmlTexto(item.tipo_carga || "-")}</td>
+                <td class="p-2 text-slate-200">${escaparHtmlTexto(item.capacidade || "-")}</td>
+                <td class="p-2 text-slate-400 font-mono text-[11px]">${escaparHtmlTexto(item.cod_barras || "-")}</td>
+                <td class="p-2 text-slate-300">${escaparHtmlTexto(item.num_patrimonio || "")}</td>
+                <td class="p-2 text-slate-300">${escaparHtmlTexto(formatarDataSimplesBR(item.prox_recarga))}</td>
+                <td class="p-2 text-slate-300">${escaparHtmlTexto(item.prox_reteste || "")}</td>
+                <td class="p-2 text-right font-black text-amber-400">${escaparHtmlTexto(seloExibir)}</td>
+                <td class="p-2 text-center">${badgeStatus}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      function renderizarResumoAvulsos() {
+        const tbody = document.getElementById("tabelaResumoAvulsosBody");
+        if (!tbody) return;
+
+        const base =
+          avulsosSelecionadosIds.size > 0
+            ? todosExtintoresAvulsos.filter((i) => avulsosSelecionadosIds.has(String(i.id)))
+            : avulsosFiltrados;
+
+        if (base.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="3" class="px-2.5 py-3 text-center text-slate-500">Sem itens</td></tr>';
+          return;
+        }
+
+        const grupos = new Map();
+        base.forEach((item) => {
+          const tipo = String(item.tipo_carga || "-").trim();
+          const cap = String(item.capacidade || "-").trim();
+          const chave = `${tipo}|||${cap}`;
+          grupos.set(chave, (grupos.get(chave) || 0) + 1);
+        });
+
+        tbody.innerHTML = Array.from(grupos.entries())
+          .sort((a, b) => b[1] - a[1])
+          .map(([chave, qtd]) => {
+            const [tipo, cap] = chave.split("|||");
+            return `
+              <tr>
+                <td class="px-2.5 py-1 text-center font-black text-amber-400">${qtd}</td>
+                <td class="px-2.5 py-1 font-bold text-white">${escaparHtmlTexto(tipo)}</td>
+                <td class="px-2.5 py-1 text-slate-300">${escaparHtmlTexto(cap)}</td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      async function vincularExtintoresSelecionados() {
+        if (avulsosSelecionadosIds.size === 0) {
+          return mostrarToast(
+            "Clique nos extintores na tabela para marcá-los com a bandeirinha antes de vincular.",
+            "erro",
+          );
+        }
+
+        if (!empresaIdLogada) {
+          return mostrarToast("Unidade não identificada na sessão.", "erro");
+        }
+
+        const selecionados = todosExtintoresAvulsos.filter((i) =>
+          avulsosSelecionadosIds.has(String(i.id)),
+        );
+        const idsSelecionados = selecionados.map((i) => i.id);
+        const modo = document.getElementById("modoDestinoVinculo")?.value || "NOVA";
+
+        let cargaIdDestino = null;
+        let notaFiscalDestino = "";
+
+        try {
+          if (modo === "EXISTENTE") {
+            cargaIdDestino = document.getElementById("selectDemandaDestinoVinculo")?.value || "";
+            if (!cargaIdDestino) {
+              return mostrarToast("Selecione a carga/cliente de destino.", "erro");
+            }
+            const cargaObj = todasDemandas.find((d) => String(d.id) === String(cargaIdDestino));
+            notaFiscalDestino = cargaObj?.nota_fiscal || "";
+          } else {
+            const clienteNome = document.getElementById("inputClienteVinculoAvulso")?.value.trim();
+            if (!clienteNome) {
+              return mostrarToast("Informe o nome do Cliente para criar a carga e vincular.", "erro");
+            }
+
+            let nfInput = document.getElementById("inputNFVinculoAvulso")?.value.trim();
+            if (!nfInput) {
+              const osRef = selecionados[0]?.os_number;
+              nfInput = osRef ? `OS-${osRef}` : `AVULSO-${Date.now().toString().slice(-5)}`;
+            }
+            const statusInicial = document.getElementById("selectStatusVinculoAvulso")?.value || "concluido";
+
+            // Agrupa modelos automaticamente para compor o resumo da carga criada
+            const resumoMap = new Map();
+            selecionados.forEach((it) => {
+              const modelo = [it.tipo_carga, it.capacidade].filter(Boolean).join(" ").trim() || "Extintor Avulso";
+              resumoMap.set(modelo, (resumoMap.get(modelo) || 0) + 1);
+            });
+            const itensResumo = Array.from(resumoMap.entries()).map(([tipo, qtd]) => ({
+              tipo,
+              qtd,
+            }));
+
+            const payloadNovaCarga = {
+              empresa_id: empresaIdLogada,
+              vendedor_id: null,
+              vendedor_nome: "Vinculação Avulsa (Oficina)",
+              nota_fiscal: nfInput,
+              cliente: clienteNome,
+              itens: itensResumo,
+              status: statusInicial,
+              data_criacao: new Date().toISOString(),
+            };
+            if (statusInicial === "concluido") {
+              payloadNovaCarga.data_conclusao_oficina = new Date().toISOString();
+            }
+
+            const { data: novaCarga, error: errNovaCarga } = await sb
+              .from("cargas_demandas")
+              .insert([payloadNovaCarga])
+              .select()
+              .single();
+
+            if (errNovaCarga) throw errNovaCarga;
+            cargaIdDestino = novaCarga.id;
+            notaFiscalDestino = novaCarga.nota_fiscal || nfInput;
+          }
+
+          // Atualiza itens_os em blocos para vincular todos os selecionados
+          for (let i = 0; i < idsSelecionados.length; i += 200) {
+            const bloco = idsSelecionados.slice(i, i + 200);
+            const { error: errUpdate } = await sb
+              .from("itens_os")
+              .update({
+                carga_id: cargaIdDestino,
+                nota_fiscal: notaFiscalDestino || null,
+              })
+              .eq("empresa_id", empresaIdLogada)
+              .in("id", bloco);
+
+            if (errUpdate) throw errUpdate;
+          }
+
+          mostrarToast(`${idsSelecionados.length} extintor(es) vinculado(s) com sucesso!`);
+          avulsosSelecionadosIds.clear();
+          const inputCli = document.getElementById("inputClienteVinculoAvulso");
+          const inputNf = document.getElementById("inputNFVinculoAvulso");
+          if (inputCli) inputCli.value = "";
+          if (inputNf) inputNf.value = "";
+
+          await carregarDemandasDoSupabase();
+          preencherSelectDemandasDestino();
+          await carregarExtintoresAvulsos();
+        } catch (err) {
+          console.error("Erro ao vincular extintores avulsos:", err);
+          mostrarToast("Erro ao vincular extintores: " + (err.message || ""), "erro");
+        }
+      }
+
+      // ESCUTA ALTERAÇÕES EM TEMPO REAL NO KANBAN E NOS AVULSOS
       function configurarRealtimeCargas() {
         if (!empresaIdLogada) return;
         sb.channel(`public:cargas_demandas:${empresaIdLogada}`)
@@ -1798,6 +2633,18 @@
                 payload,
               );
               carregarDemandasDoSupabase();
+            },
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "itens_os",
+              filter: `empresa_id=eq.${empresaIdLogada}`,
+            },
+            () => {
+              atualizarContadorAvulsosHeader();
             },
           )
           .subscribe();

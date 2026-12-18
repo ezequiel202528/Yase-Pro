@@ -8,9 +8,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
     const cargaId = urlParams.get('cargaId');
     const notaFiscal = urlParams.get('nf');
-    if (cargaId) {
+    const modoUrl = urlParams.get('modo');
+    if (modoUrl === 'avulso') {
+        sessionStorage.setItem('modo_balcao_ativo', 'true');
+        sessionStorage.removeItem('active_carga_id');
+        sessionStorage.removeItem('active_nf');
+    } else if (cargaId) {
         sessionStorage.setItem('active_carga_id', cargaId);
         sessionStorage.setItem('active_nf', notaFiscal || '');
+        sessionStorage.removeItem('modo_balcao_ativo');
     }
 
     // 1. Controle de Abertura e Fechamento do Modal de Configurações
@@ -248,31 +254,72 @@ function toggleModoBalcao(checkbox) {
     atualizarIndicadorModo();
 }
 
+async function contarAvulsosSemVinculo() {
+    try {
+        const _supabase = window._supabase;
+        if (!_supabase) return { naOs: 0, totalEmpresa: 0 };
+        const empresaId = await obterEmpresaIdAutenticada(_supabase);
+        if (!empresaId) return { naOs: 0, totalEmpresa: 0 };
+
+        const osAtual = String(window.currentOS || sessionStorage.getItem('currentOS') || '').trim();
+        const { data, error } = await _supabase
+            .from('itens_os')
+            .select('id, os_number')
+            .eq('empresa_id', empresaId)
+            .is('carga_id', null);
+
+        if (error) return { naOs: 0, totalEmpresa: 0 };
+        const lista = data || [];
+        const naOs = osAtual
+            ? lista.filter((item) => String(item.os_number || '').trim() === osAtual).length
+            : lista.length;
+        return { naOs, totalEmpresa: lista.length };
+    } catch {
+        return { naOs: 0, totalEmpresa: 0 };
+    }
+}
+
 async function renderizarCardDemandaAtivaAside() {
     const activeCargaId = sessionStorage.getItem('active_carga_id');
     const container = document.getElementById('containerPedidoAtivo');
     const modoBalcaoAtivo = sessionStorage.getItem('modo_balcao_ativo') === 'true';
+    const osAtual = String(window.currentOS || sessionStorage.getItem('currentOS') || '').trim();
+    const urlEncaminharAvulsos = `ControleDeCargas.html?abrirAvulsos=1${osAtual ? `&os=${encodeURIComponent(osAtual)}` : ''}`;
     
     if (!container) return;
 
-    // Se o Modo Balcão estiver ligado, exibe o aviso do balcão imediatamente
+    // Se o Modo Balcão estiver ligado, exibe o aviso do balcão + contador de avulsos para encaminhar
     if (modoBalcaoAtivo) {
+        const { naOs, totalEmpresa } = await contarAvulsosSemVinculo();
         container.innerHTML = `
-            <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-2xl text-center shadow-inner">
-                <span class="text-[9px] text-amber-400 uppercase font-black tracking-widest block">🛒 MODO BALCÃO ATIVO</span>
-                <span class="text-[10px] text-slate-300 font-medium block mt-1">Lançamento avulso (A demanda principal está pausada).</span>
+            <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-2xl text-center shadow-inner space-y-2">
+                <span class="text-[9px] text-amber-400 uppercase font-black tracking-widest block">🛒 MODO BALCÃO / AVULSO</span>
+                <span class="text-[10px] text-slate-300 font-medium block">Lançamentos sem cliente/carga vinculada vão para a fila de vinculação.</span>
+                <div class="flex items-center justify-center gap-2 text-[10px] font-black text-amber-300 bg-slate-950/60 border border-amber-500/20 rounded-xl py-1.5 px-2">
+                    <i class="fa-solid fa-flag text-emerald-400"></i>
+                    <span>${naOs} nesta OS • ${totalEmpresa} total p/ vincular</span>
+                </div>
+                <a href="${urlEncaminharAvulsos}" class="block w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 text-[9px] font-black uppercase tracking-wider transition-all shadow">
+                    <i class="fa-solid fa-share-from-square mr-1"></i> Encaminhar p/ Controle de Cargas
+                </a>
             </div>
         `;
         return;
     }
 
     if (!activeCargaId) {
+        const { totalEmpresa } = await contarAvulsosSemVinculo();
         container.innerHTML = `
-            <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center">
-                <span class="text-[9px] text-slate-500 uppercase font-bold">Nenhuma carga vinculada.</span>
-                <button type="button" onclick="abrirModalDemandasDisponiveis()" class="mt-3 w-full rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-indigo-300 hover:bg-indigo-500/20">
+            <div class="bg-slate-900 border border-slate-800 p-3 rounded-xl text-center space-y-2">
+                <span class="text-[9px] text-slate-500 uppercase font-bold block">Nenhuma carga vinculada.</span>
+                <button type="button" onclick="abrirModalDemandasDisponiveis()" class="w-full rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-indigo-300 hover:bg-indigo-500/20">
                     Listar demandas pendentes e atrasadas
                 </button>
+                ${totalEmpresa > 0 ? `
+                    <a href="${urlEncaminharAvulsos}" class="block w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-500/20">
+                        <i class="fa-solid fa-flag mr-1"></i> Vincular Avulsos (${totalEmpresa})
+                    </a>
+                ` : ''}
             </div>
         `;
         return;

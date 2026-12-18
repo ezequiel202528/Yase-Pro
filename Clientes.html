@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YaSe PRO - Cadastro de Clientes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <style>
+      body {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        background-color: #0b0f19;
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(2, 6, 23, 0.45) 0%,
+            rgba(2, 6, 23, 0.72) 100%
+          ),
+          url("img/fundo-yase-pro.jpg");
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-attachment: fixed;
+        color: #f8fafc;
+        min-height: 100vh;
+      }
+      .glass-card {
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .aside-glass {
+        background: rgba(11, 15, 25, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .nav-link-item {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.7rem 0.9rem;
+        border-radius: 0.85rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #cbd5e1;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+      }
+      .nav-link-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+      .nav-link-active {
+        background: rgba(245, 158, 11, 0.14);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.35);
+      }
+      .login-input {
+        background: rgba(15, 23, 42, 0.7) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: white !important;
+        transition: all 0.3s;
+      }
+      .login-input:focus {
+        border-color: #fbbf24;
+        box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.12);
+        outline: none;
+      }
+      .custom-scroll::-webkit-scrollbar {
+        width: 4px;
+      }
+      .custom-scroll::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 10px;
+      }
+    </style>
+    <script src="/session-guard.js"></script>
+    <script src="/activity-tracker.js"></script>
+  </head>
+  <body class="min-h-screen flex bg-slate-950 text-slate-50">
+    <!-- Backdrop Mobile -->
+    <div
+      id="backdropAside"
+      onclick="alternarAside(false)"
+      class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden lg:hidden"
+    ></div>
+
+    <!-- ASIDE LATERAL -->
+    <aside
+      id="menuAside"
+      class="aside-glass fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 flex flex-col justify-between p-5 transition-transform duration-300 -translate-x-full lg:translate-x-0"
+    >
+      <div class="space-y-6 overflow-y-auto custom-scroll pr-1">
+        <div class="flex items-center justify-between pb-4 border-b border-white/10">
+          <a href="Dashboard.html" class="flex items-center gap-3 group">
+            <div class="w-10 h-10 bg-[#fbbf24] rounded-xl flex items-center justify-center shadow-lg shadow-[#fbbf24]/20">
+              <i class="fa-solid fa-fire-extinguisher text-lg text-slate-950"></i>
+            </div>
+            <div>
+              <span class="text-lg font-black tracking-tight text-white">
+                YaSe <span class="text-amber-400">PRO</span>
+              </span>
+              <span class="block text-[10px] uppercase tracking-widest text-slate-400 font-bold">
+                Navegação
+              </span>
+            </div>
+          </a>
+
+          <button
+            type="button"
+            onclick="alternarAside(false)"
+            class="lg:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center"
+            title="Fechar menu"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div>
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Principal
+          </p>
+          <a href="Dashboard.html" class="nav-link-item">
+            <i class="fa-solid fa-table-cells-large text-amber-400 w-4 text-center"></i>
+            <span>Dashboard</span>
+          </a>
+        </div>
+
+        <div class="space-y-1">
+          <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
+            Módulos
+          </p>
+          <a href="Clientes.html" class="nav-link-item nav-link-active">
+            <i class="fa-solid fa-address-book w-4 text-center"></i>
+            <span>Clientes</span>
+          </a>
+          <a href="ControleDeCargas.html" class="nav-link-item">
+            <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
+            <span>Controle de Cargas</span>
+          </a>
+          <a href="Remessa.html" class="nav-link-item">
+            <i class="fa-solid fa-ticket text-slate-400 w-4 text-center"></i>
+            <span>Remessas</span>
+          </a>
+          <a href="Vinculacao.html" class="nav-link-item">
+            <i class="fa-solid fa-link text-slate-400 w-4 text-center"></i>
+            <span>Vinculação</span>
+          </a>
+          <a href="GestaoOS.html" class="nav-link-item">
+            <i class="fa-solid fa-file-invoice text-slate-400 w-4 text-center"></i>
+            <span>Gestão OS</span>
+          </a>
+          <a href="AnexoOeP.html" class="nav-link-item">
+            <i class="fa-solid fa-copy text-slate-400 w-4 text-center"></i>
+            <span>Anexo O e P</span>
+          </a>
+          <a href="CadastroUsuario.html" class="nav-link-item">
+            <i class="fa-solid fa-user-shield text-slate-400 w-4 text-center"></i>
+            <span>Equipe</span>
+          </a>
+          <a href="Vendedores.html" class="nav-link-item">
+            <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
+            <span>Vendedores</span>
+          </a>
+          <a href="configuracoes.html" class="nav-link-item">
+            <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
+            <span>Minha Empresa</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t border-white/10">
+        <div class="bg-slate-900/90 border border-white/10 rounded-2xl p-3 flex items-center gap-3 shadow-lg">
+          <div class="relative shrink-0">
+            <div
+              id="avatarUsuarioLogado"
+              class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black text-xs flex items-center justify-center uppercase"
+            >
+              US
+            </div>
+            <span
+              class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-slate-950"
+              title="Online"
+            ></span>
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p id="nomeUsuarioLogado" class="text-xs font-black text-white truncate" title="Usuário Logado">
+              Carregando...
+            </p>
+            <p id="cargoUsuarioLogado" class="text-[10px] font-bold uppercase tracking-wider text-amber-400/90 truncate">
+              Operador
+            </p>
+          </div>
+
+          <a
+            href="Dashboard.html"
+            title="Ir para o Dashboard"
+            class="w-8 h-8 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 flex items-center justify-center transition-all shrink-0"
+          >
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- TOASTS -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <div class="flex-1 min-w-0 p-4 md:p-8 lg:p-10">
+      <div class="max-w-7xl mx-auto space-y-6">
+        <!-- Header -->
+        <header class="glass-card p-6 rounded-3xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-2xl">
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              onclick="alternarAside(true)"
+              class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all"
+              title="Abrir menu"
+            >
+              <i class="fa-solid fa-bars text-base"></i>
+            </button>
+
+            <a
+              href="Dashboard.html"
+              class="w-10 h-10 bg-slate-800/90 hover:bg-slate-700 rounded-xl flex items-center justify-center text-slate-300 transition-colors border border-white/10"
+              title="Voltar ao Dashboard"
+            >
+              <i class="fas fa-arrow-left"></i>
+            </a>
+
+            <div>
+              <h1 class="text-2xl font-black tracking-tight text-white">
+                Cadastro de <span class="text-amber-400">Clientes</span>
+              </h1>
+              <p class="text-slate-400 text-xs mt-0.5">
+                Gerencie a carteira de clientes da sua unidade para uso nas OS, Cargas e Laudos Técnicos.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onclick="abrirModalCliente()"
+            class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-3 rounded-2xl text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-amber-500/20 transition-all active:scale-95"
+          >
+            <i class="fa-solid fa-plus"></i> Novo Cliente
+          </button>
+        </header>
+
+        <!-- Aviso se a migration ainda não foi aplicada -->
+        <div
+          id="avisoMigrationClientes"
+          class="hidden glass-card p-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-3"
+        >
+          <i class="fa-solid fa-triangle-exclamation text-amber-400 text-base mt-0.5"></i>
+          <div>
+            <strong class="block text-sm font-black text-amber-300 mb-1">Tabela de Clientes ainda não criada no Supabase</strong>
+            Execute o arquivo SQL <code class="px-1.5 py-0.5 rounded bg-black/40 text-amber-300">supabase/migrations/20261217233000_cadastro_clientes.sql</code> no SQL Editor do Supabase e clique em Atualizar.
+          </div>
+        </div>
+
+        <!-- Card Principal -->
+        <main class="glass-card p-6 md:p-8 rounded-[32px] shadow-2xl space-y-6">
+          <div class="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
+            <div class="relative flex-1 max-w-md">
+              <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-slate-500 text-sm"></i>
+              <input
+                type="search"
+                id="inputBuscaCliente"
+                oninput="filtrarClientes()"
+                placeholder="Buscar por razão social, fantasia, código, CPF/CNPJ ou cidade..."
+                class="login-input w-full pl-11 pr-4 py-2.5 rounded-xl text-sm"
+              />
+            </div>
+
+            <div class="flex items-center gap-3">
+              <select
+                id="filtroStatusCliente"
+                onchange="filtrarClientes()"
+                class="login-input px-4 py-2.5 rounded-xl text-xs font-bold uppercase"
+              >
+                <option value="ATIVOS">Ativos</option>
+                <option value="INATIVOS">Inativos</option>
+                <option value="TODOS">Todos</option>
+              </select>
+
+              <span
+                id="contadorClientes"
+                class="px-3.5 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs font-black text-amber-400 whitespace-nowrap"
+              >
+                0 clientes
+              </span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-white/10 rounded-2xl bg-slate-950/40">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest bg-slate-900/60">
+                  <th class="py-4 px-4">Cód.</th>
+                  <th class="py-4 px-4">Cliente (Razão / Fantasia)</th>
+                  <th class="py-4 px-4">CPF / CNPJ</th>
+                  <th class="py-4 px-4">Cidade / UF</th>
+                  <th class="py-4 px-4">Telefone</th>
+                  <th class="py-4 px-4">Responsável</th>
+                  <th class="py-4 px-4 text-center">Status</th>
+                  <th class="py-4 px-4 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaClientesBody" class="text-xs text-slate-200 divide-y divide-white/5">
+                <tr>
+                  <td colspan="8" class="text-center py-8 text-slate-500 italic">Carregando clientes...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- MODAL DE CADASTRO / EDIÇÃO DE CLIENTE -->
+    <div
+      id="modalCliente"
+      class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4"
+    >
+      <div class="glass-card w-full max-w-2xl rounded-[32px] border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        <div class="px-7 py-5 border-b border-white/10 flex justify-between items-center bg-slate-900/60">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+              <i class="fa-solid fa-address-book"></i>
+            </div>
+            <div>
+              <h3 id="tituloModalCliente" class="text-lg font-black text-white uppercase tracking-tight">
+                Novo Cliente
+              </h3>
+              <p class="text-[11px] text-slate-400">Dados cadastrais utilizados em OS, Cargas e Laudos.</p>
+            </div>
+          </div>
+          <button type="button" onclick="fecharModalCliente()" class="text-slate-400 hover:text-white p-2">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+
+        <form id="formCliente" class="p-7 space-y-4 overflow-y-auto custom-scroll">
+          <input type="hidden" id="cliente_id" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Código do Cliente
+              </label>
+              <input
+                type="number"
+                id="cliente_codigo"
+                placeholder="Auto"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                CPF / CNPJ
+              </label>
+              <input
+                type="text"
+                id="cliente_cpfcnpj"
+                oninput="mascaraCpfCnpj(this)"
+                maxlength="18"
+                placeholder="00.000.000/0001-00"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Inscrição Estadual (IE)
+              </label>
+              <input
+                type="text"
+                id="cliente_ie"
+                placeholder="Opcional"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Razão Social / Nome *
+              </label>
+              <input
+                type="text"
+                id="cliente_razao"
+                required
+                placeholder="Ex: SUPERMERCADO EXEMPLO LTDA"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm uppercase"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Nome Fantasia
+              </label>
+              <input
+                type="text"
+                id="cliente_fantasia"
+                placeholder="Nome comercial (opcional)"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm uppercase"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_190px_130px] gap-4">
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Endereço Completo
+              </label>
+              <input
+                type="text"
+                id="cliente_endereco"
+                placeholder="Rua, Nº, Bairro"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm uppercase"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Cidade / UF
+              </label>
+              <input
+                type="text"
+                id="cliente_cidade"
+                placeholder="Ex: CASCAVEL - PR"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm uppercase"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                CEP
+              </label>
+              <input
+                type="text"
+                id="cliente_cep"
+                oninput="mascaraCep(this)"
+                maxlength="9"
+                placeholder="00000-000"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Telefone / WhatsApp
+              </label>
+              <input
+                type="text"
+                id="cliente_telefone"
+                placeholder="(45) 99999-9999"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                E-mail
+              </label>
+              <input
+                type="email"
+                id="cliente_email"
+                placeholder="contato@cliente.com.br"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+                Responsável / Contato
+              </label>
+              <input
+                type="text"
+                id="cliente_responsavel"
+                placeholder="Nome do contato"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
+              Observações
+            </label>
+            <textarea
+              id="cliente_obs"
+              rows="2"
+              placeholder="Informações adicionais de atendimento ou entrega..."
+              class="login-input w-full p-3 rounded-xl text-sm"
+            ></textarea>
+          </div>
+
+          <div class="flex gap-4 pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onclick="fecharModalCliente()"
+              class="w-1/3 h-12 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs uppercase transition-all"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              id="btnSalvarCliente"
+              class="w-2/3 h-12 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-amber-500/20"
+            >
+              Salvar Cliente
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      let sb = null;
+      let empresaId = null;
+      let todosClientes = [];
+
+      function escaparHtml(valor) {
+        return String(valor ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }[c]));
+      }
+
+      function alternarAside(abrir) {
+        const aside = document.getElementById("menuAside");
+        const backdrop = document.getElementById("backdropAside");
+        if (!aside || !backdrop) return;
+        aside.classList.toggle("-translate-x-full", !abrir);
+        backdrop.classList.toggle("hidden", !abrir);
+      }
+
+      function mostrarToast(mensagem, tipo = "sucesso") {
+        const container = document.getElementById("toastContainer");
+        if (!container) return;
+        const toast = document.createElement("div");
+        const cor =
+          tipo === "sucesso"
+            ? "bg-emerald-950/90 text-emerald-400 border-emerald-500/30"
+            : "bg-red-950/90 text-red-400 border-red-500/30";
+        toast.className = `pointer-events-auto flex items-center gap-3 px-5 py-3.5 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-black ${cor}`;
+        toast.textContent = mensagem;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3500);
+      }
+
+      function mascaraCpfCnpj(input) {
+        let v = String(input.value || "").replace(/\D/g, "").slice(0, 14);
+        if (v.length <= 11) {
+          v = v.replace(/(\d{3})(\d)/, "$1.$2");
+          v = v.replace(/(\d{3})(\d)/, "$1.$2");
+          v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+        } else {
+          v = v.replace(/^(\d{2})(\d)/, "$1.$2");
+          v = v.replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3");
+          v = v.replace(/\.(\d{3})(\d)/, ".$1/$2");
+          v = v.replace(/(\d{4})(\d)/, "$1-$2");
+        }
+        input.value = v;
+      }
+
+      function mascaraCep(input) {
+        let v = String(input.value || "").replace(/\D/g, "").slice(0, 8);
+        if (v.length > 5) {
+          v = v.replace(/^(\d{5})(\d)/, "$1-$2");
+        }
+        input.value = v;
+      }
+
+      async function carregarUsuarioLogadoAside() {
+        const nomeEl = document.getElementById("nomeUsuarioLogado");
+        const cargoEl = document.getElementById("cargoUsuarioLogado");
+        const avatarEl = document.getElementById("avatarUsuarioLogado");
+        if (!nomeEl || !cargoEl || !avatarEl) return;
+
+        const usuarioObj = YaseSession.getUnitUser() || {};
+        const nomeFinal = (
+          usuarioObj.nome_completo ||
+          usuarioObj.nome ||
+          sessionStorage.getItem("nome_operador") ||
+          "Usuário Logado"
+        ).trim();
+        const cargoFinal = (
+          usuarioObj.cargo ||
+          usuarioObj.nivel_permissao ||
+          usuarioObj.perfil ||
+          "Equipe Oficina"
+        ).trim();
+
+        const partes = nomeFinal.split(/\s+/).filter(Boolean);
+        const iniciais =
+          partes.length > 1
+            ? (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
+            : nomeFinal.slice(0, 2).toUpperCase();
+
+        nomeEl.textContent = nomeFinal;
+        cargoEl.textContent = cargoFinal;
+        avatarEl.textContent = iniciais || "US";
+      }
+
+      function sugerirProximoCodigoCliente() {
+        const codigos = todosClientes
+          .map((c) => Number(c.codigo_cliente))
+          .filter((n) => Number.isFinite(n) && n > 0);
+        return codigos.length > 0 ? Math.max(...codigos) + 1 : 1;
+      }
+
+      async function carregarClientes() {
+        const tbody = document.getElementById("tabelaClientesBody");
+        if (!tbody || !empresaId) return;
+
+        tbody.innerHTML =
+          '<tr><td colspan="8" class="text-center py-8 text-slate-500 italic">Carregando clientes...</td></tr>';
+
+        try {
+          const { data, error } = await sb
+            .from("clientes")
+            .select("*")
+            .eq("empresa_id", empresaId)
+            .order("razao_social", { ascending: true });
+
+          if (error) throw error;
+
+          document.getElementById("avisoMigrationClientes")?.classList.add("hidden");
+          todosClientes = data || [];
+          filtrarClientes();
+        } catch (err) {
+          console.error("Erro ao carregar clientes:", err);
+          const msg = String(err?.message || "").toLowerCase();
+          if (err?.code === "42P01" || err?.code === "PGRST205" || msg.includes("does not exist")) {
+            document.getElementById("avisoMigrationClientes")?.classList.remove("hidden");
+          }
+          tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-red-400">Não foi possível carregar os clientes: ${escaparHtml(err?.message || "Erro")}</td></tr>`;
+        }
+      }
+
+      function filtrarClientes() {
+        const termo = (document.getElementById("inputBuscaCliente")?.value || "")
+          .trim()
+          .toLowerCase();
+        const statusFiltro = document.getElementById("filtroStatusCliente")?.value || "ATIVOS";
+
+        const filtrados = todosClientes.filter((c) => {
+          const ativo = c.ativo !== false;
+          if (statusFiltro === "ATIVOS" && !ativo) return false;
+          if (statusFiltro === "INATIVOS" && ativo) return false;
+
+          if (!termo) return true;
+          const texto = [
+            c.codigo_cliente,
+            c.razao_social,
+            c.nome_fantasia,
+            c.cpf_cnpj,
+            c.cidade_uf,
+            c.telefone,
+            c.responsavel,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return texto.includes(termo);
+        });
+
+        const contadorEl = document.getElementById("contadorClientes");
+        if (contadorEl) {
+          contadorEl.textContent = `${filtrados.length} ${filtrados.length === 1 ? "cliente" : "clientes"}`;
+        }
+
+        const tbody = document.getElementById("tabelaClientesBody");
+        if (!tbody) return;
+
+        if (filtrados.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="8" class="text-center py-10 text-slate-400 italic">Nenhum cliente encontrado para este filtro.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtrados
+          .map((c) => {
+            const ativo = c.ativo !== false;
+            const nomeExibicao = c.nome_fantasia && c.nome_fantasia !== c.razao_social
+              ? `<div class="font-black text-white">${escaparHtml(c.nome_fantasia)}</div><div class="text-[11px] text-slate-400">${escaparHtml(c.razao_social)}</div>`
+              : `<div class="font-black text-white">${escaparHtml(c.razao_social)}</div>`;
+
+            const badgeStatus = ativo
+              ? '<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase">Ativo</span>'
+              : '<span class="px-2.5 py-1 rounded-full bg-slate-700/60 text-slate-400 border border-slate-600 text-[10px] font-black uppercase">Inativo</span>';
+
+            return `
+              <tr class="hover:bg-slate-800/40 transition-colors">
+                <td class="py-3.5 px-4 font-black text-amber-400">${escaparHtml(c.codigo_cliente ?? "-")}</td>
+                <td class="py-3.5 px-4">${nomeExibicao}</td>
+                <td class="py-3.5 px-4 font-mono text-slate-300">${escaparHtml(c.cpf_cnpj || "-")}</td>
+                <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.cidade_uf || "-")}</td>
+                <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.telefone || "-")}</td>
+                <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.responsavel || "-")}</td>
+                <td class="py-3.5 px-4 text-center">${badgeStatus}</td>
+                <td class="py-3.5 px-4 text-right">
+                  <div class="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onclick="editarCliente('${escaparHtml(c.id)}')"
+                      title="Editar cliente"
+                      class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500 hover:text-white flex items-center justify-center transition-all"
+                    >
+                      <i class="fa-solid fa-pen text-[11px]"></i>
+                    </button>
+                    <button
+                      type="button"
+                      onclick="alternarStatusCliente('${escaparHtml(c.id)}', ${ativo ? "false" : "true"})"
+                      title="${ativo ? "Inativar cliente" : "Reativar cliente"}"
+                      class="w-8 h-8 rounded-lg ${ativo ? "bg-amber-500/10 text-amber-400 border-amber-500/20 hover:bg-amber-500 hover:text-slate-950" : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950"} border flex items-center justify-center transition-all"
+                    >
+                      <i class="fa-solid ${ativo ? "fa-ban" : "fa-check"} text-[11px]"></i>
+                    </button>
+                    <button
+                      type="button"
+                      onclick="excluirCliente('${escaparHtml(c.id)}', '${escaparHtml(c.razao_social)}')"
+                      title="Excluir cliente"
+                      class="w-8 h-8 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500 hover:text-white flex items-center justify-center transition-all"
+                    >
+                      <i class="fa-solid fa-trash text-[11px]"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join("");
+      }
+
+      function abrirModalCliente(cliente = null) {
+        const modal = document.getElementById("modalCliente");
+        if (!modal) return;
+
+        document.getElementById("tituloModalCliente").textContent = cliente
+          ? "Editar Cliente"
+          : "Novo Cliente";
+        document.getElementById("cliente_id").value = cliente?.id || "";
+        document.getElementById("cliente_codigo").value =
+          cliente?.codigo_cliente ?? sugerirProximoCodigoCliente();
+        document.getElementById("cliente_cpfcnpj").value = cliente?.cpf_cnpj || "";
+        document.getElementById("cliente_ie").value = cliente?.inscricao_estadual || "";
+        document.getElementById("cliente_razao").value = cliente?.razao_social || "";
+        document.getElementById("cliente_fantasia").value = cliente?.nome_fantasia || "";
+        document.getElementById("cliente_endereco").value = cliente?.endereco || "";
+        document.getElementById("cliente_cidade").value = cliente?.cidade_uf || "";
+        document.getElementById("cliente_cep").value = cliente?.cep || "";
+        document.getElementById("cliente_telefone").value = cliente?.telefone || "";
+        document.getElementById("cliente_email").value = cliente?.email || "";
+        document.getElementById("cliente_responsavel").value = cliente?.responsavel || "";
+        document.getElementById("cliente_obs").value = cliente?.observacoes || "";
+
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function fecharModalCliente() {
+        const modal = document.getElementById("modalCliente");
+        if (modal) {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+        }
+      }
+
+      function editarCliente(id) {
+        const cliente = todosClientes.find((c) => String(c.id) === String(id));
+        if (!cliente) return;
+        abrirModalCliente(cliente);
+      }
+
+      async function alternarStatusCliente(id, novoAtivo) {
+        try {
+          const { error } = await sb
+            .from("clientes")
+            .update({ ativo: novoAtivo, updated_at: new Date().toISOString() })
+            .eq("id", id)
+            .eq("empresa_id", empresaId);
+          if (error) throw error;
+          mostrarToast(novoAtivo ? "Cliente reativado!" : "Cliente inativado!");
+          await carregarClientes();
+        } catch (err) {
+          console.error(err);
+          mostrarToast("Erro ao atualizar status do cliente.", "erro");
+        }
+      }
+
+      async function excluirCliente(id, nome) {
+        if (!confirm(`Deseja excluir definitivamente o cliente "${nome}"?`)) return;
+        try {
+          const { error } = await sb
+            .from("clientes")
+            .delete()
+            .eq("id", id)
+            .eq("empresa_id", empresaId);
+          if (error) throw error;
+          mostrarToast("Cliente excluído com sucesso!");
+          await carregarClientes();
+        } catch (err) {
+          console.error(err);
+          mostrarToast("Erro ao excluir cliente.", "erro");
+        }
+      }
+
+      document.getElementById("formCliente")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!empresaId) return;
+
+        const id = document.getElementById("cliente_id").value.trim();
+        const codigoRaw = document.getElementById("cliente_codigo").value.trim();
+        const razao = document.getElementById("cliente_razao").value.trim().toUpperCase();
+        const fantasia = document.getElementById("cliente_fantasia").value.trim().toUpperCase();
+
+        if (!razao) {
+          return mostrarToast("Informe a Razão Social ou Nome do cliente.", "erro");
+        }
+
+        const btn = document.getElementById("btnSalvarCliente");
+        btn.disabled = true;
+        btn.textContent = "Salvando...";
+
+        try {
+          const payload = {
+            empresa_id: empresaId,
+            codigo_cliente: codigoRaw ? parseInt(codigoRaw, 10) : sugerirProximoCodigoCliente(),
+            cpf_cnpj: document.getElementById("cliente_cpfcnpj").value.trim() || null,
+            inscricao_estadual: document.getElementById("cliente_ie").value.trim() || null,
+            razao_social: razao,
+            nome_fantasia: fantasia || razao,
+            endereco: document.getElementById("cliente_endereco").value.trim().toUpperCase() || null,
+            cidade_uf: document.getElementById("cliente_cidade").value.trim().toUpperCase() || null,
+            cep: document.getElementById("cliente_cep").value.trim() || null,
+            telefone: document.getElementById("cliente_telefone").value.trim() || null,
+            email: document.getElementById("cliente_email").value.trim().toLowerCase() || null,
+            responsavel: document.getElementById("cliente_responsavel").value.trim() || null,
+            observacoes: document.getElementById("cliente_obs").value.trim() || null,
+            updated_at: new Date().toISOString(),
+          };
+
+          let res;
+          if (id) {
+            res = await sb
+              .from("clientes")
+              .update(payload)
+              .eq("id", id)
+              .eq("empresa_id", empresaId);
+          } else {
+            res = await sb.from("clientes").insert([payload]);
+          }
+
+          if (res.error) throw res.error;
+
+          mostrarToast(id ? "Cliente atualizado com sucesso!" : "Cliente cadastrado com sucesso!");
+          fecharModalCliente();
+          await carregarClientes();
+        } catch (err) {
+          console.error("Erro ao salvar cliente:", err);
+          mostrarToast("Erro ao salvar cliente: " + (err.message || ""), "erro");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Salvar Cliente";
+        }
+      });
+
+      document.addEventListener("DOMContentLoaded", async () => {
+        sb = YaseSession.createSupabaseClient("unit");
+        const auth = await YaseSession.requireTenantSession(sb, {
+          portal: "unit",
+          loginUrl: "login.html",
+        });
+        if (!auth) return;
+
+        empresaId = auth.empresaId;
+        await carregarUsuarioLogadoAside();
+        await carregarClientes();
+      });
+    </script>
+  </body>
+</html>

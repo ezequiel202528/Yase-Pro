@@ -333,6 +333,59 @@ async function gerarRelatorioSaida(
     await Promise.all(promessas);
   }
 
+  let clienteCadastro = null;
+  if (
+    _supabase &&
+    empresaId &&
+    osHeader &&
+    (!osHeader.cliente_cnpj && !osHeader.cnpj_cliente && !osHeader.cliente_endereco && !osHeader.endereco_cliente)
+  ) {
+    try {
+      if (osHeader.cliente_id) {
+        const { data: cliById } = await _supabase
+          .from("clientes")
+          .select("*")
+          .eq("empresa_id", empresaId)
+          .eq("id", osHeader.cliente_id)
+          .maybeSingle();
+        if (cliById) clienteCadastro = cliById;
+      }
+      if (!clienteCadastro && osHeader.cod_cliente) {
+        const { data: cliByCod } = await _supabase
+          .from("clientes")
+          .select("*")
+          .eq("empresa_id", empresaId)
+          .eq("codigo_cliente", osHeader.cod_cliente)
+          .maybeSingle();
+        if (cliByCod) clienteCadastro = cliByCod;
+      }
+      if (!clienteCadastro && osHeader.cliente) {
+        const nomeBusca = String(osHeader.cliente).trim();
+        const { data: cliByRazao } = await _supabase
+          .from("clientes")
+          .select("*")
+          .eq("empresa_id", empresaId)
+          .ilike("razao_social", nomeBusca)
+          .limit(1)
+          .maybeSingle();
+        if (cliByRazao) {
+          clienteCadastro = cliByRazao;
+        } else {
+          const { data: cliByFantasia } = await _supabase
+            .from("clientes")
+            .select("*")
+            .eq("empresa_id", empresaId)
+            .ilike("nome_fantasia", nomeBusca)
+            .limit(1)
+            .maybeSingle();
+          if (cliByFantasia) clienteCadastro = cliByFantasia;
+        }
+      }
+    } catch (err) {
+      console.warn("Aviso ao complementar dados do cliente para o laudo:", err);
+    }
+  }
+
   // Metadados da empresa (alteram dinamicamente conforme o CNPJ logado)
   const nomeEmpresa =
     empresa?.razao_social ||
@@ -354,13 +407,22 @@ async function gerarRelatorioSaida(
   // Metadados do cliente e emissão
   const nomeCliente =
     osHeader?.cliente ||
+    clienteCadastro?.razao_social ||
+    clienteCadastro?.nome_fantasia ||
     window.sessionStorage.getItem("os_cliente") ||
     "CLIENTE NÃO INFORMADO";
   const cnpjClienteRaw =
-    osHeader?.cnpj_cliente || osHeader?.cliente_cnpj || osHeader?.cnpj || "";
+    osHeader?.cnpj_cliente ||
+    osHeader?.cliente_cnpj ||
+    osHeader?.cnpj ||
+    clienteCadastro?.cpf_cnpj ||
+    "";
   const cnpjClienteFmt = formatarCnpj(cnpjClienteRaw);
+  const enderecoCadastroFmt = [clienteCadastro?.endereco, clienteCadastro?.cidade_uf]
+    .filter(Boolean)
+    .join(" - ");
   const enderecoCliente = String(
-    osHeader?.endereco_cliente || osHeader?.endereco || "",
+    osHeader?.endereco_cliente || osHeader?.endereco || enderecoCadastroFmt || "",
   ).trim();
 
   const cidadeDataCabecalho = formatarCidadeCabecalho(cidadeEmpresaRaw);

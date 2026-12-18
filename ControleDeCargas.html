@@ -272,6 +272,10 @@
           <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
             Módulos
           </p>
+          <a href="Clientes.html" class="nav-link-item">
+            <i class="fa-solid fa-address-book text-slate-400 w-4 text-center"></i>
+            <span>Clientes</span>
+          </a>
           <a href="ControleDeCargas.html" class="nav-link-item nav-link-active">
             <i class="fa-solid fa-truck-loading w-4 text-center"></i>
             <span>Controle de Cargas</span>
@@ -758,9 +762,11 @@
               <input
                 type="text"
                 id="inputLocalDestinoModal"
+                list="listaClientesCadastrados"
                 placeholder="Nome do Cliente"
                 class="input-yase w-full h-11 px-3 rounded-xl text-xs"
               />
+              <datalist id="listaClientesCadastrados"></datalist>
             </div>
           </div>
 
@@ -1032,7 +1038,7 @@
             </div>
 
             <div id="boxVinculoNovaCarga" class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px] gap-2">
-              <input type="text" id="inputClienteVinculoAvulso" placeholder="Nome do Cliente / Destino *" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
+              <input type="text" id="inputClienteVinculoAvulso" list="listaClientesCadastrados" placeholder="Nome do Cliente / Destino *" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
               <input type="text" id="inputNFVinculoAvulso" placeholder="NF (Opcional)" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
               <select id="selectStatusVinculoAvulso" class="input-yase px-2 py-2 rounded-lg text-xs">
                 <option value="concluido">Finalizada</option>
@@ -1159,6 +1165,7 @@
         await carregarDadosEmpresa();
         await carregarDemandasDoSupabase();
         await carregarVendedoresModal();
+        await carregarClientesDatalistCargas();
         await atualizarContadorAvulsosHeader();
 
         // ⚡ ATIVA O TEMPO REAL AQUI
@@ -1865,6 +1872,28 @@
           regCnpj === cnpjEmpresaLogada;
 
         return matchId || matchCnpj;
+      }
+
+      async function carregarClientesDatalistCargas() {
+        const datalist = document.getElementById("listaClientesCadastrados");
+        if (!datalist || !empresaIdLogada) return;
+        try {
+          const { data, error } = await sb
+            .from("clientes")
+            .select("codigo_cliente, razao_social, nome_fantasia")
+            .eq("empresa_id", empresaIdLogada)
+            .neq("ativo", false)
+            .order("razao_social", { ascending: true });
+          if (error) return;
+          datalist.innerHTML = "";
+          (data || []).forEach((c) => {
+            const opt = document.createElement("option");
+            opt.value = (c.nome_fantasia || c.razao_social || "").toUpperCase();
+            datalist.appendChild(opt);
+          });
+        } catch (err) {
+          console.warn("Aviso ao carregar clientes no Controle de Cargas:", err);
+        }
       }
 
       function aoAlterarOrigemCargaModal() {

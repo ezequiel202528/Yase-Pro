@@ -203,6 +203,10 @@
           <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 px-2 mb-2">
             Módulos
           </p>
+          <a href="Clientes.html" class="nav-link-item">
+            <i class="fa-solid fa-address-book text-slate-400 w-4 text-center"></i>
+            <span>Clientes</span>
+          </a>
           <a href="ControleDeCargas.html" class="nav-link-item">
             <i class="fa-solid fa-truck-loading text-slate-400 w-4 text-center"></i>
             <span>Controle de Cargas</span>
@@ -448,6 +452,13 @@
               <option value="DEZEMBRO">DEZEMBRO</option>
             </select>
           </div>
+          <select
+            id="selectClienteCadastradoOS"
+            onchange="selecionarClienteNaOS()"
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-amber-300 text-xs font-bold outline-none focus:ring-1 ring-indigo-500"
+          >
+            <option value="">Selecionar cliente cadastrado (opcional)...</option>
+          </select>
           <input
             type="text"
             id="add_nome_cliente"
@@ -843,7 +854,53 @@
       // ==========================================
       // 5. CRUD DE OS (CREATE/UPDATE)
       // ==========================================
-      function abrirModalNovaOS() {
+      let clientesCadastradosOS = [];
+
+      async function carregarClientesSelectOS() {
+        const select = document.getElementById("selectClienteCadastradoOS");
+        const empresaId = obterEmpresaDaSessao();
+        if (!select || !empresaId) return;
+
+        try {
+          const { data, error } = await _supabase
+            .from("clientes")
+            .select("id, codigo_cliente, razao_social, nome_fantasia, cpf_cnpj, endereco, cidade_uf")
+            .eq("empresa_id", empresaId)
+            .neq("ativo", false)
+            .order("razao_social", { ascending: true });
+
+          if (error) return; // Silencioso caso a migration ainda não tenha sido aplicada
+          clientesCadastradosOS = data || [];
+          const valorAtual = select.value;
+          select.innerHTML = '<option value="">Selecionar cliente cadastrado (opcional)...</option>';
+          clientesCadastradosOS.forEach((cli) => {
+            const opt = document.createElement("option");
+            opt.value = cli.id;
+            const nome = cli.nome_fantasia || cli.razao_social || "";
+            const cod = cli.codigo_cliente ? `[${cli.codigo_cliente}] ` : "";
+            opt.textContent = `${cod}${nome}`;
+            select.appendChild(opt);
+          });
+          if (valorAtual) select.value = valorAtual;
+        } catch (err) {
+          console.warn("Aviso ao carregar clientes na Gestão de OS:", err);
+        }
+      }
+
+      function selecionarClienteNaOS() {
+        const select = document.getElementById("selectClienteCadastradoOS");
+        const cli = clientesCadastradosOS.find((c) => String(c.id) === String(select?.value || ""));
+        if (!cli) return;
+
+        if (cli.codigo_cliente !== null && cli.codigo_cliente !== undefined) {
+          document.getElementById("add_cod_cliente").value = cli.codigo_cliente;
+        }
+        document.getElementById("add_nome_cliente").value = (
+          cli.nome_fantasia || cli.razao_social || ""
+        ).toUpperCase();
+      }
+
+      async function abrirModalNovaOS() {
         document.getElementById("edit_os_id").value = "";
         document.getElementById("modalTitle").innerText = "Criar Nova OS";
         document.getElementById("add_numero_os").value = "";
@@ -851,12 +908,16 @@
         document.getElementById("add_cod_cliente").value = "";
         document.getElementById("add_mes_ref").value = "";
         document.getElementById("add_nome_cliente").value = "";
+        const selCli = document.getElementById("selectClienteCadastradoOS");
+        if (selCli) selCli.value = "";
+        await carregarClientesSelectOS();
         document
           .getElementById("modalNovaOS")
           .classList.replace("hidden", "flex");
       }
 
       async function editarOS(id, num) {
+        await carregarClientesSelectOS();
         const { data: os } = await _supabase
           .from("ordens_servico")
           .select("*")
@@ -870,6 +931,8 @@
         document.getElementById("add_cod_cliente").value = os.cod_cliente;
         document.getElementById("add_nome_cliente").value = os.cliente;
         document.getElementById("add_mes_ref").value = String(os.mes_referencia || "").toUpperCase();
+        const selCli = document.getElementById("selectClienteCadastradoOS");
+        if (selCli) selCli.value = os.cliente_id || "";
         document
           .getElementById("modalNovaOS")
           .classList.replace("hidden", "flex");
@@ -897,6 +960,11 @@
           return;
         }
 
+        const selCliId = document.getElementById("selectClienteCadastradoOS")?.value || "";
+        const cliSelecionado = clientesCadastradosOS.find(
+          (c) => String(c.id) === String(selCliId),
+        );
+
         const payload = {
           empresa_id: empresaId,
           numero_os: numeroOsVal,
@@ -907,17 +975,46 @@
           mes_referencia: mesRefVal,
         };
 
-        let res;
-        if (idEdicao)
-          res = await _supabase
-            .from("ordens_servico")
-            .update(payload)
-            .eq("id", idEdicao)
-            .eq("empresa_id", empresaId);
-        else {
-          payload.status = "ABERTA";
-          payload.data_abertura = new Date().toISOString();
-          res = await _supabase.from("ordens_servico").insert([payload]);
+        if (cliSelecionado) {
+          payload.cliente_id = cliSelecionado.id;
+          payload.cliente_cnpj = cliSelecionado.cpf_cnpj || null;
+          payload.cliente_endereco = [cliSelecionado.endereco, cliSelecionado.cidade_uf]
+            .filter(Boolean)
+            .join(" - ") || null;
+        }
+
+        const enviarPayload = async (dadosEnvio) => {
+          if (idEdicao) {
+            return _supabase
+              .from("ordens_servico")
+              .update(dadosEnvio)
+              .eq("id", idEdicao)
+              .eq("empresa_id", empresaId);
+          }
+          return _supabase.from("ordens_servico").insert([
+            {
+              ...dadosEnvio,
+              status: "ABERTA",
+              data_abertura: new Date().toISOString(),
+            },
+          ]);
+        };
+
+        let res = await enviarPayload(payload);
+        if (
+          res.error &&
+          (res.error.code === "42703" ||
+            res.error.code === "PGRST204" ||
+            String(res.error.message || "").toLowerCase().includes("does not exist"))
+        ) {
+          const payloadBasico = {
+            empresa_id: payload.empresa_id,
+            numero_os: payload.numero_os,
+            cod_cliente: payload.cod_cliente,
+            cliente: payload.cliente,
+            mes_referencia: payload.mes_referencia,
+          };
+          res = await enviarPayload(payloadBasico);
         }
 
         if (res.error) alert("Erro: " + res.error.message);

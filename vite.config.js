@@ -44,6 +44,7 @@ export default defineConfig({
         controleDeCargas: "./ControleDeCargas.html",
         vinculacao: "./Vinculacao.html",
         vendedores: "./Vendedores.html",
+        clientes: "./Clientes.html",
         loginVendedor: "./LoginVendedor.html",
         painelVendedor: "./PainelVendedor.html",
         historicoDemandas: "./historicoDemandas.html", 

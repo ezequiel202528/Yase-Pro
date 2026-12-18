@@ -1009,14 +1009,25 @@
             exibirStatusLaudo(`Buscando itens da OS ${numeroOS}...`);
 
             try {
-                const { data, error } = await sb
-                    .from("itens_os")
-                    .select("*")
-                    .eq("empresa_id", empresaIdSessao)
-                    .eq("os_number", numeroOS)
-                    .order("created_at", { ascending: true });
+                const data = [];
+                const tamanhoPagina = 1000;
+                let offset = 0;
 
-                if (error) throw error;
+                while (true) {
+                    const { data: lote, error } = await sb
+                        .from("itens_os")
+                        .select("*")
+                        .eq("empresa_id", empresaIdSessao)
+                        .eq("os_number", numeroOS)
+                        .order("created_at", { ascending: true })
+                        .range(offset, offset + tamanhoPagina - 1);
+
+                    if (error) throw error;
+                    const itensLote = lote || [];
+                    data.push(...itensLote);
+                    if (itensLote.length < tamanhoPagina) break;
+                    offset += tamanhoPagina;
+                }
 
                 const itensDaOS = (data || []).filter(
                     (item) =>
@@ -1068,6 +1079,7 @@
                 return;
             }
 
+            window._supabase = window._supabase || sb;
             window.gerarRelatorioSaida(
                 resultadoBuscaLaudo.numeroOS,
                 resultadoBuscaLaudo.itens,

@@ -247,14 +247,22 @@ async function registrarItem() {
 
     console.log("📝 Dados preparados para envio:", dados);
 
+    const ehEdicao = Boolean(window.editandoID);
     let resultado;
-    if (window.editandoID) {
+    if (ehEdicao) {
       resultado = await _supabase
         .from("itens_os")
         .update(dados)
-        .eq("id", window.editandoID);
+        .eq("id", window.editandoID)
+        .eq("empresa_id", empresaIdLogada)
+        .select()
+        .single();
     } else {
-      resultado = await _supabase.from("itens_os").insert([dados]);
+      resultado = await _supabase
+        .from("itens_os")
+        .insert([dados])
+        .select()
+        .single();
     }
 
     if (resultado.error) throw resultado.error;
@@ -305,23 +313,7 @@ async function registrarItem() {
         }
     }
 
-    const switchAvulsaAtivo = document.getElementById("switchEtiqueta")?.checked;
-
-    if (switchAvulsaAtivo) {
-        const itemSalvo = resultado.data ? resultado.data[0] : dados;
-        if (typeof prepararModalEtiqueta === "function" && itemSalvo) {
-            prepararModalEtiqueta(itemSalvo);
-            console.log("🏷️ Impressão avulsa acionada para o item.");
-        }
-    } else {
-        console.log("📦 Modo lote ativo: Item registrado.");
-    }
-
-    // if (modoBalcaoAtivo) {
-    //     if (switchElement) switchElement.checked = false;
-    //     localStorage.removeItem('modo_balcao_ativo');
-    //     console.log("🛒 Balcão registrado com sucesso. Retornando para a demanda ativa.");
-    // }
+    const itemSalvo = resultado.data || dados;
 
     if (typeof window.renderizarCardDemandaAtivaAside === "function") {
         window.renderizarCardDemandaAtivaAside();
@@ -337,6 +329,12 @@ async function registrarItem() {
 
     if (typeof window.resetarBotaoRegistro === "function") {
       window.resetarBotaoRegistro();
+    }
+
+    if (typeof window.aoRegistrarItemEtiqueta === "function") {
+      await window.aoRegistrarItemEtiqueta(itemSalvo, ehEdicao);
+    } else if (document.getElementById("switchEtiqueta")?.checked && typeof prepararModalEtiqueta === "function" && itemSalvo) {
+      prepararModalEtiqueta(itemSalvo);
     }
   } catch (err) {
     console.error("Erro no salvamento:", err);

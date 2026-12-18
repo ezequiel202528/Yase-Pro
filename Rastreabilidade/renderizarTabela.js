@@ -15,13 +15,17 @@ async function carregarItens() {
     const _supabase = window._supabase;
     const osAtiva = window.currentOS || sessionStorage.getItem("currentOS");
     if (!osAtiva) return;
+    const empresaId = window.YaseSession?.getUnitEmpresaId
+      ? window.YaseSession.getUnitEmpresaId()
+      : sessionStorage.getItem("empresa_id");
 
     // Join explícito usando a coluna técnica fabricante_id para buscar o nome na tabela fabricantes
-    const query = _supabase
+    let query = _supabase
       .from("itens_os")
       .select("*, fabricantes:fabricante_id ( nome )")
       .eq("os_number", osAtiva)
       .order("created_at", { ascending: true });
+    if (empresaId) query = query.eq("empresa_id", empresaId);
 
     // EXECUÇÃO DA QUERY
     let { data, error } = await query;
@@ -32,11 +36,13 @@ async function carregarItens() {
         "⚠️ Falha na busca com relacionamento, usando busca simples:",
         error.message,
       );
-      const simples = await _supabase
+      let simplesQuery = _supabase
         .from("itens_os")
         .select("*")
         .eq("os_number", osAtiva)
         .order("created_at", { ascending: true });
+      if (empresaId) simplesQuery = simplesQuery.eq("empresa_id", empresaId);
+      const simples = await simplesQuery;
 
       if (simples.error) throw simples.error;
       data = simples.data;
@@ -73,6 +79,8 @@ async function carregarItens() {
         }
       }
     }
+
+    window.itensOSAthuaisCache = data || [];
 
     const contadorEl = document.getElementById("itemCounter");
     if (contadorEl) contadorEl.innerText = data ? data.length : 0;
@@ -139,6 +147,16 @@ function renderItens(itens) {
       return "-";
     if (dataStr.length === 10) {
       const [ano, mes, dia] = dataStr.split("-");
+      const etiquetaImpressa =
+        Boolean(item.etiqueta_impressa) ||
+        Boolean(window.mapaStatusEtiquetasLocal?.[String(item.id)]?.impresso);
+      const corBtnEtiqueta = etiquetaImpressa
+        ? "text-emerald-400 hover:text-emerald-300"
+        : "text-indigo-400 hover:text-indigo-300";
+      const titleBtnEtiqueta = etiquetaImpressa
+        ? "Etiqueta já impressa (clique para reimprimir avulso)"
+        : "Etiqueta pendente (clique para imprimir avulso)";
+
       return `${dia}/${mes}/${ano}`;
     }
     const d = new Date(dataStr);
@@ -204,6 +222,16 @@ function renderItens(itens) {
       const eeCalculado =
         item.ee_calculado ?? calcularDiferenca(et, ep) ?? "-";
 
+      const etiquetaImpressa =
+        Boolean(item.etiqueta_impressa) ||
+        Boolean(window.mapaStatusEtiquetasLocal?.[String(item.id)]?.impresso);
+      const corBtnEtiqueta = etiquetaImpressa
+        ? "text-emerald-400 hover:text-emerald-300"
+        : "text-indigo-400 hover:text-indigo-300";
+      const titleBtnEtiqueta = etiquetaImpressa
+        ? "Etiqueta já impressa (clique para reimprimir avulso)"
+        : "Etiqueta pendente (clique para imprimir avulso)";
+
       return `
       <tr data-index="${index}" data-id="${item.id}" class="group text-[11px] border-b border-slate-800 hover:bg-slate-800/40 transition-colors whitespace-nowrap ${corDaLinha}">
         <td class="p-3 sticky left-0 z-[40] bg-[#0f172a] border-r border-slate-700 font-bold group-hover:bg-[#1e293b] transition-colors">${index + 1}</td>
@@ -244,10 +272,11 @@ function renderItens(itens) {
         <td class="p-3 text-[9px] text-slate-500 italic">${item.updated_at ? formatarDataLocal(item.updated_at) : "Sem alterações"}</td>
         <td class="p-3 text-[9px] font-bold text-amber-600/80">${item.usuario_alteracao || "-"}</td>
         <td class="p-3 sticky right-0 z-20 bg-[#0f172a] border-l border-slate-700 text-right pr-4 shadow-[-5px_0_10px_rgba(0,0,0,0.3)] group-hover:bg-[#1e293b] transition-colors">
-            <div class="flex gap-2 justify-end">
-              <button onclick="prepararEdicao('${item.id}')" class="text-amber-500 hover:text-amber-400"><i class="fa-solid fa-pen-to-square"></i></button>
-              <button onclick="deletarItem('${item.id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
-              <button onclick="abrirModalInutilizar('${item.id}')" class="text-gray-400 hover:text-gray-300">
+            <div class="flex gap-2 justify-end items-center">
+              <button onclick="imprimirEtiquetaAvulsaDaTabela('${item.id}')" class="${corBtnEtiqueta}" title="${titleBtnEtiqueta}"><i class="fa-solid fa-tag"></i></button>
+              <button onclick="prepararEdicao('${item.id}')" class="text-amber-500 hover:text-amber-400" title="Editar"><i class="fa-solid fa-pen-to-square"></i></button>
+              <button onclick="deletarItem('${item.id}')" class="text-red-400 hover:text-red-300" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+              <button onclick="abrirModalInutilizar('${item.id}')" class="text-gray-400 hover:text-gray-300" title="Inutilizar">
                 <i class="fa-solid fa-ban text-[10px]"></i>
               </button>
             </div>

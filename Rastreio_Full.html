@@ -92,6 +92,15 @@
   <i class="fa-solid fa-chevron-right text-[10px] text-slate-500 group-hover:text-amber-500 transition-colors"></i>
 </div>
 
+<!-- BOTÃO RÁPIDO: CENTRAL DE ETIQUETAS & LOTES -->
+<button type="button" id="btnAbrirCentralEtiquetas" onclick="abrirModalLotes()" class="mt-2.5 w-full p-3 bg-indigo-950/40 border border-indigo-500/30 rounded-xl flex items-center justify-between cursor-pointer hover:border-indigo-400/70 hover:bg-indigo-950/60 transition-all group">
+  <div class="flex items-center gap-2">
+    <i class="fa-solid fa-tags text-indigo-400 text-xs"></i>
+    <span class="text-[10px] font-black text-slate-200 uppercase tracking-wider group-hover:text-white transition-colors">Etiquetas &amp; Lotes</span>
+  </div>
+  <span id="badgePendentesEtiqueta" title="Etiquetas não imprimidas" class="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black shadow">0</span>
+</button>
+
 <!-- INDICADOR VISUAL DO MODO ATIVO -->
 <div class="mt-3 p-3 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between shadow-inner">
     <div class="flex flex-col">
@@ -957,12 +966,12 @@
         </div>
 
         <!-- RODAPÉ APENAS COM O BOTÃO DE IMPRESSÃO DIRETA -->
-        <div style="padding: 15px 20px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
-            <button onclick="fecharModalEtiqueta()" style="padding: 8px 16px; background-color: #e2e8f0; color: #334155; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-                Fechar
+        <div style="padding: 15px 20px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+            <button type="button" onclick="fecharModalEtiqueta()" style="padding: 8px 16px; background-color: #e2e8f0; color: #334155; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                Guardar Pendente (Fechar)
             </button>
-            <button onclick="validarEImprimir()" style="padding: 10px 24px; background-color: #4f46e5; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px;">
-                🖨️ Imprimir Etiqueta
+            <button type="button" onclick="validarEImprimir()" style="padding: 10px 24px; background-color: #4f46e5; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+                🖨️ Imprimir e Registrar Lote
             </button>
         </div>
 
@@ -971,54 +980,196 @@
 
 
 
-<!-- MODAL DE LOTES E EXTINTORES PENDENTES -->
-<div id="modalLotesEtiquetas" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-[10000] p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-        
+<!-- MODAL CENTRAL DE ETIQUETAS E LOTES -->
+<div id="modalLotesEtiquetas" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-[10000] p-3 md:p-5">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+
         <!-- Cabeçalho do Modal -->
-        <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/50">
-            <div class="flex items-center gap-2">
-                <i class="fa-solid fa-print text-indigo-400"></i>
-                <h3 class="text-sm font-bold text-white uppercase tracking-wider">Impressão de Etiquetas por Lote - Pendentes</h3>
+        <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/60">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center">
+                    <i class="fa-solid fa-tags"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Central de Etiquetas &amp; Lotes</h3>
+                    <p class="text-[11px] text-slate-400">Acompanhe etiquetas não imprimidas, monte lotes e imprima avulso ou em grupo.</p>
+                </div>
             </div>
-            <button onclick="fecharModalLotes()" class="text-slate-400 hover:text-white text-sm px-2 py-1 rounded-lg bg-slate-800">
+            <button type="button" onclick="fecharModalLotes()" class="text-slate-400 hover:text-white text-sm px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700">
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
 
-        <!-- Corpo do Modal com a Tabela -->
-        <div class="p-4 flex-1 overflow-y-auto">
-            <p class="text-xs text-slate-400 mb-3">Selecione abaixo os extintores que deseja incluir no lote de impressão:</p>
-            
-            <div class="w-full overflow-x-auto rounded-lg border border-slate-800 bg-slate-950/40">
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                        <tr class="bg-slate-800 text-slate-300 font-semibold border-b border-slate-700">
-                            <th class="p-3 w-10 text-center"><input type="checkbox" id="selecionarTodos" onclick="toggleSelecionarTodos(this)"></th>
-                            <th class="p-3">ID</th>
-                            <th class="p-3">Nº Selo</th>
-                            <th class="p-3">Nº Cilindro</th>
-                            <th class="p-3">NBR</th>
-                            <th class="p-3">Fabricante</th>
-                            <th class="p-3">Tipo / Capacidade</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabelaExtintoresPendentesBody" class="divide-y divide-slate-800 text-slate-300">
-                        <tr>
-                            <td colspan="7" class="p-4 text-center text-slate-500">Carregando extintores pendentes...</td>
-                        </tr>
-                    </tbody>
-                </table>
+        <!-- Aviso caso migration ainda não tenha sido aplicada -->
+        <div id="avisoModoLocalEtiquetas" class="hidden px-5 py-2.5 bg-amber-500/10 border-b border-amber-500/30 text-amber-200 text-xs flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-amber-400"></i>
+            <span>Armazenamento local ativo neste navegador. Execute a migration SQL de etiquetas/lotes no Supabase para sincronizar entre dispositivos.</span>
+        </div>
+
+        <!-- Barra de Abas e Filtros -->
+        <div class="px-5 pt-3 border-b border-slate-800 bg-slate-950/50 space-y-3 pb-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="tabEtiquetasPendentes" onclick="alternarAbaEtiquetas('pendentes')" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-indigo-600 text-white shadow flex items-center gap-2">
+                        <i class="fa-solid fa-clock"></i> Não Imprimidas <span id="qtdAbaPendentes" class="px-1.5 py-0.5 rounded-md bg-black/25 text-[10px]">0</span>
+                    </button>
+                    <button type="button" id="tabEtiquetasLotes" onclick="alternarAbaEtiquetas('lotes')" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-800 text-slate-300 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-layer-group"></i> Lotes Guardados <span id="qtdAbaLotes" class="px-1.5 py-0.5 rounded-md bg-black/25 text-[10px]">0</span>
+                    </button>
+                    <button type="button" id="tabEtiquetasImpressas" onclick="alternarAbaEtiquetas('impressas')" class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-800 text-slate-300 hover:text-white flex items-center gap-2">
+                        <i class="fa-solid fa-check-double"></i> Já Imprimidas <span id="qtdAbaImpressas" class="px-1.5 py-0.5 rounded-md bg-black/25 text-[10px]">0</span>
+                    </button>
+                </div>
+
+                <button type="button" onclick="recarregarCentralEtiquetas()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1.5 border border-slate-700">
+                    <i class="fa-solid fa-rotate"></i> Atualizar
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-[180px_1fr_auto] gap-2.5 items-center">
+                <select id="filtroEscopoEtiquetas" onchange="recarregarCentralEtiquetas()" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs font-bold rounded-xl px-3 py-2 outline-none focus:border-indigo-500">
+                    <option value="OS_ATUAL">Apenas OS Atual</option>
+                    <option value="TODAS">Todas as OS da Empresa</option>
+                </select>
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass text-slate-500 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="search" id="buscaEtiquetasLote" oninput="filtrarTabelaCentralEtiquetas()" placeholder="Filtrar por cilindro, selo, patrimônio, tipo ou OS..." class="w-full bg-slate-900 border border-slate-700 text-white text-xs rounded-xl pl-8 pr-3 py-2 outline-none placeholder:text-slate-500 focus:border-indigo-500">
+                </div>
+                <div id="controleSelecaoRapidaLote" class="flex items-center gap-2">
+                    <label for="inputQtdSelecionarLote" class="text-[11px] font-bold text-slate-400 whitespace-nowrap">Qtd. Lote:</label>
+                    <input type="number" id="inputQtdSelecionarLote" min="1" value="10" class="w-16 bg-slate-900 border border-slate-700 text-white text-xs font-black rounded-xl py-1.5 px-2 text-center outline-none focus:border-indigo-500">
+                    <button type="button" onclick="selecionarProximosPendentes()" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-black uppercase whitespace-nowrap">
+                        Selecionar Próximas
+                    </button>
+                </div>
             </div>
         </div>
 
+        <!-- Corpo do Modal -->
+        <div class="p-4 flex-1 overflow-y-auto space-y-4">
+
+            <!-- ABA 1: NÃO IMPRIMIDAS -->
+            <div id="painelEtiquetasPendentes">
+                <div class="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/40">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700 uppercase text-[10px]">
+                                <th class="p-3 w-10 text-center"><input type="checkbox" id="selecionarTodosPendentes" onclick="toggleSelecionarTodosEtiquetas('pendentes', this)"></th>
+                                <th class="p-3">OS</th>
+                                <th class="p-3">Nº Selo</th>
+                                <th class="p-3">Nº Cilindro</th>
+                                <th class="p-3">Tipo / Cap.</th>
+                                <th class="p-3 text-center">Nível</th>
+                                <th class="p-3">Registrado em</th>
+                                <th class="p-3">Situação / Lote</th>
+                                <th class="p-3 text-right">Avulso</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaExtintoresPendentesBody" class="divide-y divide-slate-800 text-slate-300">
+                            <tr>
+                                <td colspan="9" class="p-6 text-center text-slate-500">Carregando etiquetas pendentes...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ABA 2: LOTES GUARDADOS -->
+            <div id="painelEtiquetasLotes" class="hidden space-y-4">
+                <div class="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/40">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700 uppercase text-[10px]">
+                                <th class="p-3">Código do Lote</th>
+                                <th class="p-3">Origem</th>
+                                <th class="p-3">OS</th>
+                                <th class="p-3">Criado em</th>
+                                <th class="p-3">Operador</th>
+                                <th class="p-3 text-center">Impressas / Total</th>
+                                <th class="p-3">Status</th>
+                                <th class="p-3 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaLotesGuardadosBody" class="divide-y divide-slate-800 text-slate-300">
+                            <tr>
+                                <td colspan="8" class="p-6 text-center text-slate-500">Nenhum lote encontrado.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- DETALHE DO LOTE SELECIONADO -->
+                <div id="detalheLoteContainer" class="hidden rounded-xl border border-indigo-500/30 bg-slate-950/70 overflow-hidden">
+                    <div class="px-4 py-3 bg-indigo-950/40 border-b border-indigo-500/20 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 id="tituloDetalheLote" class="text-xs font-black text-white uppercase tracking-wider">Itens do Lote</h4>
+                            <p class="text-[11px] text-slate-400">Marque as etiquetas deste lote que deseja imprimir ou reimprimir.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="selecionarPendentesDoLoteAberto()" class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold">
+                                Marcar Só Não Imprimidas
+                            </button>
+                            <button type="button" onclick="fecharDetalheLote()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-bold">
+                                Fechar Lote
+                            </button>
+                        </div>
+                    </div>
+                    <div class="w-full overflow-x-auto max-h-64 overflow-y-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-900 text-slate-400 font-bold border-b border-slate-800 uppercase text-[10px]">
+                                    <th class="p-2.5 w-10 text-center"><input type="checkbox" id="selecionarTodosLoteDetalhe" onclick="toggleSelecionarTodosEtiquetas('loteDetalhe', this)"></th>
+                                    <th class="p-2.5">OS</th>
+                                    <th class="p-2.5">Nº Selo</th>
+                                    <th class="p-2.5">Nº Cilindro</th>
+                                    <th class="p-2.5">Tipo / Cap.</th>
+                                    <th class="p-2.5">Status</th>
+                                    <th class="p-2.5 text-right">Avulso</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaItensLoteDetalheBody" class="divide-y divide-slate-800 text-slate-300"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 3: JÁ IMPRIMIDAS -->
+            <div id="painelEtiquetasImpressas" class="hidden">
+                <div class="w-full overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/40">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-800/90 text-slate-300 font-bold border-b border-slate-700 uppercase text-[10px]">
+                                <th class="p-3 w-10 text-center"><input type="checkbox" id="selecionarTodosImpressos" onclick="toggleSelecionarTodosEtiquetas('impressas', this)"></th>
+                                <th class="p-3">OS</th>
+                                <th class="p-3">Nº Selo</th>
+                                <th class="p-3">Nº Cilindro</th>
+                                <th class="p-3">Tipo / Cap.</th>
+                                <th class="p-3 text-center">Nível</th>
+                                <th class="p-3">Impresso em</th>
+                                <th class="p-3 text-right">Reimprimir</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaExtintoresImpressosBody" class="divide-y divide-slate-800 text-slate-300">
+                            <tr>
+                                <td colspan="8" class="p-6 text-center text-slate-500">Nenhuma etiqueta impressa encontrada.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
         <!-- Rodapé do Modal -->
-        <div class="p-4 border-t border-slate-800 bg-slate-800/50 flex items-center justify-between">
-            <span id="contadorSelecionados" class="text-xs text-slate-400">0 extintores selecionados</span>
-            <div class="flex gap-2">
-                <button onclick="fecharModalLotes()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-lg uppercase">Cancelar</button>
-                <button onclick="gerarLoteEImprimir()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg uppercase shadow-lg shadow-indigo-600/20 flex items-center gap-2">
-                    <i class="fa-solid fa-file-pdf"></i> Gerar Lote e Imprimir
+        <div class="px-5 py-3.5 border-t border-slate-800 bg-slate-800/60 flex flex-wrap items-center justify-between gap-3">
+            <span id="contadorSelecionados" class="text-xs font-bold text-slate-300">0 etiqueta(s) selecionada(s)</span>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="fecharModalLotes()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl uppercase">Fechar</button>
+                <button type="button" id="btnGuardarSomenteLote" onclick="guardarSelecionadasEmLote()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-xl uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-box-archive"></i> Guardar em Lote (Depois)
+                </button>
+                <button type="button" id="btnImprimirSelecionadasLote" onclick="gerarLoteEImprimir()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl uppercase shadow-lg shadow-indigo-600/20 flex items-center gap-2">
+                    <i class="fa-solid fa-print"></i> Imprimir Selecionadas + Salvar Lote
                 </button>
             </div>
         </div>
@@ -1101,19 +1252,19 @@
 
             <!-- ABA 2: GERAL / IMPRESSÃO -->
             <div id="abaConteudoGeral" class="hidden space-y-6">
-                <!-- Imprimir Etiqueta Avulsa -->
+                <!-- Confirmar Impressão Avulsa ao Registrar -->
                 <div class="p-6 bg-slate-800/50 border border-slate-700/80 rounded-3xl flex items-center justify-between shadow-md">
                     <div class="flex items-center gap-4.5">
                         <div class="w-12 h-12 bg-indigo-500/15 rounded-2xl flex items-center justify-center text-indigo-400 text-xl shrink-0 border border-indigo-500/20">
                             <i class="fa-solid fa-print"></i>
                         </div>
                         <div>
-                            <div class="text-sm md:text-base font-black text-white uppercase tracking-wide">Imprimir Etiqueta Avulsa</div>
-                            <div class="text-xs md:text-sm text-slate-300 mt-1 leading-relaxed">Habilita a geração e impressão imediata de etiquetas avulsas.</div>
+                            <div class="text-sm md:text-base font-black text-white uppercase tracking-wide">Confirmar Etiqueta ao Registrar</div>
+                            <div class="text-xs md:text-sm text-slate-300 mt-1 leading-relaxed">Exibe um alerta ao clicar em Registrar para imprimir na hora (registrando em lote) ou guardar direto nas pendentes.</div>
                         </div>
                     </div>
                     <label class="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
-                        <input type="checkbox" id="switchEtiqueta" class="sr-only peer" checked>
+                        <input type="checkbox" id="switchEtiqueta" class="sr-only peer" checked onchange="salvarPreferenciaEtiquetaAoRegistrar(this.checked)">
                         <div class="w-14 h-7 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-indigo-500 shadow-inner"></div>
                     </label>
                 </div>
@@ -1127,14 +1278,14 @@
                             </div>
                             <div>
                                 <div class="text-sm md:text-base font-black text-white uppercase tracking-wide">Impressão por Lote</div>
-                                <div class="text-xs md:text-sm text-slate-300 mt-1 leading-relaxed">Define a quantidade padrão de itens por bloco de lote.</div>
+                                <div class="text-xs md:text-sm text-slate-300 mt-1 leading-relaxed">Define a quantidade padrão ao selecionar itens pendentes em lote.</div>
                             </div>
                         </div>
-                        <input type="number" id="inputQtdLote" min="1" value="10" class="w-24 bg-slate-900 border-2 border-slate-700 text-white text-base md:text-lg font-black rounded-xl py-2.5 px-3 text-center focus:outline-none focus:border-indigo-500 shadow-inner">
+                        <input type="number" id="inputQtdLote" min="1" value="10" oninput="sincronizarQtdLote(this.value)" class="w-24 bg-slate-900 border-2 border-slate-700 text-white text-base md:text-lg font-black rounded-xl py-2.5 px-3 text-center focus:outline-none focus:border-indigo-500 shadow-inner">
                     </div>
 
-                    <button onclick="abrirModalLotes()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 px-6 rounded-2xl text-xs md:text-sm uppercase tracking-wider flex items-center justify-center gap-3 transition-all shadow-xl shadow-indigo-600/20">
-                        <i class="fa-solid fa-list-check text-lg"></i> Gerenciar Lotes / Pendentes
+                    <button type="button" onclick="abrirModalLotes()" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 px-6 rounded-2xl text-xs md:text-sm uppercase tracking-wider flex items-center justify-center gap-3 transition-all shadow-xl shadow-indigo-600/20">
+                        <i class="fa-solid fa-tags text-lg"></i> Abrir Central de Etiquetas &amp; Lotes
                     </button>
                 </div>
             </div>

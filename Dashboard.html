@@ -409,29 +409,16 @@
                         </button>
                     </header>
 
-                    <div class="glass-card rounded-2xl p-5 md:p-7 mb-6">
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-end">
-                    <div>
-                        <label for="filtroStatusLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filtrar ordens por status</label>
-                        <select
-                            id="filtroStatusLaudo"
-                            onchange="filtrarListaLaudos()"
-                            class="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none focus:border-emerald-500"
-                        >
-                            <option value="TODAS">Todas as OS</option>
-                            <option value="ABERTA">Abertas</option>
-                            <option value="ENCERRADA">Fechadas</option>
-                            <option value="CANCELADA">Canceladas</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="filtroClienteLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filtrar OS por cliente (código, nome ou CNPJ)</label>
+                    <div class="glass-card rounded-2xl p-5 md:p-7 mb-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-end">
+                    <div class="xl:col-span-2">
+                        <label for="filtroClienteLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">1. Cliente (código, nome ou CNPJ)</label>
                         <div class="relative">
                             <input
                                 id="filtroClienteLaudo"
                                 type="text"
                                 autocomplete="off"
-                                placeholder="Digite o cliente para listar suas OS..."
+                                placeholder="Digite ou selecione o cliente..."
                                 oninput="aoDigitarClienteLaudo()"
                                 onfocus="aoDigitarClienteLaudo()"
                                 class="w-full rounded-xl border border-white/10 bg-slate-950/70 pl-4 pr-9 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
@@ -451,27 +438,88 @@
                             ></div>
                         </div>
                     </div>
+
                     <div>
-                        <label for="osLaudoNumero" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Número da OS para gerar o laudo</label>
-                        <div class="flex flex-col sm:flex-row gap-3">
-                            <input
-                                id="osLaudoNumero"
-                                type="search"
-                                autocomplete="off"
-                                placeholder="Digite o número da OS"
-                                oninput="limparBuscaLaudo()"
-                                onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarOSParaLaudo(); }"
-                                class="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
-                            />
-                            <button
-                                id="btnBuscarOSLaudo"
-                                type="button"
-                                onclick="buscarOSParaLaudo()"
-                                class="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                        <label for="selectOSDoClienteLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">2. OS Vinculadas ao Cliente</label>
+                        <select
+                            id="selectOSDoClienteLaudo"
+                            onchange="aoSelecionarOSDoClienteLaudo()"
+                            class="w-full rounded-xl border border-emerald-500/30 bg-slate-950/70 px-3 py-3 text-sm text-emerald-300 font-bold outline-none focus:border-emerald-500"
+                        >
+                            <option value="">Todas (selecione um cliente)</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label for="filtroMesLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">3. Mês</label>
+                            <select
+                                id="filtroMesLaudo"
+                                onchange="filtrarListaLaudos()"
+                                class="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-3 text-xs font-bold text-white outline-none focus:border-emerald-500 uppercase"
                             >
-                                <i class="fa-solid fa-magnifying-glass mr-2"></i>Localizar OS
-                            </button>
+                                <option value="TODOS">Todos</option>
+                                <option value="JANEIRO">Jan</option>
+                                <option value="FEVEREIRO">Fev</option>
+                                <option value="MARCO">Mar</option>
+                                <option value="ABRIL">Abr</option>
+                                <option value="MAIO">Mai</option>
+                                <option value="JUNHO">Jun</option>
+                                <option value="JULHO">Jul</option>
+                                <option value="AGOSTO">Ago</option>
+                                <option value="SETEMBRO">Set</option>
+                                <option value="OUTUBRO">Out</option>
+                                <option value="NOVEMBRO">Nov</option>
+                                <option value="DEZEMBRO">Dez</option>
+                            </select>
                         </div>
+                        <div>
+                            <label for="filtroAnoLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Ano</label>
+                            <select
+                                id="filtroAnoLaudo"
+                                onchange="filtrarListaLaudos()"
+                                class="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-3 text-xs font-bold text-amber-300 outline-none focus:border-emerald-500"
+                            >
+                                <option value="TODOS">Todos</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="filtroStatusLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Status da OS</label>
+                        <select
+                            id="filtroStatusLaudo"
+                            onchange="filtrarListaLaudos()"
+                            class="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none focus:border-emerald-500"
+                        >
+                            <option value="TODAS">Todas as OS</option>
+                            <option value="ABERTA">Abertas</option>
+                            <option value="ENCERRADA">Fechadas</option>
+                            <option value="CANCELADA">Canceladas</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="osLaudoNumero" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Número da OS para gerar o laudo</label>
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input
+                            id="osLaudoNumero"
+                            type="search"
+                            autocomplete="off"
+                            placeholder="Digite ou selecione o número da OS"
+                            oninput="limparBuscaLaudo()"
+                            onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarOSParaLaudo(); }"
+                            class="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
+                        />
+                        <button
+                            id="btnBuscarOSLaudo"
+                            type="button"
+                            onclick="buscarOSParaLaudo()"
+                            class="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-black uppercase tracking-wide text-white transition-colors hover:bg-emerald-500 disabled:cursor-wait disabled:opacity-60"
+                        >
+                            <i class="fa-solid fa-magnifying-glass mr-2"></i>Localizar OS
+                        </button>
                     </div>
                 </div>
 
@@ -814,9 +862,13 @@
         window.fecharModalTrocaUsuario = fecharModalTrocaUsuario;
         window.confirmarTrocaUsuario = confirmarTrocaUsuario;
 
+        const MESES_LAUDO = [
+            "JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO",
+            "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO",
+        ];
         let resultadoBuscaLaudo = null;
         let listaOSLaudos = [];
-        let clientesLaudosResumo = [];
+        let clientesLaudosBase = [];
         let clienteSelecionadoLaudoKey = "";
         let limiteExibicaoLaudos = 100;
         let listaOSLaudosCarregada = false;
@@ -905,6 +957,97 @@
             exibirListaOSLaudos(listaOSLaudos);
         }
 
+        function atualizarSelectAnosLaudo() {
+            const selectAno = document.getElementById("filtroAnoLaudo");
+            if (!selectAno) return;
+
+            const valorAtual = selectAno.value || "TODOS";
+            const anosUnicos = Array.from(
+                new Set(listaOSLaudos.map((o) => String(o._anoRef || "").trim()).filter(Boolean)),
+            ).sort((a, b) => Number(b) - Number(a));
+
+            selectAno.innerHTML = '<option value="TODOS">Todos</option>';
+            anosUnicos.forEach((ano) => {
+                const opt = document.createElement("option");
+                opt.value = ano;
+                opt.textContent = ano;
+                selectAno.appendChild(opt);
+            });
+
+            selectAno.value = anosUnicos.includes(valorAtual) ? valorAtual : "TODOS";
+        }
+
+        function obterOrdensFiltradasBaseLaudos() {
+            const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
+            const mesFiltro = document.getElementById("filtroMesLaudo")?.value || "TODOS";
+            const anoFiltro = document.getElementById("filtroAnoLaudo")?.value || "TODOS";
+            const textoCliente = normalizarTextoLaudo(document.getElementById("filtroClienteLaudo")?.value || "");
+
+            return listaOSLaudos.filter((os) => {
+                const status = String(os.status ?? "").trim().toUpperCase();
+                if (statusFiltro !== "TODAS" && status !== statusFiltro) return false;
+
+                if (mesFiltro !== "TODOS" && os._mesNorm !== mesFiltro) return false;
+                if (anoFiltro !== "TODOS" && String(os._anoRef || "") !== anoFiltro) return false;
+
+                if (clienteSelecionadoLaudoKey) {
+                    return os._clienteKey === clienteSelecionadoLaudoKey;
+                }
+                if (textoCliente) {
+                    const campos = [
+                        os._clienteDisplay,
+                        os.cliente,
+                        os._clienteCodigo,
+                        os.cod_cliente,
+                        os._clienteCnpj,
+                        os.numero_os,
+                    ].filter(Boolean).join(" ");
+                    return normalizarTextoLaudo(campos).includes(textoCliente);
+                }
+                return true;
+            });
+        }
+
+        function atualizarSelectOSDoClienteLaudo(ordensBase) {
+            const selectOS = document.getElementById("selectOSDoClienteLaudo");
+            if (!selectOS) return;
+
+            const valorAtual = selectOS.value || "";
+            const textoCliente = normalizarTextoLaudo(document.getElementById("filtroClienteLaudo")?.value || "");
+            const temClienteAtivo = Boolean(clienteSelecionadoLaudoKey || textoCliente);
+
+            const rotuloTodas = temClienteAtivo
+                ? `Todas do cliente (${ordensBase.length} OS)`
+                : `Todas (${ordensBase.length} OS)`;
+
+            selectOS.innerHTML = `<option value="">${rotuloTodas}</option>`;
+
+            ordensBase.slice(0, 1500).forEach((os) => {
+                const opt = document.createElement("option");
+                opt.value = String(os.numero_os || "").trim();
+                const ref = [os.mes_referencia, os._anoRef].filter(Boolean).join("/");
+                const st = String(os.status || "ABERTA").toUpperCase();
+                opt.textContent = `#${os.numero_os} • ${ref || "-"} • ${st} (${os._qtdItens || 0} ext.)`;
+                selectOS.appendChild(opt);
+            });
+
+            if (valorAtual && ordensBase.some((o) => String(o.numero_os || "").trim() === valorAtual)) {
+                selectOS.value = valorAtual;
+            }
+        }
+
+        function aoSelecionarOSDoClienteLaudo() {
+            const numOs = document.getElementById("selectOSDoClienteLaudo")?.value || "";
+            exibirListaOSLaudos(listaOSLaudos, true);
+            if (numOs) {
+                selecionarOSLaudo(numOs);
+            } else {
+                const campoOS = document.getElementById("osLaudoNumero");
+                if (campoOS) campoOS.value = "";
+                limparBuscaLaudo();
+            }
+        }
+
         function aoDigitarClienteLaudo() {
             const input = document.getElementById("filtroClienteLaudo");
             const dropdown = document.getElementById("dropdownClientesLaudo");
@@ -914,15 +1057,34 @@
             const termo = normalizarTextoLaudo(input.value);
             clienteSelecionadoLaudoKey = "";
             limiteExibicaoLaudos = 100;
+            const selOsCli = document.getElementById("selectOSDoClienteLaudo");
+            if (selOsCli) selOsCli.value = "";
             if (btnLimpar) btnLimpar.classList.toggle("hidden", !termo);
 
             const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
+            const mesFiltro = document.getElementById("filtroMesLaudo")?.value || "TODOS";
+            const anoFiltro = document.getElementById("filtroAnoLaudo")?.value || "TODOS";
             const mapaClientes = new Map();
+
+            // Inclui clientes cadastrados para garantir visualização mesmo com 0 OS no período
+            clientesLaudosBase.forEach((c) => {
+                const key = `ID:${c.id || c.id_cliente}`;
+                mapaClientes.set(key, {
+                    key,
+                    nome: c.nome_fantasia || c.razao_social || c.nome_cliente || "CLIENTE",
+                    codigo: c.codigo_cliente || "",
+                    cnpj: c.cpf_cnpj || "",
+                    qtdOs: 0,
+                });
+            });
 
             listaOSLaudos.forEach((os) => {
                 const st = String(os.status ?? "").trim().toUpperCase();
                 if (statusFiltro !== "TODAS" && st !== statusFiltro) return;
-                const chave = os._clienteKey || normalizarTextoLaudo(os.cliente || "SEM CLIENTE");
+                if (mesFiltro !== "TODOS" && os._mesNorm !== mesFiltro) return;
+                if (anoFiltro !== "TODOS" && String(os._anoRef || "") !== anoFiltro) return;
+
+                const chave = os._clienteKey || `NM:${normalizarTextoLaudo(os.cliente || "SEM CLIENTE")}`;
                 if (!mapaClientes.has(chave)) {
                     mapaClientes.set(chave, {
                         key: chave,
@@ -937,19 +1099,19 @@
 
             const listaClientes = Array.from(mapaClientes.values())
                 .filter((c) => {
-                    if (!termo) return true;
+                    if (!termo) return c.qtdOs > 0 || clientesLaudosBase.length <= 50;
                     return (
                         normalizarTextoLaudo(c.nome).includes(termo) ||
                         String(c.codigo || "").includes(termo) ||
                         normalizarTextoLaudo(c.cnpj).includes(termo)
                     );
                 })
-                .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+                .sort((a, b) => b.qtdOs - a.qtdOs || a.nome.localeCompare(b.nome, "pt-BR"));
 
             if (listaClientes.length === 0) {
-                dropdown.innerHTML = '<div class="p-3 text-xs text-slate-400 italic text-center">Nenhum cliente com OS encontrado para este filtro.</div>';
+                dropdown.innerHTML = '<div class="p-3 text-xs text-slate-400 italic text-center">Nenhum cliente encontrado para este filtro.</div>';
             } else {
-                dropdown.innerHTML = listaClientes.slice(0, 60).map((c) => `
+                dropdown.innerHTML = listaClientes.slice(0, 80).map((c) => `
                     <button
                         type="button"
                         data-cli-key="${escaparTextoHTML(c.key)}"
@@ -975,6 +1137,8 @@
         function selecionarClienteLaudo(key, nomeExib) {
             const input = document.getElementById("filtroClienteLaudo");
             const btnLimpar = document.getElementById("btnLimparClienteLaudo");
+            const selOsCli = document.getElementById("selectOSDoClienteLaudo");
+            if (selOsCli) selOsCli.value = "";
             clienteSelecionadoLaudoKey = String(key || "");
             limiteExibicaoLaudos = 100;
             if (input) input.value = nomeExib || "";
@@ -986,6 +1150,8 @@
         function limparFiltroClienteLaudo() {
             const input = document.getElementById("filtroClienteLaudo");
             const btnLimpar = document.getElementById("btnLimparClienteLaudo");
+            const selOsCli = document.getElementById("selectOSDoClienteLaudo");
+            if (selOsCli) selOsCli.value = "";
             clienteSelecionadoLaudoKey = "";
             limiteExibicaoLaudos = 100;
             if (input) input.value = "";
@@ -994,36 +1160,22 @@
             exibirListaOSLaudos(listaOSLaudos);
         }
 
-        function exibirListaOSLaudos(ordens) {
+        function exibirListaOSLaudos(ordens, manterSelectOS = false) {
             const lista = document.getElementById("listaOSLaudos");
             const contador = document.getElementById("contadorOSLaudo");
             const pagBox = document.getElementById("paginacaoOSLaudos");
             const pagInfo = document.getElementById("infoPaginacaoLaudos");
             if (!lista || !contador) return;
 
-            const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
-            const textoCliente = normalizarTextoLaudo(document.getElementById("filtroClienteLaudo")?.value || "");
+            const ordensBase = obterOrdensFiltradasBaseLaudos();
+            if (!manterSelectOS) {
+                atualizarSelectOSDoClienteLaudo(ordensBase);
+            }
 
-            const ordensFiltradas = ordens.filter((os) => {
-                const status = String(os.status ?? "").trim().toUpperCase();
-                if (statusFiltro !== "TODAS" && status !== statusFiltro) return false;
-
-                if (clienteSelecionadoLaudoKey) {
-                    return os._clienteKey === clienteSelecionadoLaudoKey;
-                }
-                if (textoCliente) {
-                    const campos = [
-                        os._clienteDisplay,
-                        os.cliente,
-                        os._clienteCodigo,
-                        os.cod_cliente,
-                        os._clienteCnpj,
-                        os.numero_os,
-                    ].filter(Boolean).join(" ");
-                    return normalizarTextoLaudo(campos).includes(textoCliente);
-                }
-                return true;
-            });
+            const osSelecionadaSelect = document.getElementById("selectOSDoClienteLaudo")?.value || "";
+            const ordensFiltradas = osSelecionadaSelect
+                ? ordensBase.filter((o) => String(o.numero_os || "").trim() === osSelecionadaSelect)
+                : ordensBase;
 
             contador.textContent = `${ordensFiltradas.length} de ${ordens.length} OS`;
 
@@ -1068,6 +1220,7 @@
                     : "—";
                 const codTxt = os._clienteCodigo || os.cod_cliente;
                 const nomeCliExib = os._clienteDisplay || os.cliente || "---";
+                const refMesAno = [os.mes_referencia, os._anoRef].filter(Boolean).join(" / ") || "—";
 
                 return `
                     <tr class="transition-colors hover:bg-white/[0.03]">
@@ -1076,8 +1229,8 @@
                             ${codTxt ? `<span class="text-amber-400 font-black mr-1.5">${escaparTextoHTML(codTxt)}</span>` : ""}
                             <span>${escaparTextoHTML(nomeCliExib)}</span>
                         </td>
-                        <td class="px-5 py-4 text-xs text-slate-400">${escaparTextoHTML(os.mes_referencia || "—")}</td>
-                        <td class="px-5 py-4 text-xs text-center font-bold text-emerald-300">${os._qtdItens || 0} ext.</td>
+                        <td class="px-5 py-4 text-xs text-slate-300 font-semibold">${escaparTextoHTML(refMesAno)}</td>
+                        <td class="px-5 py-4 text-xs text-center font-bold ${os._qtdItens > 0 ? "text-emerald-300" : "text-slate-500"}">${os._qtdItens || 0} ext.</td>
                         <td class="px-5 py-4 text-xs text-slate-400">${dataFormatada}</td>
                         <td class="px-5 py-4">
                             <span class="inline-flex rounded-lg border px-2.5 py-1 text-[9px] font-black uppercase tracking-wide ${statusExibicao.classe}">${statusExibicao.texto}</span>
@@ -1099,6 +1252,8 @@
 
         function filtrarListaLaudos() {
             limiteExibicaoLaudos = 100;
+            const selOsCli = document.getElementById("selectOSDoClienteLaudo");
+            if (selOsCli) selOsCli.value = "";
             exibirListaOSLaudos(listaOSLaudos);
         }
 
@@ -1151,10 +1306,11 @@
                         paginarTabela("itens_os", "os_number", "created_at"),
                     ),
                     paginarTabela("ordens_servico", "*", "numero_os"),
-                    sb.from("clientes").select("*").eq("empresa_id", empresaIdSessao),
+                    sb.from("clientes").select("*").eq("empresa_id", empresaIdSessao).order("razao_social", { ascending: true }),
                 ]);
 
                 const clientesLista = clientesRes.error ? [] : clientesRes.data || [];
+                clientesLaudosBase = clientesLista;
                 const cliPorId = new Map();
                 const cliPorCod = new Map();
                 const cliPorNome = new Map();
@@ -1185,7 +1341,6 @@
                     const numeroOS = String(os.numero_os ?? "").trim();
                     if (!numeroOS) return;
                     const qtdItens = qtdItensPorOs.get(numeroOS) || 0;
-                    if (qtdItens === 0) return;
 
                     const cliObj =
                         (os.cliente_id && cliPorId.get(String(os.cliente_id))) ||
@@ -1205,6 +1360,16 @@
                         ? `ID:${cliObj.id || cliObj.id_cliente}`
                         : `NM:${normalizarTextoLaudo(nomeDisplay)}`;
 
+                    const dtAbertura = os.data_abertura ? new Date(os.data_abertura) : null;
+                    const dtValida = dtAbertura && !Number.isNaN(dtAbertura.getTime());
+                    const anoRef = os.ano_referencia
+                        ? String(os.ano_referencia).trim()
+                        : dtValida
+                            ? String(dtAbertura.getFullYear())
+                            : "";
+                    const mesNorm = normalizarTextoLaudo(os.mes_referencia) ||
+                        (dtValida ? MESES_LAUDO[dtAbertura.getMonth()] || "" : "");
+
                     if (!ordensPorNumero.has(numeroOS)) {
                         ordensPorNumero.set(numeroOS, {
                             ...os,
@@ -1213,6 +1378,8 @@
                             _clienteCodigo: codDisplay,
                             _clienteCnpj: cliObj?.cpf_cnpj || os.cliente_cnpj || "",
                             _clienteKey: keyCli,
+                            _anoRef: anoRef,
+                            _mesNorm: mesNorm,
                         });
                     }
                 });
@@ -1223,6 +1390,7 @@
                     return dataB - dataA;
                 });
                 listaOSLaudosCarregada = true;
+                atualizarSelectAnosLaudo();
                 exibirListaOSLaudos(listaOSLaudos);
             } catch (error) {
                 console.error("Erro ao carregar as ordens para os laudos:", error);
@@ -1360,6 +1528,7 @@
         window.aoDigitarClienteLaudo = aoDigitarClienteLaudo;
         window.selecionarClienteLaudo = selecionarClienteLaudo;
         window.limparFiltroClienteLaudo = limparFiltroClienteLaudo;
+        window.aoSelecionarOSDoClienteLaudo = aoSelecionarOSDoClienteLaudo;
         window.expandirLimiteLaudos = expandirLimiteLaudos;
         window.selecionarOSLaudo = selecionarOSLaudo;
         window.buscarOSParaLaudo = buscarOSParaLaudo;

@@ -409,7 +409,7 @@
                         </button>
                     </header>
 
-                    <div class="glass-card rounded-2xl p-5 md:p-7 mb-6 space-y-4">
+                    <div class="glass-card relative z-30 rounded-2xl p-5 md:p-7 mb-6 space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-end">
                     <div class="xl:col-span-2">
                         <label for="filtroClienteLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">1. Cliente (código, nome ou CNPJ)</label>
@@ -434,7 +434,7 @@
                             </button>
                             <div
                                 id="dropdownClientesLaudo"
-                                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-slate-900 border border-emerald-500/35 rounded-xl shadow-2xl max-h-64 overflow-y-auto custom-scroll z-50 divide-y divide-white/5"
+                                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-slate-900 border border-emerald-500/35 rounded-xl shadow-2xl max-h-64 overflow-y-auto custom-scroll z-[999] divide-y divide-white/5"
                             ></div>
                         </div>
                     </div>
@@ -502,15 +502,15 @@
 
                 <div>
                     <label for="osLaudoNumero" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Número da OS para gerar o laudo</label>
-                    <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <input
                             id="osLaudoNumero"
                             type="search"
                             autocomplete="off"
-                            placeholder="Digite ou selecione o número da OS"
+                            placeholder="Nº da OS (ex: 16313)"
                             oninput="limparBuscaLaudo()"
                             onkeydown="if (event.key === 'Enter') { event.preventDefault(); buscarOSParaLaudo(); }"
-                            class="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
+                            class="w-44 sm:w-56 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm font-bold text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
                         />
                         <button
                             id="btnBuscarOSLaudo"
@@ -520,23 +520,23 @@
                         >
                             <i class="fa-solid fa-magnifying-glass mr-2"></i>Localizar OS
                         </button>
+                        <button
+                            id="btnGerarLaudoOS"
+                            type="button"
+                            onclick="gerarLaudoOSSelecionada()"
+                            class="hidden rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-5 py-3 text-xs font-black uppercase tracking-wide text-emerald-200 transition-colors hover:bg-emerald-500 hover:text-slate-950 shadow-lg shadow-emerald-500/10"
+                        >
+                            <i class="fa-solid fa-print mr-2"></i>Gerar laudo desta OS
+                        </button>
                     </div>
                 </div>
 
-                <p id="statusBuscaLaudo" role="status" aria-live="polite" class="text-xs text-slate-400 mt-4">
+                <p id="statusBuscaLaudo" role="status" aria-live="polite" class="text-xs text-slate-400 mt-3">
                     Selecione uma OS da lista ou digite o número para localizar os itens do laudo.
                 </p>
-                <button
-                    id="btnGerarLaudoOS"
-                    type="button"
-                    onclick="gerarLaudoOSSelecionada()"
-                    class="hidden w-full mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 text-xs font-black uppercase tracking-wide text-emerald-300 transition-colors hover:bg-emerald-500/20"
-                >
-                    <i class="fa-solid fa-print mr-2"></i>Gerar laudo desta OS
-                </button>
             </div>
 
-            <div class="glass-card rounded-2xl overflow-hidden">
+            <div class="glass-card relative z-10 rounded-2xl overflow-hidden">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 md:p-7 border-b border-white/10">
                     <div>
                         <h3 class="font-black text-white tracking-tight">Ordens de Serviço</h3>

@@ -349,6 +349,20 @@ function ehOsAtiva(os) {
   return String(os?.status || "").trim().toUpperCase() === "ABERTA";
 }
 
+function ehOsBaseDeTroca(os) {
+  const cli = String(os?.cliente || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+  return (
+    cli.includes("BASE DE TROCA") ||
+    cli.includes("BRASE DE TROCA") ||
+    cli.includes("BASE TROCA")
+  );
+}
+
 function osPertenceAoCliente(os, cliente) {
   if (!os || !cliente) return false;
   if (os.cliente_id && String(os.cliente_id) === String(cliente.id)) return true;
@@ -386,38 +400,40 @@ function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
 
   const valorAtual = selectOs.value;
   const ordensAtivas = ordensEmpresa.filter(ehOsAtiva);
+  const ordensBaseTroca = ordensAtivas.filter(ehOsBaseDeTroca);
 
-  if (ordensAtivas.length === 0) {
-    selectOs.innerHTML = '<option value="">Nenhuma OS ativa (ABERTA) na Gestão de OS</option>';
+  const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
+  const doCliente = cliente
+    ? ordensAtivas.filter((os) => osPertenceAoCliente(os, cliente) && !ehOsBaseDeTroca(os))
+    : [];
+
+  const disponiveis = [...doCliente, ...ordensBaseTroca];
+
+  if (disponiveis.length === 0) {
+    selectOs.innerHTML = '<option value="">Nenhuma OS ativa do cliente ou BASE DE TROCA</option>';
     return;
   }
 
-  selectOs.innerHTML = '<option value="">Selecione uma OS ativa da Gestão de OS...</option>';
+  selectOs.innerHTML = '<option value="">Selecione a OS Ativa (Cliente ou BASE DE TROCA)...</option>';
 
-  const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
-  if (cliente) {
-    const doCliente = ordensAtivas.filter((os) => osPertenceAoCliente(os, cliente));
-    const outrasAtivas = ordensAtivas.filter((os) => !osPertenceAoCliente(os, cliente));
-
-    if (doCliente.length > 0) {
-      const grpCli = document.createElement("optgroup");
-      grpCli.label = "OS Ativas deste Cliente";
-      doCliente.forEach((os) => grpCli.appendChild(criarOptionOsAtiva(os)));
-      selectOs.appendChild(grpCli);
-    }
-
-    if (outrasAtivas.length > 0) {
-      const grpOutras = document.createElement("optgroup");
-      grpOutras.label = "Outras OS Ativas (Gestão de OS)";
-      outrasAtivas.forEach((os) => grpOutras.appendChild(criarOptionOsAtiva(os)));
-      selectOs.appendChild(grpOutras);
-    }
-  } else {
-    ordensAtivas.forEach((os) => selectOs.appendChild(criarOptionOsAtiva(os)));
+  if (doCliente.length > 0) {
+    const grpCli = document.createElement("optgroup");
+    grpCli.label = "OS Ativas deste Cliente";
+    doCliente.forEach((os) => grpCli.appendChild(criarOptionOsAtiva(os)));
+    selectOs.appendChild(grpCli);
   }
 
-  if (valorAtual && ordensAtivas.some((os) => String(os.id) === String(valorAtual))) {
+  if (ordensBaseTroca.length > 0) {
+    const grpBase = document.createElement("optgroup");
+    grpBase.label = "OS Única BASE DE TROCA (Padrão)";
+    ordensBaseTroca.forEach((os) => grpBase.appendChild(criarOptionOsAtiva(os)));
+    selectOs.appendChild(grpBase);
+  }
+
+  if (valorAtual && disponiveis.some((os) => String(os.id) === String(valorAtual))) {
     selectOs.value = valorAtual;
+  } else if (!valorAtual && ordensBaseTroca.length === 1 && doCliente.length === 0) {
+    selectOs.value = ordensBaseTroca[0].id;
   }
 }
 
@@ -495,17 +511,18 @@ async function carregarExtintores() {
 
     const itensMapeados = listaBruta.map((item, idx) => {
       const osObj = osPorNumero.get(String(item.os_number || "").trim());
+      const ehBaseTrocaOs = ehOsBaseDeTroca(osObj);
       const cliDireto = item.cliente_id ? cliPorId.get(String(item.cliente_id)) : null;
-      const cliDaOs = osObj?.cliente_id ? cliPorId.get(String(osObj.cliente_id)) : null;
+      const cliDaOs = !ehBaseTrocaOs && osObj?.cliente_id ? cliPorId.get(String(osObj.cliente_id)) : null;
       const clienteVinculadoObj = cliDireto || cliDaOs || null;
       const clienteVinculadoNome =
         clienteVinculadoObj?.nome_fantasia ||
         clienteVinculadoObj?.razao_social ||
-        osObj?.cliente ||
+        (!ehBaseTrocaOs ? osObj?.cliente : "") ||
         "";
 
       const temVinculoCliente = Boolean(
-        item.cliente_id || osObj?.cliente_id || item.carga_id,
+        item.cliente_id || (!ehBaseTrocaOs && osObj?.cliente_id) || item.carga_id,
       );
 
       return {
@@ -973,6 +990,9 @@ async function executarTransferenciaItens({
 
 async function executarDesvinculoItens(idsItens) {
   if (!idsItens.length) return;
+  const osBaseTrocaAtiva = ordensEmpresa.find((o) => ehOsAtiva(o) && ehOsBaseDeTroca(o));
+  const osDestinoRetorno = osBaseTrocaAtiva ? String(osBaseTrocaAtiva.numero_os) : null;
+
   for (let i = 0; i < idsItens.length; i += 200) {
     const bloco = idsItens.slice(i, i + 200);
     let res = await supabaseClient
@@ -981,7 +1001,7 @@ async function executarDesvinculoItens(idsItens) {
         cliente_id: null,
         carga_id: null,
         nota_fiscal: null,
-        os_number: null,
+        os_number: osDestinoRetorno,
       })
       .eq("empresa_id", empresaIdAtiva)
       .in("id", bloco);
@@ -992,7 +1012,7 @@ async function executarDesvinculoItens(idsItens) {
         .update({
           carga_id: null,
           nota_fiscal: null,
-          os_number: null,
+          os_number: osDestinoRetorno,
         })
         .eq("empresa_id", empresaIdAtiva)
         .in("id", bloco);
@@ -1005,7 +1025,7 @@ async function executarDesvinculoItens(idsItens) {
           cliente_id: null,
           carga_id: null,
           nota_fiscal: null,
-          os_number: "AVULSO",
+          os_number: osDestinoRetorno || "AVULSO",
         })
         .eq("empresa_id", empresaIdAtiva)
         .in("id", bloco);

@@ -296,7 +296,7 @@
             >
               Central de <span class="text-amber-500">Ordens de Serviço</span>
             </h2>
-            <div class="flex items-center gap-4 mt-2">
+            <div class="flex flex-wrap items-center gap-3 mt-2">
               <select
                 id="filtroStatus"
                 onchange="carregarOS()"
@@ -306,6 +306,15 @@
                 <option value="ABERTA" selected>Abertas</option>
                 <option value="ENCERRADA">Encerradas</option>
                 <option value="CANCELADA">Canceladas</option>
+              </select>
+              <select
+                id="filtroClienteOS"
+                onchange="renderizarListaOS()"
+                class="bg-slate-900/90 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase rounded-lg px-3 py-1.5 outline-none focus:ring-1 ring-amber-500 max-w-[260px]"
+                title="Filtrar Ordens de Serviço por Cliente"
+              >
+                <option value="BASE_DE_TROCA" selected>BASE DE TROCA (Padrão)</option>
+                <option value="TODOS">Todos os Clientes</option>
               </select>
             </div>
           </div>
@@ -676,30 +685,97 @@
       // ==========================================
       // 2. CARREGAMENTO E RENDERIZAÇÃO (READ)
       // ==========================================
-      async function carregarOS() {
-        const statusFiltro = document.getElementById("filtroStatus").value;
-        const empresaId = obterEmpresaDaSessao();
-        if (!empresaId) {
-          document.getElementById("osList").innerHTML =
-            '<tr><td colspan="6" class="py-8 text-center text-red-400">Não foi possível identificar a empresa desta sessão.</td></tr>';
+      let todasOrdensGestao = [];
+
+      function normalizarTextoOS(valor) {
+        return String(valor || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toUpperCase();
+      }
+
+      function ehOsBaseDeTroca(os) {
+        const cli = normalizarTextoOS(os?.cliente);
+        return (
+          cli.includes("BASE DE TROCA") ||
+          cli.includes("BRASE DE TROCA") ||
+          cli.includes("BASE TROCA")
+        );
+      }
+
+      function atualizarFiltroClientesOS() {
+        const select = document.getElementById("filtroClienteOS");
+        if (!select) return;
+
+        const valorAtual = select.value || "BASE_DE_TROCA";
+        const clientesUnicos = Array.from(
+          new Set(
+            todasOrdensGestao
+              .filter((os) => !ehOsBaseDeTroca(os))
+              .map((os) => String(os.cliente || "").trim().toUpperCase())
+              .filter(Boolean),
+          ),
+        ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+        select.innerHTML =
+          '<option value="BASE_DE_TROCA">BASE DE TROCA (Padrão)</option>' +
+          '<option value="TODOS">Todos os Clientes</option>';
+
+        clientesUnicos.forEach((cliNome) => {
+          const opt = document.createElement("option");
+          opt.value = cliNome;
+          opt.textContent = cliNome;
+          select.appendChild(opt);
+        });
+
+        if (
+          valorAtual === "BASE_DE_TROCA" ||
+          valorAtual === "TODOS" ||
+          clientesUnicos.includes(valorAtual)
+        ) {
+          select.value = valorAtual;
+        } else {
+          select.value = "BASE_DE_TROCA";
+        }
+      }
+
+      function renderizarListaOS() {
+        const tbody = document.getElementById("osList");
+        if (!tbody) return;
+
+        const filtroCliente = document.getElementById("filtroClienteOS")?.value || "BASE_DE_TROCA";
+
+        const filtradas = todasOrdensGestao.filter((os) => {
+          if (filtroCliente === "BASE_DE_TROCA") return ehOsBaseDeTroca(os);
+          if (filtroCliente === "TODOS") return true;
+          return String(os.cliente || "").trim().toUpperCase() === filtroCliente;
+        });
+
+        if (filtradas.length === 0) {
+          const msgVazia =
+            filtroCliente === "BASE_DE_TROCA"
+              ? `
+                <tr>
+                  <td colspan="6" class="py-10 text-center space-y-3">
+                    <p class="text-slate-400 text-xs font-bold">Nenhuma OS <span class="text-amber-400">BASE DE TROCA</span> encontrada para este status.</p>
+                    <button
+                      type="button"
+                      onclick="abrirModalNovaOsBaseTroca()"
+                      class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider inline-flex items-center gap-2 transition-all"
+                    >
+                      <i class="fa-solid fa-plus-circle"></i> Criar OS BASE DE TROCA
+                    </button>
+                  </td>
+                </tr>
+              `
+              : '<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs italic">Nenhuma OS encontrada para o cliente selecionado.</td></tr>';
+          tbody.innerHTML = msgVazia;
           return;
         }
-        let query = _supabase
-          .from("ordens_servico")
-          .select("*")
-          .eq("empresa_id", empresaId)
-          .order("numero_os", { ascending: true });
 
-        // Aplica o filtro lateral de status
-        if (statusFiltro !== "TODAS") {
-          query = query.eq("status", statusFiltro);
-        }
-
-        const { data, error } = await query;
-        if (error) return console.error("Erro ao carregar OS:", error);
-
-        const tbody = document.getElementById("osList");
-        tbody.innerHTML = data
+        tbody.innerHTML = filtradas
           .map((os) => {
             const isCancelada = os.status === "CANCELADA";
             const isEncerrada = os.status === "ENCERRADA";
@@ -754,6 +830,33 @@
             `;
           })
           .join("");
+      }
+
+      async function carregarOS() {
+        const statusFiltro = document.getElementById("filtroStatus").value;
+        const empresaId = obterEmpresaDaSessao();
+        if (!empresaId) {
+          document.getElementById("osList").innerHTML =
+            '<tr><td colspan="6" class="py-8 text-center text-red-400">Não foi possível identificar a empresa desta sessão.</td></tr>';
+          return;
+        }
+        let query = _supabase
+          .from("ordens_servico")
+          .select("*")
+          .eq("empresa_id", empresaId)
+          .order("numero_os", { ascending: true });
+
+        // Aplica o filtro lateral de status
+        if (statusFiltro !== "TODAS") {
+          query = query.eq("status", statusFiltro);
+        }
+
+        const { data, error } = await query;
+        if (error) return console.error("Erro ao carregar OS:", error);
+
+        todasOrdensGestao = data || [];
+        atualizarFiltroClientesOS();
+        renderizarListaOS();
       }
 
       // ==========================================
@@ -900,20 +1003,26 @@
         ).toUpperCase();
       }
 
-      async function abrirModalNovaOS() {
+      async function abrirModalNovaOS(preencherBaseTroca = false) {
         document.getElementById("edit_os_id").value = "";
-        document.getElementById("modalTitle").innerText = "Criar Nova OS";
+        document.getElementById("modalTitle").innerText = preencherBaseTroca
+          ? "Criar OS Padrão BASE DE TROCA"
+          : "Criar Nova OS";
         document.getElementById("add_numero_os").value = "";
         document.getElementById("add_numero_os").disabled = false;
-        document.getElementById("add_cod_cliente").value = "";
+        document.getElementById("add_cod_cliente").value = preencherBaseTroca ? "0" : "";
         document.getElementById("add_mes_ref").value = "";
-        document.getElementById("add_nome_cliente").value = "";
+        document.getElementById("add_nome_cliente").value = preencherBaseTroca ? "BASE DE TROCA" : "";
         const selCli = document.getElementById("selectClienteCadastradoOS");
         if (selCli) selCli.value = "";
         await carregarClientesSelectOS();
         document
           .getElementById("modalNovaOS")
           .classList.replace("hidden", "flex");
+      }
+
+      function abrirModalNovaOsBaseTroca() {
+        abrirModalNovaOS(true);
       }
 
       async function editarOS(id, num) {
@@ -1019,8 +1128,12 @@
 
         if (res.error) alert("Erro: " + res.error.message);
         else {
+          const filtroCliEl = document.getElementById("filtroClienteOS");
+          if (filtroCliEl) {
+            filtroCliEl.value = ehOsBaseDeTroca({ cliente: clienteVal }) ? "BASE_DE_TROCA" : clienteVal;
+          }
           fecharModalNovaOS();
-          carregarOS();
+          await carregarOS();
         }
       }
 

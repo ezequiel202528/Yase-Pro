@@ -432,8 +432,10 @@ function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
 
   if (valorAtual && disponiveis.some((os) => String(os.id) === String(valorAtual))) {
     selectOs.value = valorAtual;
-  } else if (!valorAtual && ordensBaseTroca.length === 1 && doCliente.length === 0) {
+  } else if (ordensBaseTroca.length > 0) {
     selectOs.value = ordensBaseTroca[0].id;
+  } else if (doCliente.length > 0) {
+    selectOs.value = doCliente[0].id;
   }
 }
 

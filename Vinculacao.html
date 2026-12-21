@@ -483,16 +483,16 @@
                 </div>
               </div>
 
-              <!-- Modo da OS (Mantém Criar Nova OS / Usar OS Ativa / Somente Cliente) + Desvincular -->
+              <!-- Modo da OS (Padrão: OS Ativa BASE DE TROCA / Criar Nova OS / Somente Cliente) + Desvincular -->
               <div class="grid grid-cols-1 md:grid-cols-[210px_1fr_auto] gap-2 items-center pt-1 border-t border-white/5">
                 <select id="modoOsVinculo" onchange="alternarModoOsVinculo()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-300">
+                  <option value="OS_EXISTENTE" selected>Usar OS Ativa (Gestão OS)</option>
                   <option value="NOVA_OS">Criar Nova OS p/ Cliente</option>
-                  <option value="OS_EXISTENTE">Usar OS Ativa (Gestão OS)</option>
                   <option value="SOMENTE_CLIENTE">Somente Vincular Cliente (sem OS)</option>
                 </select>
 
                 <!-- Nova OS para o cliente -->
-                <div id="boxNovaOsVinculo" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+                <div id="boxNovaOsVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
                   <input type="text" id="inputNovaOsNumero" placeholder="Nº da Nova OS (ex: 16310)" class="input-yase px-3 py-2 rounded-xl text-xs font-bold" />
                   <select id="selectMesNovaOs" class="input-yase px-3 py-2 rounded-xl text-xs font-bold uppercase">
                     <option value="">Mês Ref...</option>
@@ -516,7 +516,7 @@
                 </div>
 
                 <!-- OS ativa da Gestão de OS -->
-                <div id="boxOsExistenteVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-center">
+                <div id="boxOsExistenteVinculo" class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-center">
                   <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
                     <option value="">Carregando OS ativas...</option>
                   </select>

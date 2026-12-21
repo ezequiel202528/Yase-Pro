@@ -270,29 +270,6 @@
 
         <!-- ABA 1: VINCULAR EXTINTORES AO CLIENTE -->
         <section id="painelVincularExtintores" class="glass-card rounded-3xl shadow-2xl overflow-hidden flex flex-col flex-1">
-          <!-- Demandas do Controle de Cargas aguardando vinculação -->
-          <div id="painelDemandasCargas" class="hidden p-4 border-b border-amber-500/20 bg-amber-500/5 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center text-xs">
-                  <i class="fa-solid fa-truck-loading"></i>
-                </span>
-                <div>
-                  <h2 class="text-xs font-black uppercase tracking-wider text-amber-300">
-                    Demandas do Controle de Cargas p/ Vincular
-                  </h2>
-                  <p class="text-[11px] text-slate-400">
-                    Clique em uma demanda abaixo para pré-selecionar o cliente e vincular os extintores e a OS.
-                  </p>
-                </div>
-              </div>
-              <span id="badgeQtdDemandasCargas" class="px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
-                0 pendente(s)
-              </span>
-            </div>
-            <div id="listaDemandasCargasCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 max-h-40 overflow-y-auto custom-scroll pr-1"></div>
-          </div>
-
           <!-- Filtros -->
           <div class="p-4 border-b border-white/10 bg-slate-950/60 space-y-2.5">
             <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
@@ -300,7 +277,6 @@
                 <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Escopo</label>
                 <select id="filtroVinculoEscopo" onchange="carregarExtintores()" class="input-yase w-full px-2 py-1.5 rounded-lg text-xs font-bold text-amber-300">
                   <option value="SEM_VINCULO">Sem Vínculo</option>
-                  <option value="SEM_CARGA">Sem Carga (Controle de Cargas)</option>
                   <option value="VINCULADOS">Já Vinculados (Remanejar)</option>
                   <option value="TODOS">Todos da Empresa</option>
                 </select>
@@ -472,7 +448,7 @@
               </div>
 
               <!-- Nova OS para o cliente -->
-              <div id="boxNovaOsVinculo" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
+              <div id="boxNovaOsVinculo" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center">
                 <input type="text" id="inputNovaOsNumero" placeholder="Nº da Nova OS (ex: 16310)" class="input-yase px-3 py-2 rounded-xl text-xs font-bold" />
                 <select id="selectMesNovaOs" class="input-yase px-3 py-2 rounded-xl text-xs font-bold uppercase">
                   <option value="">Mês Ref...</option>
@@ -489,24 +465,21 @@
                   <option value="NOVEMBRO">NOVEMBRO</option>
                   <option value="DEZEMBRO">DEZEMBRO</option>
                 </select>
+                <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
+                  <input type="checkbox" id="chkRegistrarCargaVinculo" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+                  <span>Gerar no Controle de Cargas</span>
+                </label>
               </div>
 
               <!-- OS ativa da Gestão de OS -->
-              <div id="boxOsExistenteVinculo" class="hidden">
-                <select id="selectOsExistenteCliente" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
+              <div id="boxOsExistenteVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5 items-center">
+                <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
                   <option value="">Carregando OS ativas...</option>
                 </select>
-              </div>
-
-              <!-- Destino no Controle de Cargas -->
-              <div>
-                <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                  Demanda no Controle de Cargas
+                <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
+                  <input type="checkbox" id="chkRegistrarCargaOsExistente" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+                  <span>Vincular ao Controle de Cargas</span>
                 </label>
-                <select id="selectCargaDestinoVinculo" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-sky-300">
-                  <option value="__NOVA__">+ Criar nova demanda concluída no Controle de Cargas</option>
-                  <option value="__NENHUMA__">Não alterar / não vincular carga</option>
-                </select>
               </div>
 
               <div class="flex flex-col sm:flex-row gap-2">

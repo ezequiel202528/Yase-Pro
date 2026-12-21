@@ -2130,55 +2130,18 @@
         }
 
         try {
-          let clienteMatch = resolverClienteCadastradoCargas(cliente);
-          const normCli = normalizarTextoClienteCargas(cliente);
-          const ignorarEspelho = ["", "A VINCULAR (AVULSO)", "A VINCULAR", "AVULSO", "BASE DE TROCA", "SEM CLIENTE"].includes(normCli);
-
-          if (!clienteMatch && !ignorarEspelho) {
-            const cods = clientesCadastradosCargas.map((c) => Number(c.codigo_cliente)).filter((n) => Number.isFinite(n) && n > 0);
-            const proxCod = cods.length > 0 ? Math.max(...cods) + 1 : 1;
-            const novoCli = {
+          const { error } = await sb.from("cargas_demandas").insert([
+            {
               empresa_id: empresaIdLogada,
-              codigo_cliente: proxCod,
-              razao_social: cliente.toUpperCase(),
-              nome_fantasia: cliente.toUpperCase(),
-              ativo: true,
-            };
-            let resCli = await sb.from("clientes").insert([novoCli]).select().single();
-            if (resCli.error && String(resCli.error.code || "") === "23502") {
-              const tent = { ...novoCli };
-              for (let t = 0; t < 3 && resCli.error; t++) {
-                const matchCol = String(resCli.error.message || "").match(/null value in column "([^"]+)"/i);
-                const col = matchCol ? matchCol[1] : "";
-                if (col === "id_cliente") tent.id_cliente = Math.floor(Math.random() * 900000000) + 100000000;
-                else if (col === "nome" || col === "nome_cliente") tent[col] = cliente.toUpperCase();
-                else break;
-                resCli = await sb.from("clientes").insert([tent]).select().single();
-              }
-            }
-            if (!resCli.error && resCli.data) {
-              clienteMatch = resCli.data;
-            }
-          }
-
-          const payloadInsertCarga = {
-            empresa_id: empresaIdLogada,
-            vendedor_id: vendedorId,
-            vendedor_nome: vendedorNome,
-            nota_fiscal: nf,
-            cliente: cliente,
-            cliente_id: clienteMatch?.id || clienteMatch?.id_cliente || null,
-            itens: itensParaSalvar,
-            status: "pendente",
-            data_criacao: new Date().toISOString(),
-          };
-
-          let { error } = await sb.from("cargas_demandas").insert([payloadInsertCarga]);
-          if (error && String(error.message || "").toLowerCase().includes("cliente_id")) {
-            const { cliente_id, ...semClienteId } = payloadInsertCarga;
-            const retry = await sb.from("cargas_demandas").insert([semClienteId]);
-            error = retry.error;
-          }
+              vendedor_id: vendedorId,
+              vendedor_nome: vendedorNome,
+              nota_fiscal: nf,
+              cliente: cliente,
+              itens: itensParaSalvar,
+              status: "pendente",
+              data_criacao: new Date().toISOString(),
+            },
+          ]);
 
           if (error) throw error;
           mostrarToast(
@@ -2187,7 +2150,6 @@
               : "Carga criada com sucesso!",
           );
           fecharModalCarga();
-          await carregarClientesDatalistCargas();
           await carregarDemandasDoSupabase();
         } catch (err) {
           console.error(err);

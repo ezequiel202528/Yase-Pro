@@ -296,7 +296,7 @@
             >
               Central de <span class="text-amber-500">Ordens de Serviço</span>
             </h2>
-            <div class="flex flex-wrap items-center gap-3 mt-2">
+            <div class="flex flex-wrap items-center gap-2.5 mt-2">
               <select
                 id="filtroStatus"
                 onchange="carregarOS()"
@@ -307,15 +307,67 @@
                 <option value="ENCERRADA">Encerradas</option>
                 <option value="CANCELADA">Canceladas</option>
               </select>
+
               <select
                 id="filtroClienteOS"
-                onchange="renderizarListaOS()"
-                class="bg-slate-900/90 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase rounded-lg px-3 py-1.5 outline-none focus:ring-1 ring-amber-500 max-w-[260px]"
+                onchange="aoAlterarSelectFiltroClienteOS()"
+                class="bg-slate-900/90 border border-amber-500/30 text-amber-400 text-[10px] font-black uppercase rounded-lg px-3 py-1.5 outline-none focus:ring-1 ring-amber-500 max-w-[230px]"
                 title="Filtrar Ordens de Serviço por Cliente"
               >
                 <option value="BASE_DE_TROCA" selected>BASE DE TROCA (Padrão)</option>
                 <option value="TODOS">Todos os Clientes</option>
               </select>
+
+              <!-- Input digitável com seleção instantânea + Lupa de Clientes Vinculados -->
+              <div class="relative flex items-center gap-1.5">
+                <div class="relative">
+                  <input
+                    type="text"
+                    id="inputBuscaClienteOS"
+                    oninput="aoDigitarBuscaClienteOS()"
+                    onfocus="aoDigitarBuscaClienteOS()"
+                    autocomplete="off"
+                    placeholder="Digite o cliente ou nº OS..."
+                    class="bg-slate-900/90 border border-white/15 focus:border-amber-500 text-white placeholder:text-slate-500 text-[11px] font-bold rounded-lg pl-3 pr-7 py-1.5 w-52 sm:w-64 outline-none transition-all"
+                  />
+                  <button
+                    type="button"
+                    id="btnLimparBuscaClienteOS"
+                    onclick="limparBuscaClienteOS()"
+                    title="Limpar busca e voltar ao filtro padrão"
+                    class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-[10px]"
+                  >
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                  <div
+                    id="dropdownClientesOS"
+                    class="hidden absolute left-0 right-0 top-full mt-1 bg-slate-900 border border-amber-500/30 rounded-xl shadow-2xl max-h-60 overflow-y-auto custom-scroll z-50 divide-y divide-white/5"
+                  ></div>
+                </div>
+
+                <button
+                  type="button"
+                  id="btnAbrirLupaClientesOS"
+                  onclick="abrirModalClientesVinculadosOS('VINCULADOS')"
+                  title="Ver lista de clientes já vinculados às OS"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/30 text-xs flex items-center justify-center transition-all"
+                >
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                </button>
+              </div>
+
+              <!-- Campo Pendentes de Vinculação -->
+              <button
+                type="button"
+                id="btnPendentesVinculacaoOS"
+                onclick="abrirModalClientesVinculadosOS('PENDENTES')"
+                title="Extintores pendentes de vinculação a um cliente"
+                class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all"
+              >
+                <i class="fa-solid fa-clock"></i>
+                <span>Pendentes Vinculação:</span>
+                <span id="badgeQtdPendentesVinculacaoOS" class="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-black">0</span>
+              </button>
             </div>
           </div>
         </div>
@@ -617,6 +669,70 @@
       </div>
     </div>
 
+    <!-- MODAL LUPA: CLIENTES VINCULADOS & PENDENTES DE VINCULAÇÃO -->
+    <div id="modalClientesVinculadosOS" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+      <div class="glass-card w-full max-w-4xl max-h-[85vh] rounded-3xl border border-white/10 shadow-2xl bg-slate-900/95 overflow-hidden flex flex-col">
+        <div class="px-6 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-slate-950/60">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+              <i class="fa-solid fa-magnifying-glass"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider text-white">Clientes Vinculados &amp; Pendências</h3>
+              <p class="text-[11px] text-slate-400">Selecione um cliente já vinculado para filtrar suas OS ou acompanhe os extintores pendentes.</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              id="tabModalClientesVinculados"
+              onclick="alternarAbaModalClientesOS('VINCULADOS')"
+              class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider transition-all"
+            >
+              Clientes Vinculados (<span id="countModalVinculadosOS">0</span>)
+            </button>
+            <button
+              type="button"
+              id="tabModalPendentesVinculacao"
+              onclick="alternarAbaModalClientesOS('PENDENTES')"
+              class="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 border border-white/10 text-[10px] font-black uppercase tracking-wider transition-all"
+            >
+              Pendentes (<span id="countModalPendentesOS">0</span>)
+            </button>
+            <button
+              type="button"
+              onclick="fecharModalClientesVinculadosOS()"
+              class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center ml-1"
+            >
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 border-b border-white/10 bg-slate-950/40 flex flex-wrap items-center justify-between gap-3">
+          <div class="relative flex-1 min-w-[220px]">
+            <i class="fa-solid fa-search absolute left-3.5 top-3 text-slate-500 text-xs"></i>
+            <input
+              type="search"
+              id="inputFiltroModalClientesOS"
+              oninput="renderizarConteudoModalClientesOS()"
+              placeholder="Filtrar por cliente, nº OS, cilindro ou selo..."
+              class="w-full bg-slate-900 border border-white/10 focus:border-amber-500 rounded-xl pl-9 pr-4 py-2 text-xs text-white outline-none"
+            />
+          </div>
+          <a
+            href="Vinculacao.html"
+            class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-all"
+          >
+            <i class="fa-solid fa-dollar-sign"></i> Ir p/ Vinculação
+          </a>
+        </div>
+
+        <div id="conteudoModalClientesOS" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-2.5"></div>
+      </div>
+    </div>
+
     <!-- MODAL DE TROCA DE USUÁRIO -->
     <div id="modalTrocaUsuario" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center hidden">
       <div class="glass-card w-full max-w-md p-8 rounded-[32px] border border-white/10 shadow-2xl bg-slate-900/90">
@@ -686,6 +802,10 @@
       // 2. CARREGAMENTO E RENDERIZAÇÃO (READ)
       // ==========================================
       let todasOrdensGestao = [];
+      let todosItensGestaoResumo = [];
+      let clientesVinculadosResumo = [];
+      let itensPendentesVinculacao = [];
+      let abaModalClientesOSAtual = "VINCULADOS";
 
       function normalizarTextoOS(valor) {
         return String(valor || "")
@@ -703,6 +823,63 @@
           cli.includes("BRASE DE TROCA") ||
           cli.includes("BASE TROCA")
         );
+      }
+
+      function atualizarIndicesClientesEPendentesOS() {
+        const osPorNumero = new Map(
+          todasOrdensGestao.map((o) => [String(o.numero_os || "").trim(), o]),
+        );
+
+        const qtdItensPorOs = new Map();
+        const pendentes = [];
+
+        todosItensGestaoResumo.forEach((it) => {
+          const osNum = String(it.os_number || "").trim();
+          if (osNum) qtdItensPorOs.set(osNum, (qtdItensPorOs.get(osNum) || 0) + 1);
+
+          const osObj = osPorNumero.get(osNum);
+          const ehBase = ehOsBaseDeTroca(osObj);
+          const temVinculoReal = Boolean(
+            it.cliente_id || (!ehBase && osObj?.cliente_id) || it.carga_id,
+          );
+          if (!temVinculoReal) {
+            pendentes.push(it);
+          }
+        });
+
+        itensPendentesVinculacao = pendentes;
+
+        const gruposMap = new Map();
+        todasOrdensGestao
+          .filter((os) => !ehOsBaseDeTroca(os))
+          .forEach((os) => {
+            const nome = String(os.cliente || "").trim().toUpperCase();
+            if (!nome) return;
+            if (!gruposMap.has(nome)) {
+              gruposMap.set(nome, {
+                nome,
+                cod_cliente: os.cod_cliente || 0,
+                ordens: [],
+                totalExtintores: 0,
+              });
+            }
+            const g = gruposMap.get(nome);
+            if (!g.cod_cliente && os.cod_cliente) g.cod_cliente = os.cod_cliente;
+            g.ordens.push(os);
+            g.totalExtintores += qtdItensPorOs.get(String(os.numero_os || "").trim()) || 0;
+          });
+
+        clientesVinculadosResumo = Array.from(gruposMap.values()).sort((a, b) =>
+          a.nome.localeCompare(b.nome, "pt-BR"),
+        );
+
+        const badgePend = document.getElementById("badgeQtdPendentesVinculacaoOS");
+        if (badgePend) badgePend.textContent = String(pendentes.length);
+
+        const countVinc = document.getElementById("countModalVinculadosOS");
+        const countPend = document.getElementById("countModalPendentesOS");
+        if (countVinc) countVinc.textContent = String(clientesVinculadosResumo.length);
+        if (countPend) countPend.textContent = String(pendentes.length);
       }
 
       function atualizarFiltroClientesOS() {
@@ -741,13 +918,276 @@
         }
       }
 
+      function aoAlterarSelectFiltroClienteOS() {
+        const inputBusca = document.getElementById("inputBuscaClienteOS");
+        const btnLimpar = document.getElementById("btnLimparBuscaClienteOS");
+        if (inputBusca) inputBusca.value = "";
+        if (btnLimpar) btnLimpar.classList.add("hidden");
+        document.getElementById("dropdownClientesOS")?.classList.add("hidden");
+        renderizarListaOS();
+      }
+
+      function aoDigitarBuscaClienteOS() {
+        const input = document.getElementById("inputBuscaClienteOS");
+        const dropdown = document.getElementById("dropdownClientesOS");
+        const btnLimpar = document.getElementById("btnLimparBuscaClienteOS");
+        if (!input || !dropdown) return;
+
+        const termo = normalizarTextoOS(input.value);
+        if (btnLimpar) btnLimpar.classList.toggle("hidden", !termo);
+
+        // Lista sugestões combinando clientes vinculados + BASE DE TROCA
+        const opcoes = [];
+        const baseTrocaOrdens = todasOrdensGestao.filter(ehOsBaseDeTroca);
+        if (baseTrocaOrdens.length > 0) {
+          opcoes.push({
+            nome: "BASE DE TROCA",
+            valorSelect: "BASE_DE_TROCA",
+            cod_cliente: baseTrocaOrdens[0]?.cod_cliente || 0,
+            qtdOs: baseTrocaOrdens.length,
+            osNums: baseTrocaOrdens.map((o) => `#${o.numero_os}`).join(", "),
+          });
+        }
+        clientesVinculadosResumo.forEach((c) => {
+          opcoes.push({
+            nome: c.nome,
+            valorSelect: c.nome,
+            cod_cliente: c.cod_cliente,
+            qtdOs: c.ordens.length,
+            osNums: c.ordens.map((o) => `#${o.numero_os}`).join(", "),
+          });
+        });
+
+        const filtradas = opcoes.filter((op) => {
+          if (!termo) return true;
+          return (
+            normalizarTextoOS(op.nome).includes(termo) ||
+            String(op.cod_cliente || "").includes(termo) ||
+            normalizarTextoOS(op.osNums).includes(termo)
+          );
+        });
+
+        if (filtradas.length === 0) {
+          dropdown.innerHTML =
+            '<div class="p-3 text-[11px] text-slate-400 italic text-center">Nenhum cliente com OS encontrado.</div>';
+        } else {
+          dropdown.innerHTML = filtradas
+            .slice(0, 25)
+            .map(
+              (op) => `
+              <button
+                type="button"
+                onclick="selecionarClienteDropdownOS('${op.valorSelect.replace(/'/g, "\\'")}', '${op.nome.replace(/'/g, "\\'")}')"
+                class="w-full text-left px-3 py-2 hover:bg-amber-500/15 transition-colors flex items-center justify-between gap-2"
+              >
+                <div class="min-w-0">
+                  <div class="text-xs font-black text-white truncate">
+                    <span class="text-amber-400 mr-1">${op.cod_cliente || "0"}</span>${op.nome}
+                  </div>
+                  <div class="text-[10px] text-slate-400 truncate">${op.osNums}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 text-[9px] font-black shrink-0">${op.qtdOs} OS</span>
+              </button>
+            `,
+            )
+            .join("");
+        }
+
+        dropdown.classList.remove("hidden");
+        renderizarListaOS();
+      }
+
+      function selecionarClienteDropdownOS(valorSelect, nomeExibicao) {
+        const select = document.getElementById("filtroClienteOS");
+        const input = document.getElementById("inputBuscaClienteOS");
+        const btnLimpar = document.getElementById("btnLimparBuscaClienteOS");
+        if (select) select.value = valorSelect;
+        if (input) input.value = valorSelect === "BASE_DE_TROCA" ? "" : nomeExibicao;
+        if (btnLimpar) btnLimpar.classList.toggle("hidden", !(input && input.value));
+        document.getElementById("dropdownClientesOS")?.classList.add("hidden");
+        renderizarListaOS();
+      }
+
+      function limparBuscaClienteOS() {
+        const select = document.getElementById("filtroClienteOS");
+        const input = document.getElementById("inputBuscaClienteOS");
+        const btnLimpar = document.getElementById("btnLimparBuscaClienteOS");
+        if (input) input.value = "";
+        if (btnLimpar) btnLimpar.classList.add("hidden");
+        if (select) select.value = "BASE_DE_TROCA";
+        document.getElementById("dropdownClientesOS")?.classList.add("hidden");
+        renderizarListaOS();
+      }
+
+      function abrirModalClientesVinculadosOS(aba = "VINCULADOS") {
+        const modal = document.getElementById("modalClientesVinculadosOS");
+        if (!modal) return;
+        const inputFiltro = document.getElementById("inputFiltroModalClientesOS");
+        if (inputFiltro) inputFiltro.value = "";
+        alternarAbaModalClientesOS(aba);
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function fecharModalClientesVinculadosOS() {
+        const modal = document.getElementById("modalClientesVinculadosOS");
+        if (!modal) return;
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      function alternarAbaModalClientesOS(aba) {
+        abaModalClientesOSAtual = aba === "PENDENTES" ? "PENDENTES" : "VINCULADOS";
+        const tabVinc = document.getElementById("tabModalClientesVinculados");
+        const tabPend = document.getElementById("tabModalPendentesVinculacao");
+        if (tabVinc && tabPend) {
+          tabVinc.className =
+            abaModalClientesOSAtual === "VINCULADOS"
+              ? "px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider transition-all"
+              : "px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 border border-white/10 text-[10px] font-black uppercase tracking-wider transition-all";
+          tabPend.className =
+            abaModalClientesOSAtual === "PENDENTES"
+              ? "px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider transition-all"
+              : "px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 border border-white/10 text-[10px] font-black uppercase tracking-wider transition-all";
+        }
+        renderizarConteudoModalClientesOS();
+      }
+
+      function renderizarConteudoModalClientesOS() {
+        const container = document.getElementById("conteudoModalClientesOS");
+        if (!container) return;
+        const termo = normalizarTextoOS(document.getElementById("inputFiltroModalClientesOS")?.value || "");
+
+        if (abaModalClientesOSAtual === "VINCULADOS") {
+          const filtrados = clientesVinculadosResumo.filter((c) => {
+            if (!termo) return true;
+            const osTxt = c.ordens.map((o) => String(o.numero_os || "")).join(" ");
+            return (
+              normalizarTextoOS(c.nome).includes(termo) ||
+              String(c.cod_cliente || "").includes(termo) ||
+              normalizarTextoOS(osTxt).includes(termo)
+            );
+          });
+
+          if (filtrados.length === 0) {
+            container.innerHTML =
+              '<div class="py-10 text-center text-slate-400 text-xs italic">Nenhum cliente vinculado a OS encontrado.</div>';
+            return;
+          }
+
+          container.innerHTML = filtrados
+            .map((c) => {
+              const badgesOs = c.ordens
+                .map(
+                  (o) =>
+                    `<span class="px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-[10px] font-bold text-amber-300">OS #${o.numero_os}</span>`,
+                )
+                .join(" ");
+              return `
+                <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 hover:border-amber-500/40 flex flex-wrap items-center justify-between gap-3 transition-all">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-black text-[10px]">Cód. ${c.cod_cliente || "0"}</span>
+                      <span class="text-xs font-black text-white">${c.nome}</span>
+                      <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">${c.totalExtintores} extintor(es)</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">${badgesOs}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onclick="selecionarClienteDoModalOS('${c.nome.replace(/'/g, "\\'")}')"
+                    class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider transition-all shrink-0"
+                  >
+                    Ver OS do Cliente
+                  </button>
+                </div>
+              `;
+            })
+            .join("");
+          return;
+        }
+
+        // ABA PENDENTES DE VINCULAÇÃO
+        const pendentesFiltrados = itensPendentesVinculacao.filter((it) => {
+          if (!termo) return true;
+          const texto = [
+            it.os_number,
+            it.nr_cilindro,
+            it.selo_inmetro,
+            it.tipo_carga,
+            it.capacidade,
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return normalizarTextoOS(texto).includes(termo);
+        });
+
+        if (pendentesFiltrados.length === 0) {
+          container.innerHTML =
+            '<div class="py-10 text-center text-emerald-400 text-xs font-bold">Nenhum extintor pendente de vinculação!</div>';
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="overflow-x-auto border border-white/10 rounded-2xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900 text-[10px] uppercase text-slate-400 border-b border-white/10">
+                <tr>
+                  <th class="p-2.5">OS Origem</th>
+                  <th class="p-2.5">Cilindro</th>
+                  <th class="p-2.5">Selo</th>
+                  <th class="p-2.5">Tipo / Capacidade</th>
+                  <th class="p-2.5 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80 text-slate-200">
+                ${pendentesFiltrados
+                  .slice(0, 150)
+                  .map((it) => {
+                    const selo = it.selo_inmetro
+                      ? `${it.prefixo_selo ? it.prefixo_selo + "-" : ""}${it.selo_inmetro}`
+                      : "-";
+                    return `
+                      <tr class="hover:bg-slate-800/40">
+                        <td class="p-2.5 font-black text-amber-400">#${it.os_number || "AVULSO"}</td>
+                        <td class="p-2.5 font-bold text-white">${it.nr_cilindro || "-"}</td>
+                        <td class="p-2.5 font-bold text-indigo-300">${selo}</td>
+                        <td class="p-2.5 text-slate-300">${it.tipo_carga || "-"} / ${it.capacidade || "-"}</td>
+                        <td class="p-2.5 text-center"><span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-bold">Sem Vínculo</span></td>
+                      </tr>
+                    `;
+                  })
+                  .join("")}
+              </tbody>
+            </table>
+          </div>
+          ${pendentesFiltrados.length > 150 ? `<p class="text-[11px] text-slate-400 text-center">Mostrando 150 de ${pendentesFiltrados.length} pendentes. Use a tela de Vinculação para ver todos.</p>` : ""}
+        `;
+      }
+
+      function selecionarClienteDoModalOS(nomeCliente) {
+        selecionarClienteDropdownOS(nomeCliente, nomeCliente);
+        fecharModalClientesVinculadosOS();
+      }
+
       function renderizarListaOS() {
         const tbody = document.getElementById("osList");
         if (!tbody) return;
 
         const filtroCliente = document.getElementById("filtroClienteOS")?.value || "BASE_DE_TROCA";
+        const textoDigitado = normalizarTextoOS(document.getElementById("inputBuscaClienteOS")?.value || "");
 
         const filtradas = todasOrdensGestao.filter((os) => {
+          if (textoDigitado) {
+            const osCli = normalizarTextoOS(os.cliente);
+            const osNum = normalizarTextoOS(os.numero_os);
+            const osCod = String(os.cod_cliente || "");
+            return (
+              osCli.includes(textoDigitado) ||
+              osNum.includes(textoDigitado) ||
+              osCod.includes(textoDigitado)
+            );
+          }
           if (filtroCliente === "BASE_DE_TROCA") return ehOsBaseDeTroca(os);
           if (filtroCliente === "TODOS") return true;
           return String(os.cliente || "").trim().toUpperCase() === filtroCliente;
@@ -755,7 +1195,7 @@
 
         if (filtradas.length === 0) {
           const msgVazia =
-            filtroCliente === "BASE_DE_TROCA"
+            !textoDigitado && filtroCliente === "BASE_DE_TROCA"
               ? `
                 <tr>
                   <td colspan="6" class="py-10 text-center space-y-3">
@@ -851,13 +1291,41 @@
           query = query.eq("status", statusFiltro);
         }
 
-        const { data, error } = await query;
-        if (error) return console.error("Erro ao carregar OS:", error);
+        const [resOs, resItens] = await Promise.all([
+          query,
+          _supabase
+            .from("itens_os")
+            .select("id, os_number, cliente_id, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade")
+            .eq("empresa_id", empresaId),
+        ]);
 
-        todasOrdensGestao = data || [];
+        if (resOs.error) return console.error("Erro ao carregar OS:", resOs.error);
+
+        todasOrdensGestao = resOs.data || [];
+        if (resItens.error) {
+          // Fallback caso cliente_id ainda não exista no schema
+          const resItensFallback = await _supabase
+            .from("itens_os")
+            .select("id, os_number, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade")
+            .eq("empresa_id", empresaId);
+          todosItensGestaoResumo = resItensFallback.error ? [] : resItensFallback.data || [];
+        } else {
+          todosItensGestaoResumo = resItens.data || [];
+        }
+
+        atualizarIndicesClientesEPendentesOS();
         atualizarFiltroClientesOS();
         renderizarListaOS();
       }
+
+      document.addEventListener("click", (ev) => {
+        const input = document.getElementById("inputBuscaClienteOS");
+        const dropdown = document.getElementById("dropdownClientesOS");
+        if (!dropdown || dropdown.classList.contains("hidden")) return;
+        if (ev.target !== input && !dropdown.contains(ev.target)) {
+          dropdown.classList.add("hidden");
+        }
+      });
 
       // ==========================================
       // 3. MÓDULO DE SEGURANÇA E STATUS (UPDATE)

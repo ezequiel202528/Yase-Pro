@@ -185,10 +185,164 @@ function preencherSelectClientesHelper(selectId, placeholder) {
 }
 
 function preencherSelectClientesVinculo() {
-  preencherSelectClientesHelper("selectClienteVinculo", "Selecione um cliente cadastrado...");
   preencherSelectClientesHelper("selectClienteRemanejarModal", "Selecione o novo cliente destino...");
-  aoSelecionarClienteVinculo();
+
+  const datalist = document.getElementById("datalistClientesVinculo");
+  if (datalist) {
+    datalist.innerHTML = "";
+    clientesCadastrados.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = (c.nome_fantasia || c.razao_social || "").toUpperCase();
+      datalist.appendChild(opt);
+    });
+  }
+
+  const hiddenCli = document.getElementById("selectClienteVinculo");
+  if (hiddenCli?.value) {
+    const existe = clientesCadastrados.some((c) => String(c.id) === String(hiddenCli.value));
+    if (existe) {
+      definirClienteSelecionadoVinculo(hiddenCli.value);
+    } else {
+      definirClienteSelecionadoVinculo("");
+    }
+  } else {
+    aoSelecionarClienteVinculo();
+  }
   aoSelecionarClienteModalRemanejar();
+}
+
+function definirClienteSelecionadoVinculo(clienteId) {
+  const hiddenCli = document.getElementById("selectClienteVinculo");
+  const inputCod = document.getElementById("inputCodigoClienteVinculo");
+  const inputNome = document.getElementById("inputNomeClienteVinculo");
+
+  const cli = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
+  if (cli) {
+    if (hiddenCli) hiddenCli.value = String(cli.id);
+    if (inputCod) inputCod.value = cli.codigo_cliente ?? "";
+    if (inputNome) inputNome.value = (cli.nome_fantasia || cli.razao_social || "").toUpperCase();
+  } else {
+    if (hiddenCli) hiddenCli.value = "";
+    if (!clienteId) {
+      if (inputCod) inputCod.value = "";
+      if (inputNome) inputNome.value = "";
+    }
+  }
+  aoSelecionarClienteVinculo();
+}
+
+function aoAlterarCodigoClienteVinculo() {
+  const codRaw = (document.getElementById("inputCodigoClienteVinculo")?.value || "").trim();
+  const hiddenCli = document.getElementById("selectClienteVinculo");
+  const inputNome = document.getElementById("inputNomeClienteVinculo");
+
+  if (!codRaw) {
+    if (hiddenCli) hiddenCli.value = "";
+    if (inputNome) inputNome.value = "";
+    aoSelecionarClienteVinculo();
+    return;
+  }
+
+  const cli = clientesCadastrados.find((c) => String(c.codigo_cliente ?? "").trim() === codRaw);
+  if (cli) {
+    if (hiddenCli) hiddenCli.value = String(cli.id);
+    if (inputNome) inputNome.value = (cli.nome_fantasia || cli.razao_social || "").toUpperCase();
+  } else {
+    if (hiddenCli) hiddenCli.value = "";
+    if (inputNome) inputNome.value = "";
+  }
+  aoSelecionarClienteVinculo();
+}
+
+function aoAlterarNomeClienteVinculo() {
+  const nomeRaw = (document.getElementById("inputNomeClienteVinculo")?.value || "").trim().toUpperCase();
+  const hiddenCli = document.getElementById("selectClienteVinculo");
+  const inputCod = document.getElementById("inputCodigoClienteVinculo");
+
+  if (!nomeRaw) {
+    if (hiddenCli) hiddenCli.value = "";
+    if (inputCod) inputCod.value = "";
+    aoSelecionarClienteVinculo();
+    return;
+  }
+
+  const cli = clientesCadastrados.find((c) => {
+    const fant = String(c.nome_fantasia || "").trim().toUpperCase();
+    const razao = String(c.razao_social || "").trim().toUpperCase();
+    return nomeRaw === fant || nomeRaw === razao;
+  });
+
+  if (cli) {
+    if (hiddenCli) hiddenCli.value = String(cli.id);
+    if (inputCod) inputCod.value = cli.codigo_cliente ?? "";
+  } else {
+    if (hiddenCli) hiddenCli.value = "";
+  }
+  aoSelecionarClienteVinculo();
+}
+
+function abrirModalPesquisarClienteVinculo() {
+  const modal = document.getElementById("modalPesquisarClienteVinculo");
+  const input = document.getElementById("inputBuscaModalClientes");
+  if (!modal) return;
+  if (input) input.value = "";
+  renderizarListaModalPesquisarCliente();
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  setTimeout(() => input?.focus(), 50);
+}
+
+function fecharModalPesquisarClienteVinculo() {
+  const modal = document.getElementById("modalPesquisarClienteVinculo");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+function renderizarListaModalPesquisarCliente() {
+  const tbody = document.getElementById("tbodyModalPesquisarClientes");
+  if (!tbody) return;
+  const termo = (document.getElementById("inputBuscaModalClientes")?.value || "").trim().toLowerCase();
+
+  const filtrados = clientesCadastrados.filter((c) => {
+    if (!termo) return true;
+    const texto = [c.codigo_cliente, c.razao_social, c.nome_fantasia, c.cpf_cnpj, c.cidade_uf]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return texto.includes(termo);
+  });
+
+  if (filtrados.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-400 italic">Nenhum cliente encontrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtrados
+    .map((c) => {
+      const nomeExib = c.nome_fantasia && c.nome_fantasia !== c.razao_social
+        ? `<div class="font-bold text-white">${escaparHtml(c.nome_fantasia)}</div><div class="text-[10px] text-slate-400">${escaparHtml(c.razao_social)}</div>`
+        : `<div class="font-bold text-white">${escaparHtml(c.razao_social)}</div>`;
+      return `
+        <tr onclick="selecionarClienteDoModalBusca('${escaparHtml(c.id)}')" class="cursor-pointer hover:bg-amber-500/15 transition-colors">
+          <td class="p-2.5 font-black text-amber-400">${escaparHtml(c.codigo_cliente ?? "-")}</td>
+          <td class="p-2.5">${nomeExib}</td>
+          <td class="p-2.5 font-mono text-slate-300">${escaparHtml(c.cpf_cnpj || "-")}</td>
+          <td class="p-2.5 text-slate-300">${escaparHtml(c.cidade_uf || "-")}</td>
+          <td class="p-2.5 text-right">
+            <button type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase">
+              Selecionar
+            </button>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function selecionarClienteDoModalBusca(clienteId) {
+  definirClienteSelecionadoVinculo(clienteId);
+  fecharModalPesquisarClienteVinculo();
 }
 
 function ehOsAtiva(os) {
@@ -279,6 +433,7 @@ function alternarModoOsVinculo() {
   const modo = document.getElementById("modoOsVinculo")?.value || "NOVA_OS";
   document.getElementById("boxNovaOsVinculo")?.classList.toggle("hidden", modo !== "NOVA_OS");
   document.getElementById("boxOsExistenteVinculo")?.classList.toggle("hidden", modo !== "OS_EXISTENTE");
+  document.getElementById("boxSomenteClienteVinculo")?.classList.toggle("hidden", modo !== "SOMENTE_CLIENTE");
 }
 
 function alternarModoOsModalRemanejar() {
@@ -572,8 +727,8 @@ function renderizarTabela() {
           : "bg-slate-900/40 hover:bg-slate-800/60";
 
       const flagHtml = marcado
-        ? '<i class="fa-solid fa-flag text-emerald-400 text-sm"></i>'
-        : '<i class="fa-regular fa-flag text-slate-600 group-hover:text-slate-400 text-xs"></i>';
+        ? '<span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-black text-xs shadow-sm"><i class="fa-solid fa-dollar-sign"></i></span>'
+        : '<i class="fa-solid fa-dollar-sign text-slate-600 group-hover:text-slate-400 text-xs"></i>';
 
       const badgeVinculo = item._temVinculo
         ? `<span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">${escaparHtml(item._vinculoLabel)}</span>`
@@ -644,8 +799,8 @@ function atualizarEstadoBotoesAcaoTabela() {
   const btnVinc = document.getElementById("btnVincular");
   if (btnVinc && !btnVinc.disabled) {
     btnVinc.innerHTML = temAlgumVinculado
-      ? '<i class="fa-solid fa-right-left"></i> Remanejar Selecionados p/ Cliente &amp; OS'
-      : '<i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS';
+      ? '<i class="fa-solid fa-right-left"></i> Remanejar'
+      : '<i class="fa-solid fa-dollar-sign"></i> Vincular';
   }
 
   const btnDesv = document.getElementById("btnDesvincular");
@@ -669,7 +824,9 @@ async function executarTransferenciaItens({
 
   let numeroOsDestino = "";
 
-  if (modoOs === "OS_EXISTENTE") {
+  if (modoOs === "SOMENTE_CLIENTE") {
+    numeroOsDestino = String(itens[0]?.os_number || "").trim();
+  } else if (modoOs === "OS_EXISTENTE") {
     const osObj = ordensEmpresa.find((o) => String(o.id) === String(osExistenteId));
     if (!osObj) {
       throw new Error("Selecione uma OS ativa da Gestão de OS.");
@@ -738,7 +895,9 @@ async function executarTransferenciaItens({
   }
 
   let cargaIdCriada = null;
-  const nfCarga = `OS-${numeroOsDestino}`;
+  const nfCarga = numeroOsDestino
+    ? `OS-${numeroOsDestino}`
+    : `CLI-${cliente.codigo_cliente || Date.now().toString().slice(-4)}`;
 
   if (registrarCarga) {
     const resumoMap = new Map();
@@ -783,11 +942,13 @@ async function executarTransferenciaItens({
   for (let i = 0; i < idsItens.length; i += 200) {
     const bloco = idsItens.slice(i, i + 200);
     const updatePayload = {
-      os_number: numeroOsDestino,
       cliente_id: cliente.id,
       carga_id: cargaIdCriada || null,
       nota_fiscal: cargaIdCriada ? nfCarga : null,
     };
+    if (modoOs !== "SOMENTE_CLIENTE" && numeroOsDestino) {
+      updatePayload.os_number = numeroOsDestino;
+    }
 
     let resItens = await supabaseClient
       .from("itens_os")
@@ -807,7 +968,7 @@ async function executarTransferenciaItens({
     if (resItens.error) throw resItens.error;
   }
 
-  return { numeroOsDestino, nomeClienteExib, quantidade: idsItens.length };
+  return { numeroOsDestino, nomeClienteExib, quantidade: idsItens.length, modoOs };
 }
 
 async function executarDesvinculoItens(idsItens) {
@@ -856,21 +1017,38 @@ async function executarDesvinculoItens(idsItens) {
 
 async function vincularSelecionadosAoCliente() {
   if (selecionadosIds.size === 0) {
-    return mostrarToast("Marque os extintores com a bandeirinha antes de vincular.", "erro");
+    return mostrarToast("Marque os extintores com o símbolo $ antes de vincular.", "erro");
   }
 
   const clienteId = document.getElementById("selectClienteVinculo")?.value || "";
   const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
   if (!cliente) {
-    return mostrarToast("Selecione um cliente cadastrado na lista.", "erro");
+    return mostrarToast("Informe o código/nome ou pesquise um cliente no binóculo.", "erro");
   }
 
   const modoOs = document.getElementById("modoOsVinculo")?.value || "NOVA_OS";
-  const selecionados = todosExtintores.filter((i) => selecionadosIds.has(String(i.id)));
+  const ordemPor =
+    document.querySelector('input[name="ordemOsVinculo"]:checked')?.value || "SEQUENCIAL";
+
+  const porId = new Map(todosExtintores.map((i) => [String(i.id), i]));
+  let selecionados = Array.from(selecionadosIds)
+    .map((id) => porId.get(String(id)))
+    .filter(Boolean);
+
+  if (ordemPor === "SELO") {
+    selecionados = selecionados.slice().sort((a, b) => {
+      const sa = Number.parseInt(String(a.selo_inmetro || "").replace(/\D/g, ""), 10) || 0;
+      const sb = Number.parseInt(String(b.selo_inmetro || "").replace(/\D/g, ""), 10) || 0;
+      return sa - sb;
+    });
+  }
+
   const registrarCarga =
     modoOs === "OS_EXISTENTE"
       ? Boolean(document.getElementById("chkRegistrarCargaOsExistente")?.checked)
-      : Boolean(document.getElementById("chkRegistrarCargaVinculo")?.checked);
+      : modoOs === "SOMENTE_CLIENTE"
+        ? Boolean(document.getElementById("chkRegistrarCargaSomenteCli")?.checked)
+        : Boolean(document.getElementById("chkRegistrarCargaVinculo")?.checked);
 
   const btn = document.getElementById("btnVincular");
   if (btn) {
@@ -890,7 +1068,11 @@ async function vincularSelecionadosAoCliente() {
     });
 
     const acaoTxt = selecionados.some((i) => i._temVinculo) ? "remanejados" : "vinculados";
-    mostrarToast(`${res.quantidade} extintor(es) ${acaoTxt} para a OS #${res.numeroOsDestino} (${res.nomeClienteExib})!`);
+    const msgDestino =
+      res.modoOs === "SOMENTE_CLIENTE"
+        ? `para o cliente ${res.nomeClienteExib}`
+        : `para a OS #${res.numeroOsDestino} (${res.nomeClienteExib})`;
+    mostrarToast(`${res.quantidade} extintor(es) ${acaoTxt} ${msgDestino}!`);
     selecionadosIds.clear();
     const inputNova = document.getElementById("inputNovaOsNumero");
     if (inputNova) inputNova.value = "";
@@ -1077,11 +1259,7 @@ function renderizarOsPorCliente() {
 }
 
 function selecionarClienteParaVincular(clienteId) {
-  const select = document.getElementById("selectClienteVinculo");
-  if (select) {
-    select.value = clienteId;
-    aoSelecionarClienteVinculo();
-  }
+  definirClienteSelecionadoVinculo(clienteId);
   alternarAbaVinculacao("vincular");
 }
 
@@ -1300,6 +1478,13 @@ window.limparFiltros = limparFiltros;
 window.toggleSelecao = toggleSelecao;
 window.marcarTodos = marcarTodos;
 window.aoSelecionarClienteVinculo = aoSelecionarClienteVinculo;
+window.definirClienteSelecionadoVinculo = definirClienteSelecionadoVinculo;
+window.aoAlterarCodigoClienteVinculo = aoAlterarCodigoClienteVinculo;
+window.aoAlterarNomeClienteVinculo = aoAlterarNomeClienteVinculo;
+window.abrirModalPesquisarClienteVinculo = abrirModalPesquisarClienteVinculo;
+window.fecharModalPesquisarClienteVinculo = fecharModalPesquisarClienteVinculo;
+window.renderizarListaModalPesquisarCliente = renderizarListaModalPesquisarCliente;
+window.selecionarClienteDoModalBusca = selecionarClienteDoModalBusca;
 window.aoSelecionarClienteModalRemanejar = aoSelecionarClienteModalRemanejar;
 window.alternarModoOsVinculo = alternarModoOsVinculo;
 window.alternarModoOsModalRemanejar = alternarModoOsModalRemanejar;
@@ -1340,11 +1525,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const clienteParam = params.get("clienteId");
   const abaParam = params.get("aba");
   if (clienteParam) {
-    const selCli = document.getElementById("selectClienteVinculo");
-    if (selCli) {
-      selCli.value = clienteParam;
-      aoSelecionarClienteVinculo();
-    }
+    definirClienteSelecionadoVinculo(clienteParam);
   }
   if (abaParam === "os-clientes") {
     alternarAbaVinculacao("os-clientes");

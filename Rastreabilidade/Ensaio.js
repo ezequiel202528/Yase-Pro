@@ -214,11 +214,42 @@
 // });
 
 
+let _ultimoAlertaEnsaio = "";
+
+function exibirAlertaConformidade(mensagem) {
+  if (!mensagem) return;
+  let container = document.getElementById("yase-ensaio-alerta-toast");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "yase-ensaio-alerta-toast";
+    container.className =
+      "fixed bottom-5 right-5 z-[9999] max-w-sm bg-slate-900/95 border border-amber-500/60 text-white rounded-2xl p-4 shadow-2xl backdrop-blur-md flex items-start gap-3 transition-all";
+    document.body.appendChild(container);
+  }
+
+  container.innerHTML = `
+    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+      <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+    </div>
+    <div class="text-xs leading-relaxed flex-1">
+      <p class="font-black text-amber-400 uppercase tracking-wider text-[10px] mb-0.5">Reprovação Automática — Ensaio</p>
+      <p class="font-bold text-slate-100">${mensagem}</p>
+    </div>
+    <button type="button" onclick="this.parentElement?.remove()" class="text-slate-400 hover:text-white text-xs p-1">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+  `;
+
+  clearTimeout(container._timerFechar);
+  container._timerFechar = setTimeout(() => container.remove(), 6000);
+}
+
 window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(opcoes = {}) {
   const {
     registroId = null,
     tabela = "rastreios_itens",
     persistir = false,
+    notificarAlerta = false,
   } = opcoes;
 
   const num = (id) => {
@@ -275,7 +306,8 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
     inputDif.value = "";
   }
 
-  // --- 2. PERDA DE MASSA DO CILINDRO ---
+  // --- 2. PERDA DE MASSA DO CILINDRO (Padrão CADEX: limite 6%) ---
+  const LIMITE_PERDA_MASSA_PCT = 6;
   const tara = num("tara_cilindro");
   const pCilVazio = num("p_cil_vazio_kg");
   const inputPerdaMassa = document.getElementById("perda_massa_porcent");
@@ -284,9 +316,9 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
   let reprovadoMassa = false;
 
   if (tara !== null && pCilVazio !== null && tara > 0) {
-    perdaMassaPct = (Math.abs(tara - pCilVazio) / tara) * 100;
+    perdaMassaPct = ((pCilVazio - tara) / tara) * 100;
     if (inputPerdaMassa) inputPerdaMassa.value = `${perdaMassaPct.toFixed(2)}%`;
-    if (perdaMassaPct > limitePerdaPct) reprovadoMassa = true;
+    if (Math.abs(perdaMassaPct) > LIMITE_PERDA_MASSA_PCT) reprovadoMassa = true;
   } else if (inputPerdaMassa) {
     inputPerdaMassa.value = "";
   }
@@ -304,7 +336,8 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
     eeCubCalc = num("ee_resultado");
   }
 
-  // --- 4. TESTE HIDROSTÁTICO / PRESSÃO ---
+  // --- 4. TESTE HIDROSTÁTICO / PRESSÃO (Expansão permanente máxima: 10%) ---
+  const LIMITE_EXPANSAO_PERMANENTE_PCT = 10;
   const dvmEt = num("et_ensaio");
   const dvpEp = num("ep_ensaio");
   const inputEeCalc = document.getElementById("ee_calculado");
@@ -323,7 +356,11 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
       if (inputEpPct) inputEpPct.value = `${epPctFinal.toFixed(2)}%`;
     }
 
-    if (eeCalc < 0 || dvpEp < 0) {
+    if (
+      eeCalc < 0 ||
+      dvpEp < 0 ||
+      (epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT)
+    ) {
       reprovadoPressao = true;
     }
   } else {
@@ -348,8 +385,30 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
 
   const motivos = [];
   if (reprovadoPesagem) motivos.push(`Pesagem ${difPct.toFixed(2)}% > ${limitePerdaPct}% (${agente})`);
-  if (reprovadoMassa) motivos.push(`Perda massa ${perdaMassaPct.toFixed(2)}% > ${limitePerdaPct}% (${agente})`);
-  if (reprovadoPressao) motivos.push("Ensaio pressão/hidrostático fora do padrão");
+  if (reprovadoMassa) motivos.push(`Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%) — extintor reprovado`);
+  if (reprovadoPressao) {
+    motivos.push(
+      epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT
+        ? `Expansão permanente MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%) — extintor reprovado`
+        : "Ensaio pressão/hidrostático fora do padrão",
+    );
+  }
+
+  const chaveAlertaAtual = motivos.join(" | ");
+  if (notificarAlerta) {
+    if (!conforme && chaveAlertaAtual && chaveAlertaAtual !== _ultimoAlertaEnsaio) {
+      if (reprovadoMassa) {
+        exibirAlertaConformidade(
+          `Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%), este extintor deve ser reprovado.`,
+        );
+      } else if (reprovadoPressao && epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT) {
+        exibirAlertaConformidade(
+          `Expansão permanente EP(%) MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%), este extintor deve ser reprovado.`,
+        );
+      }
+    }
+    _ultimoAlertaEnsaio = conforme ? "" : chaveAlertaAtual;
+  }
 
   const obsEl = document.getElementById("obs_ensaio");
   if (obsEl) {
@@ -435,8 +494,8 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
 ].forEach((id) => {
   const el = document.getElementById(id);
   if (el) {
-    el.addEventListener("input", () => window.avaliarConformidadeEnsaios({ persistir: false }));
-    el.addEventListener("change", () => window.avaliarConformidadeEnsaios({ persistir: false }));
+    el.addEventListener("input", () => window.avaliarConformidadeEnsaios({ persistir: false, notificarAlerta: false }));
+    el.addEventListener("change", () => window.avaliarConformidadeEnsaios({ persistir: false, notificarAlerta: true }));
   }
 });
 

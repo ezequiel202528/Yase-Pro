@@ -236,7 +236,7 @@
                 Vinculação de <span class="text-amber-400">Clientes x Extintores</span>
               </h1>
               <p class="text-slate-400 text-xs mt-0.5">
-                Selecione os extintores com a bandeirinha, vincule ao cliente cadastrado e acompanhe a OS de cada cliente.
+                Selecione os extintores com o símbolo <strong class="text-emerald-400">$</strong>, vincule ao cliente cadastrado e acompanhe a OS de cada cliente.
               </p>
             </div>
           </div>
@@ -248,7 +248,7 @@
               onclick="alternarAbaVinculacao('vincular')"
               class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-lg shadow-amber-500/20"
             >
-              <i class="fa-solid fa-flag"></i> Vincular Extintores
+              <i class="fa-solid fa-dollar-sign"></i> Vincular Extintores
             </button>
             <button
               type="button"
@@ -349,7 +349,7 @@
                   Limpar Filtro
                 </button>
                 <button type="button" onclick="marcarTodos(true)" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
-                  <i class="fa-solid fa-flag mr-1"></i> Marcar Todos
+                  <i class="fa-solid fa-dollar-sign mr-1"></i> Marcar Todos
                 </button>
                 <button type="button" onclick="marcarTodos(false)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-bold border border-white/10">
                   Desmarcar Todos
@@ -358,7 +358,7 @@
             </div>
           </div>
 
-          <!-- Tabela Principal com Bandeirinha -->
+          <!-- Tabela Principal com Seleção ($) -->
           <div class="relative flex-1 overflow-auto bg-slate-950/40 min-h-[280px] max-h-[46vh] custom-scroll">
             <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/80 z-20 flex-col items-center justify-center gap-2">
               <div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
@@ -367,7 +367,7 @@
             <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
               <thead class="bg-slate-900 sticky top-0 z-10 border-b border-white/10 text-[10px] uppercase font-black text-slate-400">
                 <tr>
-                  <th class="p-2.5 w-10 text-center" title="Selecionado">Sel.</th>
+                  <th class="p-2.5 w-10 text-center text-emerald-400" title="Selecionado ($)">$</th>
                   <th class="p-2.5">Número OS</th>
                   <th class="p-2.5">Seq.</th>
                   <th class="p-2.5">Num. Cilindro</th>
@@ -392,8 +392,8 @@
             </table>
           </div>
 
-          <!-- Painel Inferior: Resumo + Contadores + Cliente / OS + Vincular -->
-          <div class="p-4 border-t border-white/10 bg-slate-900/90 grid grid-cols-1 xl:grid-cols-[280px_220px_1fr] gap-4 items-center">
+          <!-- Painel Inferior (Padrão CADEX + Opção de Nova OS / OS Ativa) -->
+          <div class="p-4 border-t border-white/10 bg-slate-900/90 grid grid-cols-1 xl:grid-cols-[270px_250px_1fr] gap-4 items-center">
             <!-- Resumo Quantidade / Tipo / Capacidade -->
             <div class="rounded-xl border border-white/10 bg-slate-950/70 overflow-hidden max-h-36 overflow-y-auto custom-scroll">
               <table class="w-full text-left text-[11px] border-collapse">
@@ -410,91 +410,136 @@
               </table>
             </div>
 
-            <!-- Status & Contadores -->
-            <div class="flex flex-col items-center justify-center text-center space-y-2">
-              <div class="flex items-center gap-3 text-[11px] font-bold">
+            <!-- Status, Contadores & Ordem da OS (Padrão CADEX) -->
+            <div class="flex flex-col justify-center space-y-2.5 px-2">
+              <div class="flex items-center justify-center xl:justify-start gap-3 text-[11px] font-bold">
                 <span class="flex items-center gap-1 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Aprov.</span>
                 <span class="flex items-center gap-1 text-purple-400"><span class="w-2.5 h-2.5 rounded-sm bg-purple-500 inline-block"></span> Novo</span>
                 <span class="flex items-center gap-1 text-red-400"><span class="w-2.5 h-2.5 rounded-sm bg-red-500 inline-block"></span> Reprov.</span>
               </div>
-              <div class="text-xs font-black text-slate-200">
-                Selecionados:
+              <div class="text-xs font-black text-slate-200 text-center xl:text-left">
+                Total extintores selecionado:
                 <span id="selectedCount" class="text-red-400 text-base mx-1">0</span>
                 de
                 <span id="totalCount" class="text-amber-400 text-base ml-1">0</span>
               </div>
+              <div class="rounded-xl border border-white/10 bg-slate-950/60 p-2 space-y-1">
+                <span class="block text-[10px] font-black uppercase tracking-wider text-slate-400">Ordem da OS por</span>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-200">
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="ordemOsVinculo" value="SEQUENCIAL" checked class="accent-amber-500" />
+                    <span>Sequêncial (Selecionada)</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="ordemOsVinculo" value="SELO" class="accent-amber-500" />
+                    <span>Selo</span>
+                  </label>
+                </div>
+              </div>
             </div>
 
-            <!-- Destino: Cliente Cadastrado + OS -->
+            <!-- Destino CADEX: Código + Nome do Cliente + Binóculos + Vincular + Opções de OS -->
             <div class="rounded-2xl border border-white/10 bg-slate-950/75 p-3.5 space-y-2.5">
-              <div class="grid grid-cols-1 md:grid-cols-[1fr_200px] gap-2.5 items-end">
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                    Cliente Cadastrado Destino *
-                  </label>
-                  <select id="selectClienteVinculo" onchange="aoSelecionarClienteVinculo()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-300">
-                    <option value="">Selecione um cliente cadastrado...</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                    Modo da OS
-                  </label>
-                  <select id="modoOsVinculo" onchange="alternarModoOsVinculo()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold">
-                    <option value="NOVA_OS">Criar Nova OS p/ Cliente</option>
-                    <option value="OS_EXISTENTE">Usar OS Ativa (Gestão OS)</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Nova OS para o cliente -->
-              <div id="boxNovaOsVinculo" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center">
-                <input type="text" id="inputNovaOsNumero" placeholder="Nº da Nova OS (ex: 16310)" class="input-yase px-3 py-2 rounded-xl text-xs font-bold" />
-                <select id="selectMesNovaOs" class="input-yase px-3 py-2 rounded-xl text-xs font-bold uppercase">
-                  <option value="">Mês Ref...</option>
-                  <option value="JANEIRO">JANEIRO</option>
-                  <option value="FEVEREIRO">FEVEREIRO</option>
-                  <option value="MARÇO">MARÇO</option>
-                  <option value="ABRIL">ABRIL</option>
-                  <option value="MAIO">MAIO</option>
-                  <option value="JUNHO">JUNHO</option>
-                  <option value="JULHO">JULHO</option>
-                  <option value="AGOSTO">AGOSTO</option>
-                  <option value="SETEMBRO">SETEMBRO</option>
-                  <option value="OUTUBRO">OUTUBRO</option>
-                  <option value="NOVEMBRO">NOVEMBRO</option>
-                  <option value="DEZEMBRO">DEZEMBRO</option>
-                </select>
-                <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
-                  <input type="checkbox" id="chkRegistrarCargaVinculo" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
-                  <span>Gerar no Controle de Cargas</span>
+              <div>
+                <label class="block text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                  Cliente (Código, Nome ou Pesquisa pelo Binóculo) *
                 </label>
+                <div class="grid grid-cols-[78px_1fr_auto_auto] gap-2 items-center">
+                  <input
+                    type="text"
+                    id="inputCodigoClienteVinculo"
+                    oninput="aoAlterarCodigoClienteVinculo()"
+                    placeholder="Cód."
+                    class="input-yase px-2.5 py-2 rounded-xl text-xs font-black text-amber-400 text-center"
+                    title="Código do cliente"
+                  />
+                  <input
+                    type="text"
+                    id="inputNomeClienteVinculo"
+                    list="datalistClientesVinculo"
+                    oninput="aoAlterarNomeClienteVinculo()"
+                    placeholder="Digite o nome ou clique no binóculo..."
+                    autocomplete="off"
+                    class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-white"
+                  />
+                  <datalist id="datalistClientesVinculo"></datalist>
+                  <input type="hidden" id="selectClienteVinculo" value="" />
+                  <button
+                    type="button"
+                    id="btnAbrirBuscaClientes"
+                    onclick="abrirModalPesquisarClienteVinculo()"
+                    title="Pesquisar cliente cadastrado"
+                    class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-white/15 flex items-center justify-center transition-all"
+                  >
+                    <i class="fa-solid fa-binoculars text-sm"></i>
+                  </button>
+                  <button
+                    type="button"
+                    id="btnVincular"
+                    class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2 px-4 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20 whitespace-nowrap"
+                  >
+                    <i class="fa-solid fa-dollar-sign"></i> Vincular
+                  </button>
+                </div>
               </div>
 
-              <!-- OS ativa da Gestão de OS -->
-              <div id="boxOsExistenteVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5 items-center">
-                <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
-                  <option value="">Carregando OS ativas...</option>
+              <!-- Modo da OS (Mantém Criar Nova OS / Usar OS Ativa / Somente Cliente) + Desvincular -->
+              <div class="grid grid-cols-1 md:grid-cols-[210px_1fr_auto] gap-2 items-center pt-1 border-t border-white/5">
+                <select id="modoOsVinculo" onchange="alternarModoOsVinculo()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-300">
+                  <option value="NOVA_OS">Criar Nova OS p/ Cliente</option>
+                  <option value="OS_EXISTENTE">Usar OS Ativa (Gestão OS)</option>
+                  <option value="SOMENTE_CLIENTE">Somente Vincular Cliente (sem OS)</option>
                 </select>
-                <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
-                  <input type="checkbox" id="chkRegistrarCargaOsExistente" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
-                  <span>Vincular ao Controle de Cargas</span>
-                </label>
-              </div>
 
-              <div class="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  id="btnVincular"
-                  class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20"
-                >
-                  <i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS
-                </button>
+                <!-- Nova OS para o cliente -->
+                <div id="boxNovaOsVinculo" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+                  <input type="text" id="inputNovaOsNumero" placeholder="Nº da Nova OS (ex: 16310)" class="input-yase px-3 py-2 rounded-xl text-xs font-bold" />
+                  <select id="selectMesNovaOs" class="input-yase px-3 py-2 rounded-xl text-xs font-bold uppercase">
+                    <option value="">Mês Ref...</option>
+                    <option value="JANEIRO">JANEIRO</option>
+                    <option value="FEVEREIRO">FEVEREIRO</option>
+                    <option value="MARÇO">MARÇO</option>
+                    <option value="ABRIL">ABRIL</option>
+                    <option value="MAIO">MAIO</option>
+                    <option value="JUNHO">JUNHO</option>
+                    <option value="JULHO">JULHO</option>
+                    <option value="AGOSTO">AGOSTO</option>
+                    <option value="SETEMBRO">SETEMBRO</option>
+                    <option value="OUTUBRO">OUTUBRO</option>
+                    <option value="NOVEMBRO">NOVEMBRO</option>
+                    <option value="DEZEMBRO">DEZEMBRO</option>
+                  </select>
+                  <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
+                    <input type="checkbox" id="chkRegistrarCargaVinculo" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+                    <span>Controle de Cargas</span>
+                  </label>
+                </div>
+
+                <!-- OS ativa da Gestão de OS -->
+                <div id="boxOsExistenteVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 items-center">
+                  <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
+                    <option value="">Carregando OS ativas...</option>
+                  </select>
+                  <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
+                    <input type="checkbox" id="chkRegistrarCargaOsExistente" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+                    <span>Controle de Cargas</span>
+                  </label>
+                </div>
+
+                <!-- Somente cliente (mantém OS atual) -->
+                <div id="boxSomenteClienteVinculo" class="hidden flex items-center justify-between gap-2 px-1">
+                  <span class="text-[11px] text-slate-400">Vincula ao cliente mantendo o nº da OS atual do extintor.</span>
+                  <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap">
+                    <input type="checkbox" id="chkRegistrarCargaSomenteCli" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+                    <span>Controle de Cargas</span>
+                  </label>
+                </div>
+
                 <button
                   type="button"
                   id="btnDesvincular"
                   onclick="desvincularSelecionadosTabela()"
-                  class="hidden px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white border border-red-500/30 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
+                  class="hidden px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white border border-red-500/30 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all whitespace-nowrap"
                   title="Remover vínculo atual e retornar para Sem Vínculo / Avulso"
                 >
                   <i class="fa-solid fa-link-slash"></i> Desvincular
@@ -636,6 +681,54 @@
               <button type="button" onclick="fecharModalItensOsCliente()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold uppercase">Fechar</button>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PESQUISAR CLIENTE (BINÓCULO PADRÃO CADEX) -->
+    <div id="modalPesquisarClienteVinculo" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+      <div class="glass-card w-full max-w-3xl max-h-[82vh] rounded-3xl border border-white/10 shadow-2xl overflow-hidden flex flex-col">
+        <div class="px-6 py-4 border-b border-white/10 flex items-center justify-between bg-slate-900/80">
+          <div class="flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+              <i class="fa-solid fa-binoculars"></i>
+            </span>
+            <div>
+              <h3 class="text-sm font-black uppercase tracking-wider text-white">Selecionar Cliente Cadastrado</h3>
+              <p class="text-[11px] text-slate-400">Clique em um cliente para preencher o código e vincular.</p>
+            </div>
+          </div>
+          <button type="button" onclick="fecharModalPesquisarClienteVinculo()" class="text-slate-400 hover:text-white p-2">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+
+        <div class="p-4 border-b border-white/10 bg-slate-950/60">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-500 text-xs"></i>
+            <input
+              type="search"
+              id="inputBuscaModalClientes"
+              oninput="renderizarListaModalPesquisarCliente()"
+              placeholder="Buscar por código, razão social, nome fantasia, CPF/CNPJ ou cidade..."
+              class="input-yase w-full pl-9 pr-4 py-2.5 rounded-xl text-xs"
+            />
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-auto p-3 custom-scroll">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-900 text-[10px] uppercase text-slate-400 border-b border-white/10 sticky top-0">
+              <tr>
+                <th class="p-2.5 w-16">Cód.</th>
+                <th class="p-2.5">Cliente</th>
+                <th class="p-2.5">CPF / CNPJ</th>
+                <th class="p-2.5">Cidade / UF</th>
+                <th class="p-2.5 text-right">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyModalPesquisarClientes" class="divide-y divide-slate-800 text-slate-200"></tbody>
+          </table>
         </div>
       </div>
     </div>

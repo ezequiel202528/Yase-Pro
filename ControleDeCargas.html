@@ -1029,21 +1029,32 @@
 
           <!-- Destino Cliente / Demanda + Vincular -->
           <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Vincular ao Cliente / Carga</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Vincular ao Cliente / Carga</span>
+                <a href="Vinculacao.html" class="text-[10px] font-black text-amber-400 hover:text-amber-300 underline underline-offset-2 flex items-center gap-1">
+                  <i class="fa-solid fa-up-right-from-square text-[9px]"></i> Tela Completa (Vinculação)
+                </a>
+              </div>
               <select id="modoDestinoVinculo" onchange="alternarModoDestinoVinculo()" class="bg-slate-900 border border-white/10 text-amber-300 text-[10px] font-bold rounded-lg px-2 py-1 outline-none">
                 <option value="NOVA">Criar Nova Carga / Cliente</option>
                 <option value="EXISTENTE">Vincular a Carga Existente</option>
               </select>
             </div>
 
-            <div id="boxVinculoNovaCarga" class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px] gap-2">
-              <input type="text" id="inputClienteVinculoAvulso" list="listaClientesCadastrados" placeholder="Nome do Cliente / Destino *" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
-              <input type="text" id="inputNFVinculoAvulso" placeholder="NF (Opcional)" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
-              <select id="selectStatusVinculoAvulso" class="input-yase px-2 py-2 rounded-lg text-xs">
-                <option value="concluido">Finalizada</option>
-                <option value="pendente">Pendente</option>
-              </select>
+            <div id="boxVinculoNovaCarga" class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px] gap-2">
+                <input type="text" id="inputClienteVinculoAvulso" list="listaClientesCadastrados" placeholder="Nome do Cliente / Destino *" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
+                <input type="text" id="inputNFVinculoAvulso" placeholder="NF (Opcional)" class="input-yase px-2.5 py-2 rounded-lg text-xs" />
+                <select id="selectStatusVinculoAvulso" class="input-yase px-2 py-2 rounded-lg text-xs">
+                  <option value="concluido">Finalizada</option>
+                  <option value="pendente">Pendente</option>
+                </select>
+              </div>
+              <label class="inline-flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="checkGerarOsVinculoAvulso" checked class="accent-amber-500 rounded" />
+                <span>Gerar OS vinculada ao cliente (visível em <strong>Clientes</strong> e <strong>Vinculação</strong>)</span>
+              </label>
             </div>
 
             <div id="boxVinculoCargaExistente" class="hidden">
@@ -1874,21 +1885,45 @@
         return matchId || matchCnpj;
       }
 
+      let clientesCadastradosCargas = [];
+
+      function normalizarTextoClienteCargas(valor) {
+        return String(valor || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim()
+          .toUpperCase();
+      }
+
+      function resolverClienteCadastradoCargas(nomeInput) {
+        const alvo = normalizarTextoClienteCargas(nomeInput);
+        if (!alvo || !clientesCadastradosCargas.length) return null;
+        return (
+          clientesCadastradosCargas.find((c) => {
+            const fant = normalizarTextoClienteCargas(c.nome_fantasia);
+            const razao = normalizarTextoClienteCargas(c.razao_social);
+            const leg = normalizarTextoClienteCargas(c.nome_cliente);
+            return alvo === fant || alvo === razao || alvo === leg;
+          }) || null
+        );
+      }
+
       async function carregarClientesDatalistCargas() {
         const datalist = document.getElementById("listaClientesCadastrados");
         if (!datalist || !empresaIdLogada) return;
         try {
           const { data, error } = await sb
             .from("clientes")
-            .select("codigo_cliente, razao_social, nome_fantasia")
+            .select("*")
             .eq("empresa_id", empresaIdLogada)
             .neq("ativo", false)
             .order("razao_social", { ascending: true });
           if (error) return;
+          clientesCadastradosCargas = data || [];
           datalist.innerHTML = "";
-          (data || []).forEach((c) => {
+          clientesCadastradosCargas.forEach((c) => {
             const opt = document.createElement("option");
-            opt.value = (c.nome_fantasia || c.razao_social || "").toUpperCase();
+            opt.value = (c.nome_fantasia || c.razao_social || c.nome_cliente || "").toUpperCase();
             datalist.appendChild(opt);
           });
         } catch (err) {
@@ -2555,6 +2590,8 @@
 
         let cargaIdDestino = null;
         let notaFiscalDestino = "";
+        let clienteMatch = null;
+        let osGeradaNumero = null;
 
         try {
           if (modo === "EXISTENTE") {
@@ -2564,15 +2601,56 @@
             }
             const cargaObj = todasDemandas.find((d) => String(d.id) === String(cargaIdDestino));
             notaFiscalDestino = cargaObj?.nota_fiscal || "";
+            clienteMatch = resolverClienteCadastradoCargas(cargaObj?.cliente);
           } else {
             const clienteNome = document.getElementById("inputClienteVinculoAvulso")?.value.trim();
             if (!clienteNome) {
               return mostrarToast("Informe o nome do Cliente para criar a carga e vincular.", "erro");
             }
 
+            clienteMatch = resolverClienteCadastradoCargas(clienteNome);
+            const clienteIdMatch = clienteMatch?.id || clienteMatch?.id_cliente || null;
+
+            const gerarOsCheckbox = document.getElementById("checkGerarOsVinculoAvulso");
+            if (gerarOsCheckbox?.checked) {
+              const { data: ultOs } = await sb
+                .from("ordens_servico")
+                .select("os_number")
+                .eq("empresa_id", empresaIdLogada)
+                .order("os_number", { ascending: false })
+                .limit(1);
+              const maiorOs = Number(ultOs?.[0]?.os_number) || 1000;
+              const proxOs = maiorOs + 1;
+              const mesAtualNome = [
+                "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
+                "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO",
+              ][new Date().getMonth()];
+
+              const payloadOs = {
+                empresa_id: empresaIdLogada,
+                os_number: proxOs,
+                cod_cliente: clienteMatch?.codigo_cliente ?? null,
+                nome_cliente: (clienteMatch?.razao_social || clienteMatch?.nome_fantasia || clienteNome).toUpperCase(),
+                mes_referencia: mesAtualNome,
+                status: "ABERTA",
+                cliente_id: clienteIdMatch || null,
+                cliente_cnpj: clienteMatch?.cpf_cnpj || null,
+                cliente_endereco: [clienteMatch?.endereco, clienteMatch?.cidade_uf].filter(Boolean).join(" - ") || null,
+              };
+
+              let resOs = await sb.from("ordens_servico").insert([payloadOs]).select().single();
+              if (resOs.error && String(resOs.error.message || "").toLowerCase().includes("column")) {
+                const { cliente_id, cliente_cnpj, cliente_endereco, ...payloadMinimo } = payloadOs;
+                resOs = await sb.from("ordens_servico").insert([payloadMinimo]).select().single();
+              }
+              if (!resOs.error && resOs.data?.os_number) {
+                osGeradaNumero = resOs.data.os_number;
+              }
+            }
+
             let nfInput = document.getElementById("inputNFVinculoAvulso")?.value.trim();
             if (!nfInput) {
-              const osRef = selecionados[0]?.os_number;
+              const osRef = osGeradaNumero || selecionados[0]?.os_number;
               nfInput = osRef ? `OS-${osRef}` : `AVULSO-${Date.now().toString().slice(-5)}`;
             }
             const statusInicial = document.getElementById("selectStatusVinculoAvulso")?.value || "concluido";
@@ -2594,6 +2672,7 @@
               vendedor_nome: "Vinculação Avulsa (Oficina)",
               nota_fiscal: nfInput,
               cliente: clienteNome,
+              cliente_id: clienteIdMatch || null,
               itens: itensResumo,
               status: statusInicial,
               data_criacao: new Date().toISOString(),
@@ -2602,33 +2681,65 @@
               payloadNovaCarga.data_conclusao_oficina = new Date().toISOString();
             }
 
-            const { data: novaCarga, error: errNovaCarga } = await sb
+            let resNovaCarga = await sb
               .from("cargas_demandas")
               .insert([payloadNovaCarga])
               .select()
               .single();
 
-            if (errNovaCarga) throw errNovaCarga;
-            cargaIdDestino = novaCarga.id;
-            notaFiscalDestino = novaCarga.nota_fiscal || nfInput;
+            if (resNovaCarga.error && String(resNovaCarga.error.message || "").toLowerCase().includes("cliente_id")) {
+              const { cliente_id, ...payloadSemClienteId } = payloadNovaCarga;
+              resNovaCarga = await sb
+                .from("cargas_demandas")
+                .insert([payloadSemClienteId])
+                .select()
+                .single();
+            }
+
+            if (resNovaCarga.error) throw resNovaCarga.error;
+            cargaIdDestino = resNovaCarga.data.id;
+            notaFiscalDestino = resNovaCarga.data.nota_fiscal || nfInput;
           }
+
+          const clienteIdParaItens = clienteMatch?.id || clienteMatch?.id_cliente || null;
 
           // Atualiza itens_os em blocos para vincular todos os selecionados
           for (let i = 0; i < idsSelecionados.length; i += 200) {
             const bloco = idsSelecionados.slice(i, i + 200);
-            const { error: errUpdate } = await sb
+            const payloadUpdate = {
+              carga_id: cargaIdDestino,
+              nota_fiscal: notaFiscalDestino || null,
+            };
+            if (osGeradaNumero) {
+              payloadUpdate.os_number = osGeradaNumero;
+            }
+            if (clienteIdParaItens) {
+              payloadUpdate.cliente_id = clienteIdParaItens;
+            }
+
+            let resUpdate = await sb
               .from("itens_os")
-              .update({
-                carga_id: cargaIdDestino,
-                nota_fiscal: notaFiscalDestino || null,
-              })
+              .update(payloadUpdate)
               .eq("empresa_id", empresaIdLogada)
               .in("id", bloco);
 
-            if (errUpdate) throw errUpdate;
+            if (resUpdate.error && String(resUpdate.error.message || "").toLowerCase().includes("cliente_id")) {
+              const { cliente_id, ...payloadSemCli } = payloadUpdate;
+              resUpdate = await sb
+                .from("itens_os")
+                .update(payloadSemCli)
+                .eq("empresa_id", empresaIdLogada)
+                .in("id", bloco);
+            }
+
+            if (resUpdate.error) throw resUpdate.error;
           }
 
-          mostrarToast(`${idsSelecionados.length} extintor(es) vinculado(s) com sucesso!`);
+          mostrarToast(
+            osGeradaNumero
+              ? `${idsSelecionados.length} extintor(es) vinculado(s) à OS #${osGeradaNumero}!`
+              : `${idsSelecionados.length} extintor(es) vinculado(s) com sucesso!`,
+          );
           avulsosSelecionadosIds.clear();
           const inputCli = document.getElementById("inputClienteVinculoAvulso");
           const inputNf = document.getElementById("inputNFVinculoAvulso");

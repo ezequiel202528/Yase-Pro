@@ -51,6 +51,71 @@ ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS ativo boolean NOT NULL DEFA
 ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE public.clientes ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+-- Garante compatibilidade com colunas legadas (ex.: id_cliente NOT NULL sem DEFAULT, ou nome NOT NULL)
+DO $legacy_clientes_compat$
+DECLARE
+    v_id_cliente_type text;
+    v_max_id bigint;
+BEGIN
+    SELECT udt_name
+    INTO v_id_cliente_type
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+        AND table_name = 'clientes'
+        AND column_name = 'id_cliente';
+
+    IF v_id_cliente_type IN ('int2', 'int4', 'int8') THEN
+        CREATE SEQUENCE IF NOT EXISTS public.clientes_id_cliente_seq;
+        EXECUTE 'SELECT COALESCE(MAX(id_cliente), 0) FROM public.clientes' INTO v_max_id;
+        PERFORM setval('public.clientes_id_cliente_seq', GREATEST(v_max_id, 1), v_max_id > 0);
+        ALTER TABLE public.clientes
+            ALTER COLUMN id_cliente SET DEFAULT nextval('public.clientes_id_cliente_seq');
+        GRANT USAGE, SELECT ON SEQUENCE public.clientes_id_cliente_seq TO authenticated;
+    ELSIF v_id_cliente_type = 'uuid' THEN
+        ALTER TABLE public.clientes
+            ALTER COLUMN id_cliente SET DEFAULT gen_random_uuid();
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+            AND table_name = 'clientes'
+            AND column_name = 'nome_cliente'
+    ) THEN
+        ALTER TABLE public.clientes ALTER COLUMN nome_cliente DROP NOT NULL;
+    END IF;
+
+    -- Remove NOT NULL de quaisquer outras colunas legadas opcionais sem DEFAULT
+    DECLARE
+        v_col_legada record;
+    BEGIN
+        FOR v_col_legada IN
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+                AND table_name = 'clientes'
+                AND is_nullable = 'NO'
+                AND column_default IS NULL
+                AND column_name NOT IN (
+                    'id',
+                    'id_cliente',
+                    'empresa_id',
+                    'razao_social',
+                    'ativo',
+                    'created_at',
+                    'updated_at'
+                )
+        LOOP
+            EXECUTE format(
+                'ALTER TABLE public.clientes ALTER COLUMN %I DROP NOT NULL',
+                v_col_legada.column_name
+            );
+        END LOOP;
+    END;
+END;
+$legacy_clientes_compat$;
+
 CREATE INDEX IF NOT EXISTS clientes_empresa_razao_idx
     ON public.clientes (empresa_id, razao_social);
 

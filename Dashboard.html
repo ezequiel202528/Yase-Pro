@@ -410,7 +410,7 @@
                     </header>
 
                     <div class="glass-card rounded-2xl p-5 md:p-7 mb-6">
-                <div class="grid grid-cols-1 lg:grid-cols-[minmax(220px,0.7fr)_minmax(300px,1.3fr)] gap-5 items-end">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-end">
                     <div>
                         <label for="filtroStatusLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filtrar ordens por status</label>
                         <select
@@ -423,6 +423,33 @@
                             <option value="ENCERRADA">Fechadas</option>
                             <option value="CANCELADA">Canceladas</option>
                         </select>
+                    </div>
+                    <div>
+                        <label for="filtroClienteLaudo" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Filtrar OS por cliente (código, nome ou CNPJ)</label>
+                        <div class="relative">
+                            <input
+                                id="filtroClienteLaudo"
+                                type="text"
+                                autocomplete="off"
+                                placeholder="Digite o cliente para listar suas OS..."
+                                oninput="aoDigitarClienteLaudo()"
+                                onfocus="aoDigitarClienteLaudo()"
+                                class="w-full rounded-xl border border-white/10 bg-slate-950/70 pl-4 pr-9 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-emerald-500"
+                            />
+                            <button
+                                id="btnLimparClienteLaudo"
+                                type="button"
+                                onclick="limparFiltroClienteLaudo()"
+                                title="Limpar filtro de cliente"
+                                class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs"
+                            >
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                            <div
+                                id="dropdownClientesLaudo"
+                                class="hidden absolute left-0 right-0 top-full mt-1.5 bg-slate-900 border border-emerald-500/35 rounded-xl shadow-2xl max-h-64 overflow-y-auto custom-scroll z-50 divide-y divide-white/5"
+                            ></div>
+                        </div>
                     </div>
                     <div>
                         <label for="osLaudoNumero" class="block text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Número da OS para gerar o laudo</label>
@@ -482,15 +509,35 @@
                                 <th class="px-5 py-4">OS</th>
                                 <th class="px-5 py-4">Cliente</th>
                                 <th class="px-5 py-4">Referência</th>
+                                <th class="px-5 py-4 text-center">Extintores</th>
                                 <th class="px-5 py-4">Abertura</th>
                                 <th class="px-5 py-4">Status</th>
                                 <th class="px-5 py-4 text-right">Laudo</th>
                             </tr>
                         </thead>
                         <tbody id="listaOSLaudos" class="divide-y divide-white/5">
-                            <tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400">Carregando ordens de serviço...</td></tr>
+                            <tr><td colspan="7" class="px-5 py-8 text-center text-sm text-slate-400">Carregando ordens de serviço...</td></tr>
                         </tbody>
                     </table>
+                </div>
+                <div id="paginacaoOSLaudos" class="hidden flex-wrap items-center justify-between gap-3 px-5 py-4 border-t border-white/10 bg-slate-950/30">
+                    <span id="infoPaginacaoLaudos" class="text-xs text-slate-400"></span>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onclick="expandirLimiteLaudos(200)"
+                            class="rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-[10px] font-black uppercase tracking-wide text-slate-200 hover:bg-white/10"
+                        >
+                            Carregar +200 OS
+                        </button>
+                        <button
+                            type="button"
+                            onclick="expandirLimiteLaudos(Infinity)"
+                            class="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2 text-[10px] font-black uppercase tracking-wide text-emerald-300 hover:bg-emerald-500/25"
+                        >
+                            Mostrar Todas
+                        </button>
+                    </div>
                 </div>
             </div>
                 </div>
@@ -769,8 +816,20 @@
 
         let resultadoBuscaLaudo = null;
         let listaOSLaudos = [];
+        let clientesLaudosResumo = [];
+        let clienteSelecionadoLaudoKey = "";
+        let limiteExibicaoLaudos = 100;
         let listaOSLaudosCarregada = false;
         let carregandoListaOSLaudos = false;
+
+        function normalizarTextoLaudo(valor) {
+            return String(valor || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/\s+/g, " ")
+                .trim()
+                .toUpperCase();
+        }
 
         function escaparTextoHTML(valor) {
             return String(valor ?? "-").replace(/[&<>"']/g, (caractere) => {
@@ -833,25 +892,161 @@
             document.body.classList.remove("overflow-hidden");
             const campoOS = document.getElementById("osLaudoNumero");
             if (campoOS) campoOS.value = "";
+            document.getElementById("dropdownClientesLaudo")?.classList.add("hidden");
             limparBuscaLaudo();
+        }
+
+        function expandirLimiteLaudos(incremento) {
+            if (incremento === Infinity) {
+                limiteExibicaoLaudos = Infinity;
+            } else {
+                limiteExibicaoLaudos = (Number.isFinite(limiteExibicaoLaudos) ? limiteExibicaoLaudos : 100) + incremento;
+            }
+            exibirListaOSLaudos(listaOSLaudos);
+        }
+
+        function aoDigitarClienteLaudo() {
+            const input = document.getElementById("filtroClienteLaudo");
+            const dropdown = document.getElementById("dropdownClientesLaudo");
+            const btnLimpar = document.getElementById("btnLimparClienteLaudo");
+            if (!input || !dropdown) return;
+
+            const termo = normalizarTextoLaudo(input.value);
+            clienteSelecionadoLaudoKey = "";
+            limiteExibicaoLaudos = 100;
+            if (btnLimpar) btnLimpar.classList.toggle("hidden", !termo);
+
+            const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
+            const mapaClientes = new Map();
+
+            listaOSLaudos.forEach((os) => {
+                const st = String(os.status ?? "").trim().toUpperCase();
+                if (statusFiltro !== "TODAS" && st !== statusFiltro) return;
+                const chave = os._clienteKey || normalizarTextoLaudo(os.cliente || "SEM CLIENTE");
+                if (!mapaClientes.has(chave)) {
+                    mapaClientes.set(chave, {
+                        key: chave,
+                        nome: os._clienteDisplay || os.cliente || "SEM CLIENTE",
+                        codigo: os._clienteCodigo || os.cod_cliente || "",
+                        cnpj: os._clienteCnpj || "",
+                        qtdOs: 0,
+                    });
+                }
+                mapaClientes.get(chave).qtdOs += 1;
+            });
+
+            const listaClientes = Array.from(mapaClientes.values())
+                .filter((c) => {
+                    if (!termo) return true;
+                    return (
+                        normalizarTextoLaudo(c.nome).includes(termo) ||
+                        String(c.codigo || "").includes(termo) ||
+                        normalizarTextoLaudo(c.cnpj).includes(termo)
+                    );
+                })
+                .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+            if (listaClientes.length === 0) {
+                dropdown.innerHTML = '<div class="p-3 text-xs text-slate-400 italic text-center">Nenhum cliente com OS encontrado para este filtro.</div>';
+            } else {
+                dropdown.innerHTML = listaClientes.slice(0, 60).map((c) => `
+                    <button
+                        type="button"
+                        data-cli-key="${escaparTextoHTML(c.key)}"
+                        data-cli-nome="${escaparTextoHTML(c.nome)}"
+                        onclick="selecionarClienteLaudo(this.dataset.cliKey, this.dataset.cliNome)"
+                        class="w-full text-left px-3.5 py-2.5 hover:bg-emerald-500/15 transition-colors flex items-center justify-between gap-2"
+                    >
+                        <div class="min-w-0">
+                            <div class="text-xs font-black text-white truncate">
+                                ${c.codigo ? `<span class="text-amber-400 mr-1.5">[${escaparTextoHTML(c.codigo)}]</span>` : ""}${escaparTextoHTML(c.nome)}
+                            </div>
+                            ${c.cnpj ? `<div class="text-[10px] text-slate-400 font-mono truncate">${escaparTextoHTML(c.cnpj)}</div>` : ""}
+                        </div>
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black shrink-0">${c.qtdOs} OS</span>
+                    </button>
+                `).join("");
+            }
+
+            dropdown.classList.remove("hidden");
+            exibirListaOSLaudos(listaOSLaudos);
+        }
+
+        function selecionarClienteLaudo(key, nomeExib) {
+            const input = document.getElementById("filtroClienteLaudo");
+            const btnLimpar = document.getElementById("btnLimparClienteLaudo");
+            clienteSelecionadoLaudoKey = String(key || "");
+            limiteExibicaoLaudos = 100;
+            if (input) input.value = nomeExib || "";
+            if (btnLimpar) btnLimpar.classList.toggle("hidden", !(input && input.value));
+            document.getElementById("dropdownClientesLaudo")?.classList.add("hidden");
+            exibirListaOSLaudos(listaOSLaudos);
+        }
+
+        function limparFiltroClienteLaudo() {
+            const input = document.getElementById("filtroClienteLaudo");
+            const btnLimpar = document.getElementById("btnLimparClienteLaudo");
+            clienteSelecionadoLaudoKey = "";
+            limiteExibicaoLaudos = 100;
+            if (input) input.value = "";
+            if (btnLimpar) btnLimpar.classList.add("hidden");
+            document.getElementById("dropdownClientesLaudo")?.classList.add("hidden");
+            exibirListaOSLaudos(listaOSLaudos);
         }
 
         function exibirListaOSLaudos(ordens) {
             const lista = document.getElementById("listaOSLaudos");
             const contador = document.getElementById("contadorOSLaudo");
+            const pagBox = document.getElementById("paginacaoOSLaudos");
+            const pagInfo = document.getElementById("infoPaginacaoLaudos");
             if (!lista || !contador) return;
 
             const statusFiltro = document.getElementById("filtroStatusLaudo")?.value || "TODAS";
+            const textoCliente = normalizarTextoLaudo(document.getElementById("filtroClienteLaudo")?.value || "");
+
             const ordensFiltradas = ordens.filter((os) => {
                 const status = String(os.status ?? "").trim().toUpperCase();
-                return statusFiltro === "TODAS" || status === statusFiltro;
+                if (statusFiltro !== "TODAS" && status !== statusFiltro) return false;
+
+                if (clienteSelecionadoLaudoKey) {
+                    return os._clienteKey === clienteSelecionadoLaudoKey;
+                }
+                if (textoCliente) {
+                    const campos = [
+                        os._clienteDisplay,
+                        os.cliente,
+                        os._clienteCodigo,
+                        os.cod_cliente,
+                        os._clienteCnpj,
+                        os.numero_os,
+                    ].filter(Boolean).join(" ");
+                    return normalizarTextoLaudo(campos).includes(textoCliente);
+                }
+                return true;
             });
 
             contador.textContent = `${ordensFiltradas.length} de ${ordens.length} OS`;
 
             if (ordensFiltradas.length === 0) {
-                lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma OS encontrada para este filtro.</td></tr>';
+                lista.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-sm text-slate-400">Nenhuma OS encontrada para este filtro.</td></tr>';
+                pagBox?.classList.add("hidden");
+                pagBox?.classList.remove("flex");
                 return;
+            }
+
+            const visiveis = Number.isFinite(limiteExibicaoLaudos)
+                ? ordensFiltradas.slice(0, limiteExibicaoLaudos)
+                : ordensFiltradas;
+
+            if (visiveis.length < ordensFiltradas.length) {
+                pagBox?.classList.remove("hidden");
+                pagBox?.classList.add("flex");
+                if (pagInfo) {
+                    pagInfo.textContent = `Exibindo ${visiveis.length} de ${ordensFiltradas.length} OS vinculadas`;
+                }
+            } else {
+                pagBox?.classList.add("hidden");
+                pagBox?.classList.remove("flex");
             }
 
             const apresentacaoStatus = {
@@ -860,7 +1055,7 @@
                 CANCELADA: { texto: "Cancelada", classe: "border-red-500/30 bg-red-500/10 text-red-300" },
             };
 
-            lista.innerHTML = ordensFiltradas.map((os) => {
+            lista.innerHTML = visiveis.map((os) => {
                 const numeroOS = String(os.numero_os ?? "").trim();
                 const status = String(os.status ?? "").trim().toUpperCase();
                 const statusExibicao = apresentacaoStatus[status] || {
@@ -871,12 +1066,18 @@
                 const dataFormatada = dataAbertura && !Number.isNaN(dataAbertura.getTime())
                     ? dataAbertura.toLocaleDateString("pt-BR")
                     : "—";
+                const codTxt = os._clienteCodigo || os.cod_cliente;
+                const nomeCliExib = os._clienteDisplay || os.cliente || "---";
 
                 return `
                     <tr class="transition-colors hover:bg-white/[0.03]">
                         <td class="px-5 py-4 font-black text-white">#${escaparTextoHTML(numeroOS)}</td>
-                        <td class="px-5 py-4 text-sm text-slate-300">${escaparTextoHTML(os.cliente || "---")}</td>
+                        <td class="px-5 py-4 text-sm text-slate-300">
+                            ${codTxt ? `<span class="text-amber-400 font-black mr-1.5">${escaparTextoHTML(codTxt)}</span>` : ""}
+                            <span>${escaparTextoHTML(nomeCliExib)}</span>
+                        </td>
                         <td class="px-5 py-4 text-xs text-slate-400">${escaparTextoHTML(os.mes_referencia || "—")}</td>
+                        <td class="px-5 py-4 text-xs text-center font-bold text-emerald-300">${os._qtdItens || 0} ext.</td>
                         <td class="px-5 py-4 text-xs text-slate-400">${dataFormatada}</td>
                         <td class="px-5 py-4">
                             <span class="inline-flex rounded-lg border px-2.5 py-1 text-[9px] font-black uppercase tracking-wide ${statusExibicao.classe}">${statusExibicao.texto}</span>
@@ -897,6 +1098,7 @@
         }
 
         function filtrarListaLaudos() {
+            limiteExibicaoLaudos = 100;
             exibirListaOSLaudos(listaOSLaudos);
         }
 
@@ -914,8 +1116,9 @@
             carregandoListaOSLaudos = true;
             listaOSLaudosCarregada = false;
             listaOSLaudos = [];
+            limiteExibicaoLaudos = 100;
             contador.textContent = "Carregando ordens...";
-            lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carregando ordens de serviço...</td></tr>';
+            lista.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-sm text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Carregando ordens de serviço...</td></tr>';
 
             try {
                 const empresaIdSessao = YaseSession.getUnitEmpresaId();
@@ -923,49 +1126,96 @@
                     throw new Error("Não foi possível identificar a empresa da sessão.");
                 }
 
-                const tamanhoPagina = 1000;
-                const numerosOSDaEmpresa = new Set();
-                let deslocamento = 0;
-                let itensPagina;
+                const paginarTabela = async (nomeTabela, selectCampos, orderCol) => {
+                    const tamanhoPagina = 1000;
+                    const acumulado = [];
+                    let offset = 0;
+                    while (true) {
+                        const { data, error } = await sb
+                            .from(nomeTabela)
+                            .select(selectCampos)
+                            .eq("empresa_id", empresaIdSessao)
+                            .order(orderCol, { ascending: false })
+                            .range(offset, offset + tamanhoPagina - 1);
+                        if (error) throw error;
+                        const lote = data || [];
+                        acumulado.push(...lote);
+                        if (lote.length < tamanhoPagina) break;
+                        offset += tamanhoPagina;
+                    }
+                    return acumulado;
+                };
 
-                do {
-                    const { data, error } = await sb
-                        .from("itens_os")
-                        .select("os_number")
-                        .eq("empresa_id", empresaIdSessao)
-                        .order("created_at", { ascending: true })
-                        .range(deslocamento, deslocamento + tamanhoPagina - 1);
+                const [todosItens, todasOrdens, clientesRes] = await Promise.all([
+                    paginarTabela("itens_os", "os_number, cliente_id", "created_at").catch(() =>
+                        paginarTabela("itens_os", "os_number", "created_at"),
+                    ),
+                    paginarTabela("ordens_servico", "*", "numero_os"),
+                    sb.from("clientes").select("*").eq("empresa_id", empresaIdSessao),
+                ]);
 
-                    if (error) throw error;
-                    itensPagina = data || [];
-                    itensPagina.forEach((item) => {
-                        const numeroOS = String(item.os_number ?? "").trim();
-                        if (numeroOS) numerosOSDaEmpresa.add(numeroOS);
-                    });
-                    deslocamento += tamanhoPagina;
-                } while (itensPagina.length === tamanhoPagina);
+                const clientesLista = clientesRes.error ? [] : clientesRes.data || [];
+                const cliPorId = new Map();
+                const cliPorCod = new Map();
+                const cliPorNome = new Map();
 
-                const numerosOS = Array.from(numerosOSDaEmpresa);
+                clientesLista.forEach((c) => {
+                    const idStr = String(c.id || c.id_cliente || "");
+                    if (idStr) cliPorId.set(idStr, c);
+                    if (c.codigo_cliente != null) cliPorCod.set(String(c.codigo_cliente), c);
+                    const r = normalizarTextoLaudo(c.razao_social);
+                    const f = normalizarTextoLaudo(c.nome_fantasia);
+                    if (r) cliPorNome.set(r, c);
+                    if (f) cliPorNome.set(f, c);
+                });
+
+                const qtdItensPorOs = new Map();
+                const clienteIdDominantePorOs = new Map();
+                todosItens.forEach((item) => {
+                    const numeroOS = String(item.os_number ?? "").trim();
+                    if (!numeroOS) return;
+                    qtdItensPorOs.set(numeroOS, (qtdItensPorOs.get(numeroOS) || 0) + 1);
+                    if (item.cliente_id && !clienteIdDominantePorOs.has(numeroOS)) {
+                        clienteIdDominantePorOs.set(numeroOS, String(item.cliente_id));
+                    }
+                });
+
                 const ordensPorNumero = new Map();
-                const tamanhoLoteOS = 100;
+                todasOrdens.forEach((os) => {
+                    const numeroOS = String(os.numero_os ?? "").trim();
+                    if (!numeroOS) return;
+                    const qtdItens = qtdItensPorOs.get(numeroOS) || 0;
+                    if (qtdItens === 0) return;
 
-                for (let indice = 0; indice < numerosOS.length; indice += tamanhoLoteOS) {
-                    const lote = numerosOS.slice(indice, indice + tamanhoLoteOS);
-                    const { data, error } = await sb
-                        .from("ordens_servico")
-                        .select("numero_os, cliente, mes_referencia, status, data_abertura")
-                        .in("numero_os", lote)
-                        .eq("empresa_id", empresaIdSessao)
-                        .order("data_abertura", { ascending: false });
+                    const cliObj =
+                        (os.cliente_id && cliPorId.get(String(os.cliente_id))) ||
+                        (clienteIdDominantePorOs.has(numeroOS) && cliPorId.get(clienteIdDominantePorOs.get(numeroOS))) ||
+                        (os.cod_cliente && cliPorCod.get(String(os.cod_cliente))) ||
+                        cliPorNome.get(normalizarTextoLaudo(os.cliente)) ||
+                        null;
 
-                    if (error) throw error;
-                    (data || []).forEach((os) => {
-                        const numeroOS = String(os.numero_os ?? "").trim();
-                        if (numeroOS && !ordensPorNumero.has(numeroOS)) {
-                            ordensPorNumero.set(numeroOS, os);
-                        }
-                    });
-                }
+                    const nomeDisplay =
+                        cliObj?.nome_fantasia ||
+                        cliObj?.razao_social ||
+                        os.cliente ||
+                        "---";
+
+                    const codDisplay = cliObj?.codigo_cliente ?? os.cod_cliente ?? "";
+                    const keyCli = cliObj
+                        ? `ID:${cliObj.id || cliObj.id_cliente}`
+                        : `NM:${normalizarTextoLaudo(nomeDisplay)}`;
+
+                    if (!ordensPorNumero.has(numeroOS)) {
+                        ordensPorNumero.set(numeroOS, {
+                            ...os,
+                            _qtdItens: qtdItens,
+                            _clienteDisplay: nomeDisplay,
+                            _clienteCodigo: codDisplay,
+                            _clienteCnpj: cliObj?.cpf_cnpj || os.cliente_cnpj || "",
+                            _clienteKey: keyCli,
+                        });
+                    }
+                });
 
                 listaOSLaudos = Array.from(ordensPorNumero.values()).sort((a, b) => {
                     const dataA = new Date(a.data_abertura || 0).getTime();
@@ -977,7 +1227,7 @@
             } catch (error) {
                 console.error("Erro ao carregar as ordens para os laudos:", error);
                 contador.textContent = "Não foi possível carregar as OS.";
-                lista.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-sm text-red-300">Falha ao carregar as ordens de serviço. Tente atualizar a lista.</td></tr>';
+                lista.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-sm text-red-300">Falha ao carregar as ordens de serviço. Tente atualizar a lista.</td></tr>';
             } finally {
                 carregandoListaOSLaudos = false;
             }
@@ -1107,11 +1357,24 @@
         window.alternarAside = alternarAside;
         window.carregarListaOSLaudos = carregarListaOSLaudos;
         window.filtrarListaLaudos = filtrarListaLaudos;
+        window.aoDigitarClienteLaudo = aoDigitarClienteLaudo;
+        window.selecionarClienteLaudo = selecionarClienteLaudo;
+        window.limparFiltroClienteLaudo = limparFiltroClienteLaudo;
+        window.expandirLimiteLaudos = expandirLimiteLaudos;
         window.selecionarOSLaudo = selecionarOSLaudo;
         window.buscarOSParaLaudo = buscarOSParaLaudo;
         window.gerarLaudoOSSelecionada = gerarLaudoOSSelecionada;
         window.limparBuscaLaudo = limparBuscaLaudo;
         window.onload = checkSession;
+
+        document.addEventListener("click", (ev) => {
+            const input = document.getElementById("filtroClienteLaudo");
+            const dropdown = document.getElementById("dropdownClientesLaudo");
+            if (!dropdown || dropdown.classList.contains("hidden")) return;
+            if (ev.target !== input && !dropdown.contains(ev.target)) {
+                dropdown.classList.add("hidden");
+            }
+        });
     </script>
     <script type="module" src="/Rastreabilidade/relatorioHidro.js"></script>
 

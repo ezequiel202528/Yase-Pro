@@ -978,8 +978,8 @@
             clienteMatchId = porId.get(String(os.cliente_id));
           } else if (os.cod_cliente != null && porCodigo.has(String(os.cod_cliente).trim())) {
             clienteMatchId = porCodigo.get(String(os.cod_cliente).trim());
-          } else if (os.nome_cliente) {
-            const nomeNorm = normalizarChaveCliente(os.nome_cliente);
+          } else if (os.cliente || os.nome_cliente) {
+            const nomeNorm = normalizarChaveCliente(os.cliente || os.nome_cliente);
             if (porNome.has(nomeNorm)) clienteMatchId = porNome.get(nomeNorm);
           }
 
@@ -1033,7 +1033,7 @@
 
         const listaOs = (osPorClienteMap.get(String(c.id || c.id_cliente)) || [])
           .slice()
-          .sort((a, b) => Number(b.os_number || 0) - Number(a.os_number || 0));
+          .sort((a, b) => Number(b.numero_os || 0) - Number(a.numero_os || 0));
 
         if (listaOs.length === 0) {
           container.innerHTML = `
@@ -1048,15 +1048,16 @@
         } else {
           container.innerHTML = listaOs
             .map((os) => {
-              const osNum = String(os.os_number || "");
+              const osNum = String(os.numero_os || "");
               const qtd = contagemItensPorOs.get(osNum) || 0;
               const statusTxt = String(os.status || "ABERTA").toUpperCase();
               const isConcluida = statusTxt.includes("CONCLU") || statusTxt.includes("FINAL");
               const badgeClass = isConcluida
                 ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
                 : "bg-amber-500/15 text-amber-300 border-amber-500/30";
-              const dataAbertura = os.created_at
-                ? new Date(os.created_at).toLocaleDateString("pt-BR")
+              const dataRef = os.data_abertura || os.created_at;
+              const dataAbertura = dataRef
+                ? new Date(dataRef).toLocaleDateString("pt-BR")
                 : "-";
 
               return `
@@ -1118,7 +1119,7 @@
               .from("ordens_servico")
               .select("*")
               .eq("empresa_id", empresaId)
-              .order("os_number", { ascending: false }),
+              .order("data_abertura", { ascending: false }),
             sb
               .from("itens_os")
               .select("id, os_number")
@@ -1205,7 +1206,7 @@
             const cid = String(c.id || c.id_cliente || "");
             const osLista = osPorClienteMap.get(cid) || [];
             const totalExtOs = osLista.reduce(
-              (acc, os) => acc + (contagemItensPorOs.get(String(os.os_number || "")) || 0),
+              (acc, os) => acc + (contagemItensPorOs.get(String(os.numero_os || "")) || 0),
               0,
             );
             const badgeOs = osLista.length > 0

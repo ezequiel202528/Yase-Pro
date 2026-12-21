@@ -272,12 +272,19 @@
         <section id="painelVincularExtintores" class="glass-card rounded-3xl shadow-2xl overflow-hidden flex flex-col flex-1">
           <!-- Filtros -->
           <div class="p-4 border-b border-white/10 bg-slate-950/60 space-y-2.5">
-            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
               <div>
                 <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Escopo</label>
                 <select id="filtroVinculoEscopo" onchange="carregarExtintores()" class="input-yase w-full px-2 py-1.5 rounded-lg text-xs font-bold text-amber-300">
                   <option value="SEM_VINCULO">Sem Vínculo</option>
+                  <option value="VINCULADOS">Já Vinculados (Remanejar)</option>
                   <option value="TODOS">Todos da Empresa</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Cliente Atual</label>
+                <select id="filtroClienteAtual" onchange="aplicarFiltros()" class="input-yase w-full px-2 py-1.5 rounded-lg text-xs">
+                  <option value="">Todos</option>
                 </select>
               </div>
               <div>
@@ -475,13 +482,24 @@
                 </label>
               </div>
 
-              <button
-                type="button"
-                id="btnVincular"
-                class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20"
-              >
-                <i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS
-              </button>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  id="btnVincular"
+                  class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-500/20"
+                >
+                  <i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS
+                </button>
+                <button
+                  type="button"
+                  id="btnDesvincular"
+                  onclick="desvincularSelecionadosTabela()"
+                  class="hidden px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white border border-red-500/30 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all"
+                  title="Remover vínculo atual e retornar para Sem Vínculo / Avulso"
+                >
+                  <i class="fa-solid fa-link-slash"></i> Desvincular
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -531,6 +549,9 @@
           <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
             <thead class="bg-slate-900 text-[10px] uppercase text-slate-400 border-b border-white/10">
               <tr>
+                <th class="p-2.5 w-9 text-center">
+                  <input type="checkbox" id="chkTodosModalOs" onchange="toggleTodosModalOs(this.checked)" class="rounded bg-slate-800 border-slate-600 text-amber-500 cursor-pointer" title="Selecionar todos desta OS" />
+                </th>
                 <th class="p-2.5">#</th>
                 <th class="p-2.5">Selo</th>
                 <th class="p-2.5">Cilindro</th>
@@ -543,8 +564,78 @@
             <tbody id="tabelaModalItensOsBody" class="divide-y divide-slate-800 text-slate-200"></tbody>
           </table>
         </div>
-        <div class="px-6 py-3.5 border-t border-white/10 bg-slate-900/60 flex justify-end gap-2">
-          <button type="button" onclick="fecharModalItensOsCliente()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold uppercase">Fechar</button>
+
+        <!-- Barra de Remanejamento / Desvínculo dentro do Modal da OS -->
+        <div class="px-5 py-4 border-t border-white/10 bg-slate-950/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-2">
+              <i class="fa-solid fa-right-left"></i>
+              Remanejar / Desvincular Extintores desta OS
+            </span>
+            <span id="contadorSelecaoModalOs" class="text-xs font-bold text-slate-300">
+              0 selecionado(s)
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-2">
+            <select id="selectClienteRemanejarModal" onchange="aoSelecionarClienteModalRemanejar()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-300">
+              <option value="">Selecione o novo cliente destino...</option>
+            </select>
+            <select id="modoOsRemanejarModal" onchange="alternarModoOsModalRemanejar()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold">
+              <option value="NOVA_OS">Criar Nova OS Destino</option>
+              <option value="OS_EXISTENTE">Usar OS Existente do Cliente</option>
+            </select>
+          </div>
+
+          <div id="boxNovaOsModalRemanejar" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" id="inputNovaOsModalRemanejar" placeholder="Nº da Nova OS (ex: 16311)" class="input-yase px-3 py-2 rounded-xl text-xs font-bold" />
+            <select id="selectMesModalRemanejar" class="input-yase px-3 py-2 rounded-xl text-xs font-bold uppercase">
+              <option value="">Mês Ref...</option>
+              <option value="JANEIRO">JANEIRO</option>
+              <option value="FEVEREIRO">FEVEREIRO</option>
+              <option value="MARÇO">MARÇO</option>
+              <option value="ABRIL">ABRIL</option>
+              <option value="MAIO">MAIO</option>
+              <option value="JUNHO">JUNHO</option>
+              <option value="JULHO">JULHO</option>
+              <option value="AGOSTO">AGOSTO</option>
+              <option value="SETEMBRO">SETEMBRO</option>
+              <option value="OUTUBRO">OUTUBRO</option>
+              <option value="NOVEMBRO">NOVEMBRO</option>
+              <option value="DEZEMBRO">DEZEMBRO</option>
+            </select>
+          </div>
+
+          <div id="boxOsExistenteModalRemanejar" class="hidden">
+            <select id="selectOsExistenteModalRemanejar" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold">
+              <option value="">Selecione o cliente primeiro...</option>
+            </select>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer">
+              <input type="checkbox" id="chkAtualizarCargaModalRemanejar" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
+              <span>Registrar nova demanda no Controle de Cargas</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onclick="desvincularItensDoModal()"
+                class="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white border border-red-500/30 text-xs font-black uppercase flex items-center gap-1.5 transition-all"
+              >
+                <i class="fa-solid fa-link-slash"></i> Desvincular (Avulso)
+              </button>
+              <button
+                type="button"
+                id="btnConfirmarRemanejarModal"
+                onclick="remanejarItensDoModal()"
+                class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase flex items-center gap-1.5 transition-all shadow-lg shadow-amber-500/20"
+              >
+                <i class="fa-solid fa-right-left"></i> Remanejar Selecionados
+              </button>
+              <button type="button" onclick="fecharModalItensOsCliente()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold uppercase">Fechar</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

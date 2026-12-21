@@ -2613,14 +2613,15 @@
 
             const gerarOsCheckbox = document.getElementById("checkGerarOsVinculoAvulso");
             if (gerarOsCheckbox?.checked) {
-              const { data: ultOs } = await sb
+              const { data: todasOsUlt } = await sb
                 .from("ordens_servico")
-                .select("os_number")
-                .eq("empresa_id", empresaIdLogada)
-                .order("os_number", { ascending: false })
-                .limit(1);
-              const maiorOs = Number(ultOs?.[0]?.os_number) || 1000;
-              const proxOs = maiorOs + 1;
+                .select("numero_os")
+                .eq("empresa_id", empresaIdLogada);
+              const maiorOs = (todasOsUlt || []).reduce((max, row) => {
+                const n = Number.parseInt(String(row.numero_os || "").replace(/\D/g, ""), 10);
+                return Number.isFinite(n) && n > max ? n : max;
+              }, 1000);
+              const proxOs = String(maiorOs + 1);
               const mesAtualNome = [
                 "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
                 "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO",
@@ -2628,11 +2629,12 @@
 
               const payloadOs = {
                 empresa_id: empresaIdLogada,
-                os_number: proxOs,
-                cod_cliente: clienteMatch?.codigo_cliente ?? null,
-                nome_cliente: (clienteMatch?.razao_social || clienteMatch?.nome_fantasia || clienteNome).toUpperCase(),
+                numero_os: proxOs,
+                cod_cliente: clienteMatch?.codigo_cliente ?? 0,
+                cliente: (clienteMatch?.nome_fantasia || clienteMatch?.razao_social || clienteNome).toUpperCase(),
                 mes_referencia: mesAtualNome,
                 status: "ABERTA",
+                data_abertura: new Date().toISOString(),
                 cliente_id: clienteIdMatch || null,
                 cliente_cnpj: clienteMatch?.cpf_cnpj || null,
                 cliente_endereco: [clienteMatch?.endereco, clienteMatch?.cidade_uf].filter(Boolean).join(" - ") || null,
@@ -2643,8 +2645,8 @@
                 const { cliente_id, cliente_cnpj, cliente_endereco, ...payloadMinimo } = payloadOs;
                 resOs = await sb.from("ordens_servico").insert([payloadMinimo]).select().single();
               }
-              if (!resOs.error && resOs.data?.os_number) {
-                osGeradaNumero = resOs.data.os_number;
+              if (!resOs.error && resOs.data?.numero_os) {
+                osGeradaNumero = resOs.data.numero_os;
               }
             }
 

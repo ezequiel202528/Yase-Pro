@@ -22,6 +22,9 @@ let selecionadosIds = new Set();
 let clientesCadastrados = [];
 let ordensEmpresa = [];
 let todosItensResumoEmpresa = [];
+let selecionadosModalIds = new Set();
+let modalOsNumeroAtual = "";
+let modalClienteAtualNome = "";
 
 window._supabase = supabaseClient;
 
@@ -156,12 +159,12 @@ async function carregarClientesECargasBase() {
   preencherDefaultsNovaOsVinculo();
 }
 
-function preencherSelectClientesVinculo() {
-  const select = document.getElementById("selectClienteVinculo");
+function preencherSelectClientesHelper(selectId, placeholder) {
+  const select = document.getElementById(selectId);
   if (!select) return;
 
   const valorAtual = select.value;
-  select.innerHTML = '<option value="">Selecione um cliente cadastrado...</option>';
+  select.innerHTML = `<option value="">${placeholder}</option>`;
 
   clientesCadastrados.forEach((c) => {
     const opt = document.createElement("option");
@@ -176,7 +179,13 @@ function preencherSelectClientesVinculo() {
   if (valorAtual && clientesCadastrados.some((c) => String(c.id) === String(valorAtual))) {
     select.value = valorAtual;
   }
+}
+
+function preencherSelectClientesVinculo() {
+  preencherSelectClientesHelper("selectClienteVinculo", "Selecione um cliente cadastrado...");
+  preencherSelectClientesHelper("selectClienteRemanejarModal", "Selecione o novo cliente destino...");
   aoSelecionarClienteVinculo();
+  aoSelecionarClienteModalRemanejar();
 }
 
 function buscarOrdensDoCliente(cliente) {
@@ -198,9 +207,9 @@ function buscarOrdensDoCliente(cliente) {
   });
 }
 
-function aoSelecionarClienteVinculo() {
-  const clienteId = document.getElementById("selectClienteVinculo")?.value || "";
-  const selectOs = document.getElementById("selectOsExistenteCliente");
+function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
+  const clienteId = document.getElementById(clienteSelectId)?.value || "";
+  const selectOs = document.getElementById(osSelectId);
   if (!selectOs) return;
 
   const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
@@ -224,10 +233,24 @@ function aoSelecionarClienteVinculo() {
   });
 }
 
+function aoSelecionarClienteVinculo() {
+  preencherOsSelectPorCliente("selectClienteVinculo", "selectOsExistenteCliente");
+}
+
+function aoSelecionarClienteModalRemanejar() {
+  preencherOsSelectPorCliente("selectClienteRemanejarModal", "selectOsExistenteModalRemanejar");
+}
+
 function alternarModoOsVinculo() {
   const modo = document.getElementById("modoOsVinculo")?.value || "NOVA_OS";
   document.getElementById("boxNovaOsVinculo")?.classList.toggle("hidden", modo !== "NOVA_OS");
   document.getElementById("boxOsExistenteVinculo")?.classList.toggle("hidden", modo !== "OS_EXISTENTE");
+}
+
+function alternarModoOsModalRemanejar() {
+  const modo = document.getElementById("modoOsRemanejarModal")?.value || "NOVA_OS";
+  document.getElementById("boxNovaOsModalRemanejar")?.classList.toggle("hidden", modo !== "NOVA_OS");
+  document.getElementById("boxOsExistenteModalRemanejar")?.classList.toggle("hidden", modo !== "OS_EXISTENTE");
 }
 
 async function carregarExtintores() {
@@ -285,11 +308,11 @@ async function carregarExtintores() {
       const osObj = osPorNumero.get(String(item.os_number || "").trim());
       const cliDireto = item.cliente_id ? cliPorId.get(String(item.cliente_id)) : null;
       const cliDaOs = osObj?.cliente_id ? cliPorId.get(String(osObj.cliente_id)) : null;
+      const clienteVinculadoObj = cliDireto || cliDaOs || null;
       const clienteVinculadoNome =
-        cliDireto?.nome_fantasia ||
-        cliDireto?.razao_social ||
-        cliDaOs?.nome_fantasia ||
-        cliDaOs?.razao_social ||
+        clienteVinculadoObj?.nome_fantasia ||
+        clienteVinculadoObj?.razao_social ||
+        osObj?.cliente ||
         "";
 
       const temVinculoCliente = Boolean(
@@ -304,6 +327,7 @@ async function carregarExtintores() {
           item.fabricante ||
           "-"
         ).toUpperCase(),
+        _clienteAtualNome: clienteVinculadoNome,
         _vinculoLabel:
           clienteVinculadoNome ||
           (item.carga_id ? `NF ${item.nota_fiscal || "Vinculada"}` : "Sem Vínculo"),
@@ -314,7 +338,9 @@ async function carregarExtintores() {
     todosExtintores =
       escopo === "SEM_VINCULO"
         ? itensMapeados.filter((i) => !i._temVinculo)
-        : itensMapeados;
+        : escopo === "VINCULADOS"
+          ? itensMapeados.filter((i) => i._temVinculo)
+          : itensMapeados;
 
     const idsSet = new Set(todosExtintores.map((i) => String(i.id)));
     selecionadosIds.forEach((id) => {
@@ -337,10 +363,26 @@ async function carregarExtintores() {
 function popularSelectsFiltros() {
   const selTipo = document.getElementById("filtroTipo");
   const selCap = document.getElementById("filtroCap");
+  const selCliAtual = document.getElementById("filtroClienteAtual");
   if (!selTipo || !selCap) return;
 
   const tipoAtual = selTipo.value;
   const capAtual = selCap.value;
+  const cliAtual = selCliAtual?.value || "";
+
+  if (selCliAtual) {
+    const vinculosUnicos = Array.from(
+      new Set(todosExtintores.map((i) => String(i._vinculoLabel || "").trim()).filter(Boolean)),
+    ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    selCliAtual.innerHTML = '<option value="">Todos</option>';
+    vinculosUnicos.forEach((v) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = v;
+      selCliAtual.appendChild(o);
+    });
+    selCliAtual.value = vinculosUnicos.includes(cliAtual) ? cliAtual : "";
+  }
 
   const tipos = Array.from(
     new Set(todosExtintores.map((i) => String(i.tipo_carga || "").trim()).filter(Boolean)),
@@ -383,6 +425,7 @@ function aplicarFiltros() {
   const cap = (document.getElementById("filtroCap")?.value || "").trim();
   const recDe = document.getElementById("filtroRecargaDe")?.value || "";
   const recAte = document.getElementById("filtroRecargaAte")?.value || "";
+  const cliAtualFiltro = document.getElementById("filtroClienteAtual")?.value || "";
   const mostSemSelo = document.getElementById("filtroSemSelo")?.checked ?? true;
 
   extintoresFiltrados = todosExtintores.filter((item) => {
@@ -390,6 +433,7 @@ function aplicarFiltros() {
     const seloNum = seloRaw ? Number.parseInt(seloRaw.replace(/\D/g, ""), 10) : null;
 
     if (!mostSemSelo && !seloRaw) return false;
+    if (cliAtualFiltro && String(item._vinculoLabel || "").trim() !== cliAtualFiltro) return false;
     if (seloDe !== null && (seloNum === null || seloNum < seloDe)) return false;
     if (seloAte !== null && (seloNum === null || seloNum > seloAte)) return false;
 
@@ -415,6 +459,7 @@ function aplicarFiltros() {
 
 function limparFiltros() {
   [
+    "filtroClienteAtual",
     "filtroSeloDe",
     "filtroSeloAte",
     "filtroCodBarras",
@@ -460,6 +505,8 @@ function renderizarTabela() {
   const totEl = document.getElementById("totalCount");
   if (selEl) selEl.textContent = String(selecionadosIds.size);
   if (totEl) totEl.textContent = String(extintoresFiltrados.length);
+
+  atualizarEstadoBotoesAcaoTabela();
 
   if (extintoresFiltrados.length === 0) {
     tbody.innerHTML =
@@ -556,6 +603,220 @@ function renderizarResumo() {
     .join("");
 }
 
+function atualizarEstadoBotoesAcaoTabela() {
+  const selecionados = todosExtintores.filter((i) => selecionadosIds.has(String(i.id)));
+  const temAlgumVinculado = selecionados.some((i) => i._temVinculo);
+
+  const btnVinc = document.getElementById("btnVincular");
+  if (btnVinc && !btnVinc.disabled) {
+    btnVinc.innerHTML = temAlgumVinculado
+      ? '<i class="fa-solid fa-right-left"></i> Remanejar Selecionados p/ Cliente &amp; OS'
+      : '<i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS';
+  }
+
+  const btnDesv = document.getElementById("btnDesvincular");
+  if (btnDesv) {
+    btnDesv.classList.toggle("hidden", !temAlgumVinculado);
+  }
+}
+
+async function executarTransferenciaItens({
+  itens,
+  cliente,
+  modoOs,
+  numeroNovaOs,
+  mesNovaOs,
+  osExistenteId,
+  registrarCarga,
+}) {
+  const idsItens = itens.map((i) => i.id);
+  const nomeClienteExib = (cliente.nome_fantasia || cliente.razao_social || "").toUpperCase();
+  const enderecoClienteFmt = [cliente.endereco, cliente.cidade_uf].filter(Boolean).join(" - ");
+
+  let numeroOsDestino = "";
+
+  if (modoOs === "OS_EXISTENTE") {
+    const osObj = ordensEmpresa.find((o) => String(o.id) === String(osExistenteId));
+    if (!osObj) {
+      throw new Error("Selecione uma OS existente deste cliente.");
+    }
+    numeroOsDestino = String(osObj.numero_os);
+
+    if (!osObj.cliente_id) {
+      const { error: errUpdOs } = await supabaseClient
+        .from("ordens_servico")
+        .update({
+          cliente_id: cliente.id,
+          cod_cliente: cliente.codigo_cliente || osObj.cod_cliente || 0,
+          cliente: nomeClienteExib,
+          cliente_cnpj: cliente.cpf_cnpj || null,
+          cliente_endereco: enderecoClienteFmt || null,
+        })
+        .eq("empresa_id", empresaIdAtiva)
+        .eq("id", osObj.id);
+      if (errUpdOs && !ehErroColunaAusente(errUpdOs)) {
+        console.warn("Aviso ao atualizar cliente_id na OS:", errUpdOs.message);
+      }
+    }
+  } else {
+    numeroOsDestino = String(numeroNovaOs || "").trim();
+    const mesRef = String(mesNovaOs || "").trim().toUpperCase();
+    if (!numeroOsDestino || !mesRef) {
+      throw new Error("Informe o Nº da Nova OS e o Mês de Referência.");
+    }
+
+    const osJaExiste = ordensEmpresa.find(
+      (o) => String(o.numero_os || "").trim() === numeroOsDestino,
+    );
+    if (!osJaExiste) {
+      const payloadNovaOS = {
+        empresa_id: empresaIdAtiva,
+        numero_os: numeroOsDestino,
+        cod_cliente: cliente.codigo_cliente || 0,
+        cliente: nomeClienteExib,
+        cliente_id: cliente.id,
+        cliente_cnpj: cliente.cpf_cnpj || null,
+        cliente_endereco: enderecoClienteFmt || null,
+        mes_referencia: mesRef,
+        status: "ABERTA",
+        data_abertura: new Date().toISOString(),
+      };
+
+      let resOs = await supabaseClient.from("ordens_servico").insert([payloadNovaOS]);
+      if (resOs.error && ehErroColunaAusente(resOs.error)) {
+        resOs = await supabaseClient.from("ordens_servico").insert([
+          {
+            empresa_id: payloadNovaOS.empresa_id,
+            numero_os: payloadNovaOS.numero_os,
+            cod_cliente: payloadNovaOS.cod_cliente,
+            cliente: payloadNovaOS.cliente,
+            mes_referencia: payloadNovaOS.mes_referencia,
+            status: "ABERTA",
+            data_abertura: payloadNovaOS.data_abertura,
+          },
+        ]);
+      }
+      if (resOs.error) throw resOs.error;
+    }
+  }
+
+  let cargaIdCriada = null;
+  const nfCarga = `OS-${numeroOsDestino}`;
+
+  if (registrarCarga) {
+    const resumoMap = new Map();
+    itens.forEach((it) => {
+      const mod = [it.tipo_carga, it.capacidade].filter(Boolean).join(" ").trim() || "Extintor";
+      resumoMap.set(mod, (resumoMap.get(mod) || 0) + 1);
+    });
+    const itensResumo = Array.from(resumoMap.entries()).map(([tipo, qtd]) => ({ tipo, qtd }));
+
+    const payloadCarga = {
+      empresa_id: empresaIdAtiva,
+      vendedor_id: null,
+      vendedor_nome: "Vinculação de Clientes",
+      nota_fiscal: nfCarga,
+      cliente: nomeClienteExib,
+      cliente_id: cliente.id,
+      itens: itensResumo,
+      status: "concluido",
+      data_criacao: new Date().toISOString(),
+      data_conclusao_oficina: new Date().toISOString(),
+    };
+
+    let resCarga = await supabaseClient
+      .from("cargas_demandas")
+      .insert([payloadCarga])
+      .select()
+      .single();
+
+    if (resCarga.error && ehErroColunaAusente(resCarga.error)) {
+      const { cliente_id: _omitted, ...semClienteId } = payloadCarga;
+      resCarga = await supabaseClient
+        .from("cargas_demandas")
+        .insert([semClienteId])
+        .select()
+        .single();
+    }
+    if (!resCarga.error && resCarga.data) {
+      cargaIdCriada = resCarga.data.id;
+    }
+  }
+
+  for (let i = 0; i < idsItens.length; i += 200) {
+    const bloco = idsItens.slice(i, i + 200);
+    const updatePayload = {
+      os_number: numeroOsDestino,
+      cliente_id: cliente.id,
+      carga_id: cargaIdCriada || null,
+      nota_fiscal: cargaIdCriada ? nfCarga : null,
+    };
+
+    let resItens = await supabaseClient
+      .from("itens_os")
+      .update(updatePayload)
+      .eq("empresa_id", empresaIdAtiva)
+      .in("id", bloco);
+
+    if (resItens.error && ehErroColunaAusente(resItens.error)) {
+      const { cliente_id: _omitted, ...semCliId } = updatePayload;
+      resItens = await supabaseClient
+        .from("itens_os")
+        .update(semCliId)
+        .eq("empresa_id", empresaIdAtiva)
+        .in("id", bloco);
+    }
+
+    if (resItens.error) throw resItens.error;
+  }
+
+  return { numeroOsDestino, nomeClienteExib, quantidade: idsItens.length };
+}
+
+async function executarDesvinculoItens(idsItens) {
+  if (!idsItens.length) return;
+  for (let i = 0; i < idsItens.length; i += 200) {
+    const bloco = idsItens.slice(i, i + 200);
+    let res = await supabaseClient
+      .from("itens_os")
+      .update({
+        cliente_id: null,
+        carga_id: null,
+        nota_fiscal: null,
+        os_number: null,
+      })
+      .eq("empresa_id", empresaIdAtiva)
+      .in("id", bloco);
+
+    if (res.error && ehErroColunaAusente(res.error)) {
+      res = await supabaseClient
+        .from("itens_os")
+        .update({
+          carga_id: null,
+          nota_fiscal: null,
+          os_number: null,
+        })
+        .eq("empresa_id", empresaIdAtiva)
+        .in("id", bloco);
+    }
+
+    if (res.error && String(res.error.code || "") === "23502") {
+      res = await supabaseClient
+        .from("itens_os")
+        .update({
+          cliente_id: null,
+          carga_id: null,
+          nota_fiscal: null,
+          os_number: "AVULSO",
+        })
+        .eq("empresa_id", empresaIdAtiva)
+        .in("id", bloco);
+    }
+
+    if (res.error) throw res.error;
+  }
+}
+
 async function vincularSelecionadosAoCliente() {
   if (selecionadosIds.size === 0) {
     return mostrarToast("Marque os extintores com a bandeirinha antes de vincular.", "erro");
@@ -569,176 +830,65 @@ async function vincularSelecionadosAoCliente() {
 
   const modoOs = document.getElementById("modoOsVinculo")?.value || "NOVA_OS";
   const selecionados = todosExtintores.filter((i) => selecionadosIds.has(String(i.id)));
-  const idsItens = selecionados.map((i) => i.id);
-  const nomeClienteExib = (cliente.nome_fantasia || cliente.razao_social || "").toUpperCase();
-  const enderecoClienteFmt = [cliente.endereco, cliente.cidade_uf].filter(Boolean).join(" - ");
+  const registrarCarga =
+    modoOs === "OS_EXISTENTE"
+      ? Boolean(document.getElementById("chkRegistrarCargaOsExistente")?.checked)
+      : Boolean(document.getElementById("chkRegistrarCargaVinculo")?.checked);
 
   const btn = document.getElementById("btnVincular");
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin"></i> Vinculando...';
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin"></i> Processando...';
   }
 
   try {
-    let numeroOsDestino = "";
-    let registrarCarga = true;
+    const res = await executarTransferenciaItens({
+      itens: selecionados,
+      cliente,
+      modoOs,
+      numeroNovaOs: document.getElementById("inputNovaOsNumero")?.value,
+      mesNovaOs: document.getElementById("selectMesNovaOs")?.value,
+      osExistenteId: document.getElementById("selectOsExistenteCliente")?.value,
+      registrarCarga,
+    });
 
-    if (modoOs === "OS_EXISTENTE") {
-      const osId = document.getElementById("selectOsExistenteCliente")?.value || "";
-      const osObj = ordensEmpresa.find((o) => String(o.id) === String(osId));
-      if (!osObj) {
-        return mostrarToast("Selecione uma OS existente deste cliente.", "erro");
-      }
-      numeroOsDestino = String(osObj.numero_os);
-      registrarCarga = Boolean(document.getElementById("chkRegistrarCargaOsExistente")?.checked);
-
-      // Garante vínculo da OS com cliente_id caso seja OS antiga sem cliente_id
-      if (!osObj.cliente_id) {
-        const { error: errUpdOs } = await supabaseClient
-          .from("ordens_servico")
-          .update({
-            cliente_id: cliente.id,
-            cod_cliente: cliente.codigo_cliente || osObj.cod_cliente || 0,
-            cliente: nomeClienteExib,
-            cliente_cnpj: cliente.cpf_cnpj || null,
-            cliente_endereco: enderecoClienteFmt || null,
-          })
-          .eq("empresa_id", empresaIdAtiva)
-          .eq("id", osObj.id);
-        if (errUpdOs && !ehErroColunaAusente(errUpdOs)) {
-          console.warn("Aviso ao atualizar cliente_id na OS:", errUpdOs.message);
-        }
-      }
-    } else {
-      numeroOsDestino = document.getElementById("inputNovaOsNumero")?.value.trim() || "";
-      const mesRef = (document.getElementById("selectMesNovaOs")?.value || "").trim().toUpperCase();
-      registrarCarga = Boolean(document.getElementById("chkRegistrarCargaVinculo")?.checked);
-
-      if (!numeroOsDestino || !mesRef) {
-        return mostrarToast("Informe o Nº da Nova OS e o Mês de Referência.", "erro");
-      }
-
-      const osJaExiste = ordensEmpresa.find(
-        (o) => String(o.numero_os || "").trim() === numeroOsDestino,
-      );
-      if (!osJaExiste) {
-        const payloadNovaOS = {
-          empresa_id: empresaIdAtiva,
-          numero_os: numeroOsDestino,
-          cod_cliente: cliente.codigo_cliente || 0,
-          cliente: nomeClienteExib,
-          cliente_id: cliente.id,
-          cliente_cnpj: cliente.cpf_cnpj || null,
-          cliente_endereco: enderecoClienteFmt || null,
-          mes_referencia: mesRef,
-          status: "ABERTA",
-          data_abertura: new Date().toISOString(),
-        };
-
-        let resOs = await supabaseClient.from("ordens_servico").insert([payloadNovaOS]);
-        if (resOs.error && ehErroColunaAusente(resOs.error)) {
-          resOs = await supabaseClient.from("ordens_servico").insert([
-            {
-              empresa_id: payloadNovaOS.empresa_id,
-              numero_os: payloadNovaOS.numero_os,
-              cod_cliente: payloadNovaOS.cod_cliente,
-              cliente: payloadNovaOS.cliente,
-              mes_referencia: payloadNovaOS.mes_referencia,
-              status: "ABERTA",
-              data_abertura: payloadNovaOS.data_abertura,
-            },
-          ]);
-        }
-        if (resOs.error) throw resOs.error;
-      }
-    }
-
-    // Opcional: cria carga vinculada no Controle de Cargas para retirar da fila de avulsos
-    let cargaIdCriada = null;
-    const nfCarga = `OS-${numeroOsDestino}`;
-
-    if (registrarCarga) {
-      const resumoMap = new Map();
-      selecionados.forEach((it) => {
-        const mod = [it.tipo_carga, it.capacidade].filter(Boolean).join(" ").trim() || "Extintor";
-        resumoMap.set(mod, (resumoMap.get(mod) || 0) + 1);
-      });
-      const itensResumo = Array.from(resumoMap.entries()).map(([tipo, qtd]) => ({ tipo, qtd }));
-
-      const payloadCarga = {
-        empresa_id: empresaIdAtiva,
-        vendedor_id: null,
-        vendedor_nome: "Vinculação de Clientes",
-        nota_fiscal: nfCarga,
-        cliente: nomeClienteExib,
-        cliente_id: cliente.id,
-        itens: itensResumo,
-        status: "concluido",
-        data_criacao: new Date().toISOString(),
-        data_conclusao_oficina: new Date().toISOString(),
-      };
-
-      let resCarga = await supabaseClient
-        .from("cargas_demandas")
-        .insert([payloadCarga])
-        .select()
-        .single();
-
-      if (resCarga.error && ehErroColunaAusente(resCarga.error)) {
-        const { cliente_id: _omitted, ...semClienteId } = payloadCarga;
-        resCarga = await supabaseClient
-          .from("cargas_demandas")
-          .insert([semClienteId])
-          .select()
-          .single();
-      }
-      if (!resCarga.error && resCarga.data) {
-        cargaIdCriada = resCarga.data.id;
-      }
-    }
-
-    // Atualiza os itens selecionados vinculando à OS do cliente (e cliente_id / carga_id)
-    for (let i = 0; i < idsItens.length; i += 200) {
-      const bloco = idsItens.slice(i, i + 200);
-      const updatePayload = {
-        os_number: numeroOsDestino,
-        cliente_id: cliente.id,
-      };
-      if (cargaIdCriada) {
-        updatePayload.carga_id = cargaIdCriada;
-        updatePayload.nota_fiscal = nfCarga;
-      }
-
-      let resItens = await supabaseClient
-        .from("itens_os")
-        .update(updatePayload)
-        .eq("empresa_id", empresaIdAtiva)
-        .in("id", bloco);
-
-      if (resItens.error && ehErroColunaAusente(resItens.error)) {
-        const { cliente_id: _omitted, ...semCliId } = updatePayload;
-        resItens = await supabaseClient
-          .from("itens_os")
-          .update(semCliId)
-          .eq("empresa_id", empresaIdAtiva)
-          .in("id", bloco);
-      }
-
-      if (resItens.error) throw resItens.error;
-    }
-
-    mostrarToast(`${idsItens.length} extintor(es) vinculados à OS #${numeroOsDestino} (${nomeClienteExib})!`);
+    const acaoTxt = selecionados.some((i) => i._temVinculo) ? "remanejados" : "vinculados";
+    mostrarToast(`${res.quantidade} extintor(es) ${acaoTxt} para a OS #${res.numeroOsDestino} (${res.nomeClienteExib})!`);
     selecionadosIds.clear();
-    document.getElementById("inputNovaOsNumero").value = "";
+    const inputNova = document.getElementById("inputNovaOsNumero");
+    if (inputNova) inputNova.value = "";
     await carregarExtintores();
   } catch (err) {
-    console.error("Erro ao vincular extintores ao cliente:", err);
-    mostrarToast("Erro ao vincular: " + (err.message || "Falha"), "erro");
+    console.error("Erro ao vincular/remanejar extintores:", err);
+    mostrarToast("Erro: " + (err.message || "Falha ao vincular"), "erro");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-flag"></i> Vincular Selecionados ao Cliente &amp; OS';
+      atualizarEstadoBotoesAcaoTabela();
     }
+  }
+}
+
+async function desvincularSelecionadosTabela() {
+  if (selecionadosIds.size === 0) {
+    return mostrarToast("Selecione ao menos um extintor vinculado para desvincular.", "erro");
+  }
+  const selecionados = todosExtintores.filter((i) => selecionadosIds.has(String(i.id)));
+  if (!selecionados.some((i) => i._temVinculo)) {
+    return mostrarToast("Os extintores selecionados já estão sem vínculo.", "erro");
+  }
+  if (!confirm(`Deseja desvincular ${selecionados.length} extintor(es) e retorná-los para Sem Vínculo / Avulso?`)) {
+    return;
+  }
+
+  try {
+    await executarDesvinculoItens(selecionados.map((i) => i.id));
+    mostrarToast(`${selecionados.length} extintor(es) desvinculado(s) com sucesso!`);
+    selecionadosIds.clear();
+    await carregarExtintores();
+  } catch (err) {
+    console.error("Erro ao desvincular extintores:", err);
+    mostrarToast("Erro ao desvincular: " + (err.message || "Falha"), "erro");
   }
 }
 
@@ -898,43 +1048,195 @@ function selecionarClienteParaVincular(clienteId) {
   alternarAbaVinculacao("vincular");
 }
 
+function atualizarContadorModalOs() {
+  const contador = document.getElementById("contadorSelecaoModalOs");
+  if (contador) {
+    contador.textContent = `${selecionadosModalIds.size} selecionado(s)`;
+  }
+}
+
+function toggleItemModalOs(id) {
+  const idStr = String(id);
+  if (selecionadosModalIds.has(idStr)) selecionadosModalIds.delete(idStr);
+  else selecionadosModalIds.add(idStr);
+
+  const chkAll = document.getElementById("chkTodosModalOs");
+  const itensDaOs = todosItensResumoEmpresa.filter(
+    (it) => String(it.os_number || "").trim() === String(modalOsNumeroAtual).trim(),
+  );
+  if (chkAll) {
+    chkAll.checked = itensDaOs.length > 0 && selecionadosModalIds.size === itensDaOs.length;
+  }
+  renderizarLinhasModalItensOs(itensDaOs);
+  atualizarContadorModalOs();
+}
+
+function toggleTodosModalOs(marcar) {
+  const itensDaOs = todosItensResumoEmpresa.filter(
+    (it) => String(it.os_number || "").trim() === String(modalOsNumeroAtual).trim(),
+  );
+  selecionadosModalIds.clear();
+  if (marcar) {
+    itensDaOs.forEach((it) => selecionadosModalIds.add(String(it.id)));
+  }
+  renderizarLinhasModalItensOs(itensDaOs);
+  atualizarContadorModalOs();
+}
+
+function renderizarLinhasModalItensOs(itens) {
+  const tbody = document.getElementById("tabelaModalItensOsBody");
+  if (!tbody) return;
+
+  if (itens.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-slate-400">Nenhum extintor lançado nesta OS.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = itens
+    .map((it, idx) => {
+      const idStr = String(it.id);
+      const marcado = selecionadosModalIds.has(idStr);
+      const selo = it.selo_inmetro ? `${it.prefixo_selo ? it.prefixo_selo + "-" : ""}${it.selo_inmetro}` : "-";
+      return `
+        <tr onclick="toggleItemModalOs('${escaparHtml(idStr)}')" class="cursor-pointer transition-colors ${marcado ? "bg-amber-500/15" : "hover:bg-slate-800/40"}">
+          <td class="p-2.5 text-center" onclick="event.stopPropagation()">
+            <input type="checkbox" ${marcado ? "checked" : ""} onchange="toggleItemModalOs('${escaparHtml(idStr)}')" class="rounded bg-slate-800 border-slate-600 text-amber-500 cursor-pointer" />
+          </td>
+          <td class="p-2.5 text-slate-400">${idx + 1}</td>
+          <td class="p-2.5 font-black text-amber-400">${escaparHtml(selo)}</td>
+          <td class="p-2.5 font-bold text-white">${escaparHtml(it.nr_cilindro || "-")}</td>
+          <td class="p-2.5 text-slate-300">${escaparHtml(`${it.tipo_carga || "-"} / ${it.capacidade || "-"}`)}</td>
+          <td class="p-2.5 text-slate-300">${escaparHtml(it.ano_fab || "-")}</td>
+          <td class="p-2.5 text-slate-300">${escaparHtml(it.prox_reteste || "-")}</td>
+          <td class="p-2.5 text-center font-bold">${escaparHtml(it.status_servico || it.status || "APROVADO")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function abrirModalItensOsCliente(numeroOs, nomeCliente) {
   const modal = document.getElementById("modalItensOsCliente");
   const titulo = document.getElementById("tituloModalItensOs");
   const sub = document.getElementById("subtituloModalItensOs");
-  const tbody = document.getElementById("tabelaModalItensOsBody");
-  if (!modal || !tbody) return;
+  if (!modal) return;
+
+  modalOsNumeroAtual = String(numeroOs || "").trim();
+  modalClienteAtualNome = nomeCliente || "";
+  selecionadosModalIds.clear();
+
+  const chkAll = document.getElementById("chkTodosModalOs");
+  if (chkAll) chkAll.checked = false;
+
+  const inputNovaModal = document.getElementById("inputNovaOsModalRemanejar");
+  const selMesModal = document.getElementById("selectMesModalRemanejar");
+  if (inputNovaModal && !inputNovaModal.value.trim()) {
+    inputNovaModal.value = sugerirProximoNumeroOS();
+  }
+  if (selMesModal && !selMesModal.value) {
+    selMesModal.value = MESES_PT[new Date().getMonth()] || "JANEIRO";
+  }
 
   const itens = todosItensResumoEmpresa.filter(
-    (it) => String(it.os_number || "").trim() === String(numeroOs).trim(),
+    (it) => String(it.os_number || "").trim() === modalOsNumeroAtual,
   );
 
-  if (titulo) titulo.textContent = `Extintores da OS #${numeroOs}`;
-  if (sub) sub.textContent = `${nomeCliente} • ${itens.length} extintor(es)`;
+  if (titulo) titulo.textContent = `Extintores da OS #${modalOsNumeroAtual}`;
+  if (sub) sub.textContent = `${modalClienteAtualNome} • ${itens.length} extintor(es)`;
 
-  if (itens.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-slate-400">Nenhum extintor lançado nesta OS.</td></tr>';
-  } else {
-    tbody.innerHTML = itens
-      .map((it, idx) => {
-        const selo = it.selo_inmetro ? `${it.prefixo_selo ? it.prefixo_selo + "-" : ""}${it.selo_inmetro}` : "-";
-        return `
-          <tr class="hover:bg-slate-800/40">
-            <td class="p-2.5 text-slate-400">${idx + 1}</td>
-            <td class="p-2.5 font-black text-amber-400">${escaparHtml(selo)}</td>
-            <td class="p-2.5 font-bold text-white">${escaparHtml(it.nr_cilindro || "-")}</td>
-            <td class="p-2.5 text-slate-300">${escaparHtml(`${it.tipo_carga || "-"} / ${it.capacidade || "-"}`)}</td>
-            <td class="p-2.5 text-slate-300">${escaparHtml(it.ano_fab || "-")}</td>
-            <td class="p-2.5 text-slate-300">${escaparHtml(it.prox_reteste || "-")}</td>
-            <td class="p-2.5 text-center font-bold">${escaparHtml(it.status_servico || it.status || "APROVADO")}</td>
-          </tr>
-        `;
-      })
-      .join("");
-  }
+  renderizarLinhasModalItensOs(itens);
+  atualizarContadorModalOs();
 
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+}
+
+async function remanejarItensDoModal() {
+  if (selecionadosModalIds.size === 0) {
+    return mostrarToast("Marque pelo menos um extintor na lista acima para remanejar.", "erro");
+  }
+
+  const clienteId = document.getElementById("selectClienteRemanejarModal")?.value || "";
+  const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
+  if (!cliente) {
+    return mostrarToast("Selecione o novo cliente destino para o remanejamento.", "erro");
+  }
+
+  const itens = todosItensResumoEmpresa.filter((it) => selecionadosModalIds.has(String(it.id)));
+  const modoOs = document.getElementById("modoOsRemanejarModal")?.value || "NOVA_OS";
+  const registrarCarga = Boolean(document.getElementById("chkAtualizarCargaModalRemanejar")?.checked);
+  const btn = document.getElementById("btnConfirmarRemanejarModal");
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin"></i> Remanejando...';
+  }
+
+  try {
+    const res = await executarTransferenciaItens({
+      itens,
+      cliente,
+      modoOs,
+      numeroNovaOs: document.getElementById("inputNovaOsModalRemanejar")?.value,
+      mesNovaOs: document.getElementById("selectMesModalRemanejar")?.value,
+      osExistenteId: document.getElementById("selectOsExistenteModalRemanejar")?.value,
+      registrarCarga,
+    });
+
+    mostrarToast(`${res.quantidade} extintor(es) remanejado(s) para a OS #${res.numeroOsDestino} (${res.nomeClienteExib})!`);
+    const inputNova = document.getElementById("inputNovaOsModalRemanejar");
+    if (inputNova) inputNova.value = "";
+    await carregarExtintores();
+
+    const restantes = todosItensResumoEmpresa.filter(
+      (it) => String(it.os_number || "").trim() === modalOsNumeroAtual,
+    );
+    if (restantes.length === 0) {
+      fecharModalItensOsCliente();
+    } else {
+      abrirModalItensOsCliente(modalOsNumeroAtual, modalClienteAtualNome);
+    }
+  } catch (err) {
+    console.error("Erro ao remanejar itens do modal:", err);
+    mostrarToast("Erro ao remanejar: " + (err.message || "Falha"), "erro");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-right-left"></i> Remanejar Selecionados';
+    }
+  }
+}
+
+async function desvincularItensDoModal() {
+  if (selecionadosModalIds.size === 0) {
+    return mostrarToast("Marque pelo menos um extintor para desvincular.", "erro");
+  }
+
+  const ids = todosItensResumoEmpresa
+    .filter((it) => selecionadosModalIds.has(String(it.id)))
+    .map((it) => it.id);
+
+  if (!confirm(`Deseja desvincular ${ids.length} extintor(es) da OS #${modalOsNumeroAtual} e torná-los Avulsos / Sem Vínculo?`)) {
+    return;
+  }
+
+  try {
+    await executarDesvinculoItens(ids);
+    mostrarToast(`${ids.length} extintor(es) desvinculado(s) com sucesso!`);
+    await carregarExtintores();
+
+    const restantes = todosItensResumoEmpresa.filter(
+      (it) => String(it.os_number || "").trim() === modalOsNumeroAtual,
+    );
+    if (restantes.length === 0) {
+      fecharModalItensOsCliente();
+    } else {
+      abrirModalItensOsCliente(modalOsNumeroAtual, modalClienteAtualNome);
+    }
+  } catch (err) {
+    console.error("Erro ao desvincular itens do modal:", err);
+    mostrarToast("Erro ao desvincular: " + (err.message || "Falha"), "erro");
+  }
 }
 
 function fecharModalItensOsCliente() {
@@ -961,7 +1263,14 @@ window.limparFiltros = limparFiltros;
 window.toggleSelecao = toggleSelecao;
 window.marcarTodos = marcarTodos;
 window.aoSelecionarClienteVinculo = aoSelecionarClienteVinculo;
+window.aoSelecionarClienteModalRemanejar = aoSelecionarClienteModalRemanejar;
 window.alternarModoOsVinculo = alternarModoOsVinculo;
+window.alternarModoOsModalRemanejar = alternarModoOsModalRemanejar;
+window.desvincularSelecionadosTabela = desvincularSelecionadosTabela;
+window.toggleItemModalOs = toggleItemModalOs;
+window.toggleTodosModalOs = toggleTodosModalOs;
+window.remanejarItensDoModal = remanejarItensDoModal;
+window.desvincularItensDoModal = desvincularItensDoModal;
 window.carregarDadosOsPorCliente = carregarDadosOsPorCliente;
 window.renderizarOsPorCliente = renderizarOsPorCliente;
 window.selecionarClienteParaVincular = selecionarClienteParaVincular;

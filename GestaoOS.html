@@ -299,7 +299,7 @@
             <div class="flex flex-wrap items-center gap-2.5 mt-2">
               <select
                 id="filtroStatus"
-                onchange="carregarOS()"
+                onchange="renderizarListaOS()"
                 class="bg-slate-900/90 border border-white/10 text-slate-300 text-[10px] font-black uppercase rounded-lg px-3 py-1.5 outline-none focus:ring-1 ring-amber-500"
               >
                 <option value="TODAS">Todas as OS</option>
@@ -684,6 +684,17 @@
               class="w-full bg-slate-900 border border-white/10 focus:border-amber-500 rounded-xl pl-9 pr-4 py-2 text-xs text-white outline-none"
             />
           </div>
+          <select
+            id="selectStatusModalClientesOS"
+            onchange="renderizarConteudoModalClientesOS()"
+            class="bg-slate-900 border border-white/15 focus:border-amber-500 text-amber-300 rounded-xl px-3 py-2 text-xs font-black uppercase outline-none"
+            title="Filtrar status das OS no modal"
+          >
+            <option value="TODAS" selected>Abertas e Encerradas</option>
+            <option value="ABERTA">Somente Abertas</option>
+            <option value="ENCERRADA">Somente Encerradas</option>
+            <option value="CANCELADA">Canceladas</option>
+          </select>
           <a
             href="Vinculacao.html"
             class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-all shrink-0"
@@ -766,6 +777,7 @@
       // ==========================================
       let todasOrdensGestao = [];
       let todosItensGestaoResumo = [];
+      let qtdItensPorOsMap = new Map();
       let clientesVinculadosResumo = [];
 
       function normalizarTextoOS(valor) {
@@ -786,16 +798,16 @@
         );
       }
 
-      function atualizarIndicesClientesOS() {
-        const qtdItensPorOs = new Map();
-        todosItensGestaoResumo.forEach((it) => {
-          const osNum = String(it.os_number || "").trim();
-          if (osNum) qtdItensPorOs.set(osNum, (qtdItensPorOs.get(osNum) || 0) + 1);
-        });
-
+      function agruparClientesPorStatus(statusFiltro = "TODAS") {
         const gruposMap = new Map();
         todasOrdensGestao
-          .filter((os) => !ehOsBaseDeTroca(os))
+          .filter((os) => {
+            if (ehOsBaseDeTroca(os)) return false;
+            if (statusFiltro && statusFiltro !== "TODAS") {
+              return String(os.status || "").toUpperCase() === statusFiltro;
+            }
+            return true;
+          })
           .forEach((os) => {
             const nome = String(os.cliente || "").trim().toUpperCase();
             if (!nome) return;
@@ -810,12 +822,22 @@
             const g = gruposMap.get(nome);
             if (!g.cod_cliente && os.cod_cliente) g.cod_cliente = os.cod_cliente;
             g.ordens.push(os);
-            g.totalExtintores += qtdItensPorOs.get(String(os.numero_os || "").trim()) || 0;
+            g.totalExtintores += qtdItensPorOsMap.get(String(os.numero_os || "").trim()) || 0;
           });
 
-        clientesVinculadosResumo = Array.from(gruposMap.values()).sort((a, b) =>
+        return Array.from(gruposMap.values()).sort((a, b) =>
           a.nome.localeCompare(b.nome, "pt-BR"),
         );
+      }
+
+      function atualizarIndicesClientesOS() {
+        qtdItensPorOsMap = new Map();
+        todosItensGestaoResumo.forEach((it) => {
+          const osNum = String(it.os_number || "").trim();
+          if (osNum) qtdItensPorOsMap.set(osNum, (qtdItensPorOsMap.get(osNum) || 0) + 1);
+        });
+
+        clientesVinculadosResumo = agruparClientesPorStatus("TODAS");
 
         const countVinc = document.getElementById("countModalVinculadosOS");
         if (countVinc) countVinc.textContent = String(clientesVinculadosResumo.length);
@@ -930,8 +952,13 @@
         const container = document.getElementById("conteudoModalClientesOS");
         if (!container) return;
         const termo = normalizarTextoOS(document.getElementById("inputFiltroModalClientesOS")?.value || "");
+        const statusModal = document.getElementById("selectStatusModalClientesOS")?.value || "TODAS";
 
-        const filtrados = clientesVinculadosResumo.filter((c) => {
+        const baseClientes = agruparClientesPorStatus(statusModal);
+        const countVinc = document.getElementById("countModalVinculadosOS");
+        if (countVinc) countVinc.textContent = String(baseClientes.length);
+
+        const filtrados = baseClientes.filter((c) => {
           if (!termo) return true;
           const osTxt = c.ordens.map((o) => String(o.numero_os || "")).join(" ");
           return (
@@ -943,7 +970,7 @@
 
         if (filtrados.length === 0) {
           container.innerHTML =
-            '<div class="py-10 text-center text-slate-400 text-xs italic">Nenhum cliente vinculado a OS encontrado.</div>';
+            '<div class="py-10 text-center text-slate-400 text-xs italic">Nenhum cliente vinculado a OS encontrado para este status.</div>';
           return;
         }
 
@@ -956,18 +983,32 @@
                   <th class="py-3 px-4">Cliente</th>
                   <th class="py-3 px-4">OS Vinculadas</th>
                   <th class="py-3 px-4 text-center w-32">Extintores</th>
-                  <th class="py-3 px-4 text-right w-40">Ação</th>
+                  <th class="py-3 px-4 text-right w-48">Ação</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-white/5 text-slate-200">
                 ${filtrados
                   .map((c) => {
                     const badgesOs = c.ordens
-                      .map(
-                        (o) =>
-                          `<span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-800 border border-white/10 text-[10px] font-bold text-amber-300">OS #${o.numero_os}</span>`,
-                      )
+                      .map((o) => {
+                        const st = String(o.status || "ABERTA").toUpperCase();
+                        const stClasse =
+                          st === "ABERTA"
+                            ? "border-indigo-500/35 text-indigo-300"
+                            : st === "ENCERRADA"
+                              ? "border-emerald-500/35 text-emerald-300"
+                              : "border-red-500/35 text-red-300";
+                        return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-800 border ${stClasse} text-[10px] font-bold">
+                          <span class="text-amber-300">OS #${o.numero_os}</span>
+                          <span class="text-[9px] opacity-80">${st}</span>
+                        </span>`;
+                      })
                       .join(" ");
+
+                    const osFechadaParaReabrir = c.ordens.find(
+                      (o) => String(o.status || "").toUpperCase() !== "ABERTA",
+                    );
+
                     return `
                       <tr class="hover:bg-slate-800/40 transition-colors">
                         <td class="py-3 px-4 font-black text-amber-400 whitespace-nowrap">${c.cod_cliente || "0"}</td>
@@ -977,13 +1018,27 @@
                           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black">${c.totalExtintores} ext.</span>
                         </td>
                         <td class="py-3 px-4 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onclick="selecionarClienteDoModalOS('${c.nome.replace(/'/g, "\\'")}')"
-                            class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider transition-all"
-                          >
-                            Ver OS do Cliente
-                          </button>
+                          <div class="inline-flex items-center gap-1.5">
+                            ${
+                              osFechadaParaReabrir
+                                ? `<button
+                                    type="button"
+                                    onclick="reabrirOsDoModal('${osFechadaParaReabrir.id}')"
+                                    title="Reabrir OS #${osFechadaParaReabrir.numero_os}"
+                                    class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500 text-indigo-300 hover:text-white border border-indigo-500/30 text-[10px] font-black uppercase tracking-wider transition-all"
+                                  >
+                                    <i class="fa-solid fa-rotate-left mr-1"></i> Reabrir
+                                  </button>`
+                                : ""
+                            }
+                            <button
+                              type="button"
+                              onclick="selecionarClienteDoModalOS('${c.nome.replace(/'/g, "\\'")}')"
+                              class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider transition-all"
+                            >
+                              Ver OS do Cliente
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     `;
@@ -995,7 +1050,17 @@
         `;
       }
 
+      function reabrirOsDoModal(osId) {
+        fecharModalClientesVinculadosOS();
+        reativarOS(osId);
+      }
+
       function selecionarClienteDoModalOS(nomeCliente) {
+        const statusModal = document.getElementById("selectStatusModalClientesOS")?.value || "TODAS";
+        const filtroStatusPrincipal = document.getElementById("filtroStatus");
+        if (filtroStatusPrincipal) {
+          filtroStatusPrincipal.value = statusModal;
+        }
         selecionarClienteDropdownOS(nomeCliente, nomeCliente);
         fecharModalClientesVinculadosOS();
       }
@@ -1004,9 +1069,13 @@
         const tbody = document.getElementById("osList");
         if (!tbody) return;
 
+        const statusFiltro = document.getElementById("filtroStatus")?.value || "ABERTA";
         const textoDigitado = normalizarTextoOS(document.getElementById("inputBuscaClienteOS")?.value || "");
 
         const filtradas = todasOrdensGestao.filter((os) => {
+          if (statusFiltro !== "TODAS" && String(os.status || "").toUpperCase() !== statusFiltro) {
+            return false;
+          }
           if (textoDigitado) {
             const osCli = normalizarTextoOS(os.cliente);
             const osNum = normalizarTextoOS(os.numero_os);
@@ -1107,16 +1176,11 @@
             '<tr><td colspan="6" class="py-8 text-center text-red-400">Não foi possível identificar a empresa desta sessão.</td></tr>';
           return;
         }
-        let query = _supabase
+        const query = _supabase
           .from("ordens_servico")
           .select("*")
           .eq("empresa_id", empresaId)
           .order("numero_os", { ascending: true });
-
-        // Aplica o filtro lateral de status
-        if (statusFiltro !== "TODAS") {
-          query = query.eq("status", statusFiltro);
-        }
 
         const [resOs, resItens] = await Promise.all([
           query,

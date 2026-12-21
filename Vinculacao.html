@@ -442,7 +442,7 @@
                   </label>
                   <select id="modoOsVinculo" onchange="alternarModoOsVinculo()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold">
                     <option value="NOVA_OS">Criar Nova OS p/ Cliente</option>
-                    <option value="OS_EXISTENTE">Usar OS Existente do Cliente</option>
+                    <option value="OS_EXISTENTE">Usar OS Ativa (Gestão OS)</option>
                   </select>
                 </div>
               </div>
@@ -471,10 +471,10 @@
                 </label>
               </div>
 
-              <!-- OS existente do cliente -->
+              <!-- OS ativa da Gestão de OS -->
               <div id="boxOsExistenteVinculo" class="hidden grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5 items-center">
-                <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold">
-                  <option value="">Selecione um cliente primeiro...</option>
+                <select id="selectOsExistenteCliente" class="input-yase px-3 py-2 rounded-xl text-xs font-bold text-emerald-300">
+                  <option value="">Carregando OS ativas...</option>
                 </select>
                 <label class="flex items-center gap-1.5 text-[11px] font-bold text-slate-300 cursor-pointer whitespace-nowrap px-1">
                   <input type="checkbox" id="chkRegistrarCargaOsExistente" checked class="rounded bg-slate-800 border-slate-600 text-emerald-500" />
@@ -583,7 +583,7 @@
             </select>
             <select id="modoOsRemanejarModal" onchange="alternarModoOsModalRemanejar()" class="input-yase w-full px-3 py-2 rounded-xl text-xs font-bold">
               <option value="NOVA_OS">Criar Nova OS Destino</option>
-              <option value="OS_EXISTENTE">Usar OS Existente do Cliente</option>
+              <option value="OS_EXISTENTE">Usar OS Ativa (Gestão OS)</option>
             </select>
           </div>
 

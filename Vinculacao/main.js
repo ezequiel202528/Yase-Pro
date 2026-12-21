@@ -146,8 +146,11 @@ async function carregarClientesECargasBase() {
         .from("ordens_servico")
         .select("*")
         .eq("empresa_id", empresaIdAtiva)
-        .order("data_abertura", { ascending: false }),
+        .order("numero_os", { ascending: false }),
     ]);
+
+    if (clientesRes.error) console.warn("Aviso ao carregar clientes:", clientesRes.error);
+    if (osRes.error) console.warn("Aviso ao carregar OS:", osRes.error);
 
     clientesCadastrados = clientesRes.error ? [] : clientesRes.data || [];
     ordensEmpresa = osRes.error ? [] : osRes.data || [];
@@ -188,23 +191,38 @@ function preencherSelectClientesVinculo() {
   aoSelecionarClienteModalRemanejar();
 }
 
-function buscarOrdensDoCliente(cliente) {
-  if (!cliente) return [];
+function ehOsAtiva(os) {
+  return String(os?.status || "").trim().toUpperCase() === "ABERTA";
+}
+
+function osPertenceAoCliente(os, cliente) {
+  if (!os || !cliente) return false;
+  if (os.cliente_id && String(os.cliente_id) === String(cliente.id)) return true;
+  if (
+    cliente.codigo_cliente &&
+    os.cod_cliente &&
+    Number(os.cod_cliente) === Number(cliente.codigo_cliente)
+  ) {
+    return true;
+  }
   const nomeRazao = String(cliente.razao_social || "").trim().toUpperCase();
   const nomeFantasia = String(cliente.nome_fantasia || "").trim().toUpperCase();
+  const osCli = String(os.cliente || "").trim().toUpperCase();
+  return Boolean(osCli && (osCli === nomeRazao || osCli === nomeFantasia));
+}
 
-  return ordensEmpresa.filter((os) => {
-    if (os.cliente_id && String(os.cliente_id) === String(cliente.id)) return true;
-    if (
-      cliente.codigo_cliente &&
-      os.cod_cliente &&
-      Number(os.cod_cliente) === Number(cliente.codigo_cliente)
-    ) {
-      return true;
-    }
-    const osCli = String(os.cliente || "").trim().toUpperCase();
-    return Boolean(osCli && (osCli === nomeRazao || osCli === nomeFantasia));
-  });
+function buscarOrdensDoCliente(cliente) {
+  if (!cliente) return [];
+  return ordensEmpresa.filter((os) => osPertenceAoCliente(os, cliente));
+}
+
+function criarOptionOsAtiva(os) {
+  const opt = document.createElement("option");
+  opt.value = os.id;
+  const cliLabel = os.cliente ? ` • ${os.cliente}` : "";
+  const mesLabel = os.mes_referencia ? ` (${os.mes_referencia})` : "";
+  opt.textContent = `OS #${os.numero_os}${cliLabel}${mesLabel} [ABERTA]`;
+  return opt;
 }
 
 function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
@@ -212,25 +230,41 @@ function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
   const selectOs = document.getElementById(osSelectId);
   if (!selectOs) return;
 
+  const valorAtual = selectOs.value;
+  const ordensAtivas = ordensEmpresa.filter(ehOsAtiva);
+
+  if (ordensAtivas.length === 0) {
+    selectOs.innerHTML = '<option value="">Nenhuma OS ativa (ABERTA) na Gestão de OS</option>';
+    return;
+  }
+
+  selectOs.innerHTML = '<option value="">Selecione uma OS ativa da Gestão de OS...</option>';
+
   const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
-  if (!cliente) {
-    selectOs.innerHTML = '<option value="">Selecione um cliente primeiro...</option>';
-    return;
+  if (cliente) {
+    const doCliente = ordensAtivas.filter((os) => osPertenceAoCliente(os, cliente));
+    const outrasAtivas = ordensAtivas.filter((os) => !osPertenceAoCliente(os, cliente));
+
+    if (doCliente.length > 0) {
+      const grpCli = document.createElement("optgroup");
+      grpCli.label = "OS Ativas deste Cliente";
+      doCliente.forEach((os) => grpCli.appendChild(criarOptionOsAtiva(os)));
+      selectOs.appendChild(grpCli);
+    }
+
+    if (outrasAtivas.length > 0) {
+      const grpOutras = document.createElement("optgroup");
+      grpOutras.label = "Outras OS Ativas (Gestão de OS)";
+      outrasAtivas.forEach((os) => grpOutras.appendChild(criarOptionOsAtiva(os)));
+      selectOs.appendChild(grpOutras);
+    }
+  } else {
+    ordensAtivas.forEach((os) => selectOs.appendChild(criarOptionOsAtiva(os)));
   }
 
-  const ordensCli = buscarOrdensDoCliente(cliente);
-  if (ordensCli.length === 0) {
-    selectOs.innerHTML = '<option value="">Nenhuma OS vinculada a este cliente ainda</option>';
-    return;
+  if (valorAtual && ordensAtivas.some((os) => String(os.id) === String(valorAtual))) {
+    selectOs.value = valorAtual;
   }
-
-  selectOs.innerHTML = '<option value="">Selecione a OS do cliente...</option>';
-  ordensCli.forEach((os) => {
-    const opt = document.createElement("option");
-    opt.value = os.id;
-    opt.textContent = `OS #${os.numero_os} — ${os.mes_referencia || ""} (${os.status || "ABERTA"})`;
-    selectOs.appendChild(opt);
-  });
 }
 
 function aoSelecionarClienteVinculo() {
@@ -638,11 +672,14 @@ async function executarTransferenciaItens({
   if (modoOs === "OS_EXISTENTE") {
     const osObj = ordensEmpresa.find((o) => String(o.id) === String(osExistenteId));
     if (!osObj) {
-      throw new Error("Selecione uma OS existente deste cliente.");
+      throw new Error("Selecione uma OS ativa da Gestão de OS.");
+    }
+    if (!ehOsAtiva(osObj)) {
+      throw new Error(`A OS #${osObj.numero_os} está ${osObj.status || "INATIVA"}. Selecione apenas uma OS ativa (ABERTA).`);
     }
     numeroOsDestino = String(osObj.numero_os);
 
-    if (!osObj.cliente_id) {
+    if (!osObj.cliente_id && osPertenceAoCliente(osObj, cliente)) {
       const { error: errUpdOs } = await supabaseClient
         .from("ordens_servico")
         .update({

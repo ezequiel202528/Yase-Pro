@@ -961,16 +961,55 @@
         }
 
         const selCliId = document.getElementById("selectClienteCadastradoOS")?.value || "";
-        const cliSelecionado = clientesCadastradosOS.find(
+        let cliSelecionado = clientesCadastradosOS.find(
           (c) => String(c.id) === String(selCliId),
         );
+
+        const codClienteInput = parseInt(document.getElementById("add_cod_cliente").value, 10) || 0;
+        const nomeIgnorado = ["BASE DE TROCA", "A VINCULAR (AVULSO)", "A VINCULAR", "AVULSO", "SEM CLIENTE", "---"].includes(
+          clienteVal.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(),
+        );
+
+        if (!cliSelecionado && !nomeIgnorado) {
+          const normVal = clienteVal.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+          cliSelecionado = clientesCadastradosOS.find((c) => {
+            const r = String(c.razao_social || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+            const f = String(c.nome_fantasia || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+            return r === normVal || f === normVal;
+          });
+
+          if (!cliSelecionado) {
+            const codigos = clientesCadastradosOS.map((c) => Number(c.codigo_cliente)).filter((n) => Number.isFinite(n) && n > 0);
+            const proxCod = codClienteInput > 0 ? codClienteInput : (codigos.length > 0 ? Math.max(...codigos) + 1 : 1);
+            const novoCliPayload = {
+              empresa_id: empresaId,
+              codigo_cliente: proxCod,
+              razao_social: clienteVal,
+              nome_fantasia: clienteVal,
+              ativo: true,
+            };
+            let resCli = await _supabase.from("clientes").insert([novoCliPayload]).select().single();
+            if (resCli.error && String(resCli.error.code || "") === "23502") {
+              const tent = { ...novoCliPayload };
+              for (let t = 0; t < 3 && resCli.error; t++) {
+                const matchCol = String(resCli.error.message || "").match(/null value in column "([^"]+)"/i);
+                const col = matchCol ? matchCol[1] : "";
+                if (col === "id_cliente") tent.id_cliente = Math.floor(Math.random() * 900000000) + 100000000;
+                else if (col === "nome" || col === "nome_cliente") tent[col] = clienteVal;
+                else break;
+                resCli = await _supabase.from("clientes").insert([tent]).select().single();
+              }
+            }
+            if (!resCli.error && resCli.data) {
+              cliSelecionado = resCli.data;
+            }
+          }
+        }
 
         const payload = {
           empresa_id: empresaId,
           numero_os: numeroOsVal,
-          cod_cliente: parseInt(
-            document.getElementById("add_cod_cliente").value,
-          ) || 0,
+          cod_cliente: codClienteInput || cliSelecionado?.codigo_cliente || 0,
           cliente: clienteVal,
           mes_referencia: mesRefVal,
         };

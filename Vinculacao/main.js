@@ -21,10 +21,12 @@ let extintoresFiltrados = [];
 let selecionadosIds = new Set();
 let clientesCadastrados = [];
 let ordensEmpresa = [];
+let cargasEmpresa = [];
 let todosItensResumoEmpresa = [];
 let selecionadosModalIds = new Set();
 let modalOsNumeroAtual = "";
 let modalClienteAtualNome = "";
+let demandaCargaEmFocoId = "";
 
 window._supabase = supabaseClient;
 
@@ -131,11 +133,130 @@ function preencherDefaultsNovaOsVinculo() {
   }
 }
 
+function normalizarNomeChave(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
+function ehNomeClienteEspelhavel(nome) {
+  const norm = normalizarNomeChave(nome);
+  if (!norm || norm === "-" || norm === "---" || norm === "N/A") return false;
+  const ignorar = [
+    "BASE DE TROCA",
+    "A VINCULAR (AVULSO)",
+    "A VINCULAR",
+    "AVULSO",
+    "SEM CLIENTE",
+    "OFICINA / INTERNO",
+    "BALCAO",
+  ];
+  return !ignorar.includes(norm);
+}
+
+async function espelharClientesFaltantes() {
+  if (!empresaIdAtiva) return;
+
+  const nomesExistentes = new Set();
+  clientesCadastrados.forEach((c) => {
+    const r = normalizarNomeChave(c.razao_social);
+    const f = normalizarNomeChave(c.nome_fantasia);
+    const l = normalizarNomeChave(c.nome_cliente);
+    if (r) nomesExistentes.add(r);
+    if (f) nomesExistentes.add(f);
+    if (l) nomesExistentes.add(l);
+  });
+
+  const candidatosMap = new Map();
+  cargasEmpresa.forEach((d) => {
+    const nomeRaw = String(d.cliente || "").trim();
+    const norm = normalizarNomeChave(nomeRaw);
+    if (!ehNomeClienteEspelhavel(nomeRaw) || nomesExistentes.has(norm)) return;
+    if (!candidatosMap.has(norm)) {
+      candidatosMap.set(norm, { nome: nomeRaw.toUpperCase(), codSugerido: null });
+    }
+  });
+
+  ordensEmpresa.forEach((os) => {
+    const nomeRaw = String(os.cliente || "").trim();
+    const norm = normalizarNomeChave(nomeRaw);
+    if (!ehNomeClienteEspelhavel(nomeRaw) || nomesExistentes.has(norm)) return;
+    const cod = Number(os.cod_cliente);
+    if (!candidatosMap.has(norm)) {
+      candidatosMap.set(norm, {
+        nome: nomeRaw.toUpperCase(),
+        codSugerido: Number.isFinite(cod) && cod > 0 ? cod : null,
+      });
+    }
+  });
+
+  if (candidatosMap.size === 0) return;
+
+  const codigosAtuais = clientesCadastrados
+    .map((c) => Number(c.codigo_cliente))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  let proxCod = codigosAtuais.length > 0 ? Math.max(...codigosAtuais) + 1 : 1;
+
+  let inseriuAlgum = false;
+  for (const [, info] of candidatosMap.entries()) {
+    const codFinal = info.codSugerido || proxCod++;
+    const payload = {
+      empresa_id: empresaIdAtiva,
+      codigo_cliente: codFinal,
+      razao_social: info.nome,
+      nome_fantasia: info.nome,
+      ativo: true,
+    };
+
+    let res = await supabaseClient.from("clientes").insert([payload]);
+    if (res.error && String(res.error.code || "") === "23502") {
+      const tentativa = { ...payload };
+      for (let t = 0; t < 3 && res.error; t++) {
+        const matchCol = String(res.error.message || "").match(/null value in column "([^"]+)"/i);
+        const col = matchCol ? matchCol[1] : "";
+        if (col === "id_cliente") {
+          tentativa.id_cliente = Math.floor(Math.random() * 900000000) + 100000000;
+        } else if (col === "nome" || col === "nome_cliente") {
+          tentativa[col] = info.nome;
+        } else {
+          break;
+        }
+        res = await supabaseClient.from("clientes").insert([tentativa]);
+      }
+      if (
+        res.error &&
+        String(res.error.message || "").toLowerCase().includes("uuid") &&
+        tentativa.id_cliente !== undefined
+      ) {
+        tentativa.id_cliente = crypto.randomUUID();
+        res = await supabaseClient.from("clientes").insert([tentativa]);
+      }
+    }
+
+    if (!res.error) inseriuAlgum = true;
+  }
+
+  if (inseriuAlgum) {
+    const { data: recarregados } = await supabaseClient
+      .from("clientes")
+      .select("*")
+      .eq("empresa_id", empresaIdAtiva)
+      .neq("ativo", false)
+      .order("razao_social", { ascending: true });
+    if (Array.isArray(recarregados)) {
+      clientesCadastrados = recarregados;
+    }
+  }
+}
+
 async function carregarClientesECargasBase() {
   if (!empresaIdAtiva) return;
 
   try {
-    const [clientesRes, osRes] = await Promise.all([
+    const [clientesRes, osRes, cargasRes] = await Promise.all([
       supabaseClient
         .from("clientes")
         .select("*")
@@ -147,15 +268,24 @@ async function carregarClientesECargasBase() {
         .select("*")
         .eq("empresa_id", empresaIdAtiva)
         .order("numero_os", { ascending: false }),
+      supabaseClient
+        .from("cargas_demandas")
+        .select("*")
+        .eq("empresa_id", empresaIdAtiva)
+        .order("data_criacao", { ascending: false }),
     ]);
 
     if (clientesRes.error) console.warn("Aviso ao carregar clientes:", clientesRes.error);
     if (osRes.error) console.warn("Aviso ao carregar OS:", osRes.error);
+    if (cargasRes.error) console.warn("Aviso ao carregar cargas:", cargasRes.error);
 
     clientesCadastrados = clientesRes.error ? [] : clientesRes.data || [];
     ordensEmpresa = osRes.error ? [] : osRes.data || [];
+    cargasEmpresa = cargasRes.error ? [] : cargasRes.data || [];
+
+    await espelharClientesFaltantes();
   } catch (err) {
-    console.warn("Aviso ao carregar base de clientes/OS:", err);
+    console.warn("Aviso ao carregar base de clientes/OS/cargas:", err);
   }
 
   preencherSelectClientesVinculo();
@@ -267,8 +397,183 @@ function preencherOsSelectPorCliente(clienteSelectId, osSelectId) {
   }
 }
 
-function aoSelecionarClienteVinculo() {
+function obterDemandasPendentesVinculacao() {
+  const qtdPorCarga = new Map();
+  todosItensResumoEmpresa.forEach((it) => {
+    if (it.carga_id) {
+      const k = String(it.carga_id);
+      qtdPorCarga.set(k, (qtdPorCarga.get(k) || 0) + 1);
+    }
+  });
+
+  return cargasEmpresa
+    .map((d) => {
+      const statusRaw = String(d.status || "pendente").toLowerCase();
+      let statusEfetivo = statusRaw;
+      if (statusRaw === "pendente" && d.data_criacao) {
+        const diffHoras = (Date.now() - new Date(d.data_criacao).getTime()) / (1000 * 60 * 60);
+        if (diffHoras > 24) statusEfetivo = "atrasado";
+      }
+      const qtdVinculados = qtdPorCarga.get(String(d.id)) || 0;
+      const ehConcluida = statusRaw === "concluido" || statusRaw === "concluído";
+      return {
+        ...d,
+        _statusEfetivo: statusEfetivo,
+        _qtdVinculados: qtdVinculados,
+        _precisaVinculo: !ehConcluida || qtdVinculados === 0,
+      };
+    })
+    .filter((d) => d._precisaVinculo);
+}
+
+function preencherSelectDemandasCargas() {
+  const select = document.getElementById("selectCargaDestinoVinculo");
+  if (!select) return;
+
+  const valorAtual = select.value;
+  const pendentes = obterDemandasPendentesVinculacao();
+
+  select.innerHTML =
+    '<option value="__NOVA__">+ Criar nova demanda concluída no Controle de Cargas</option>' +
+    '<option value="__NENHUMA__">Não alterar / não vincular carga</option>';
+
+  if (pendentes.length > 0) {
+    const grp = document.createElement("optgroup");
+    grp.label = "Demandas do Controle de Cargas (Aguardando Vinculação)";
+    pendentes.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      const resumoItens = (d.itens || []).map((i) => `${i.qtd}x ${i.tipo}`).join(", ");
+      opt.textContent = `NF ${d.nota_fiscal || "S/N"} — ${d.cliente || "Sem Cliente"} [${d._statusEfetivo.toUpperCase()}]${resumoItens ? " • " + resumoItens : ""}`;
+      grp.appendChild(opt);
+    });
+    select.appendChild(grp);
+  }
+
+  if (valorAtual && (valorAtual === "__NOVA__" || valorAtual === "__NENHUMA__" || pendentes.some((d) => String(d.id) === String(valorAtual)))) {
+    select.value = valorAtual;
+  }
+}
+
+function renderizarPainelDemandasCargas() {
+  const painel = document.getElementById("painelDemandasCargas");
+  const listaEl = document.getElementById("listaDemandasCargasCards");
+  const badge = document.getElementById("badgeQtdDemandasCargas");
+  if (!painel || !listaEl) return;
+
+  const pendentes = obterDemandasPendentesVinculacao();
+  preencherSelectDemandasCargas();
+
+  if (pendentes.length === 0) {
+    painel.classList.add("hidden");
+    return;
+  }
+
+  painel.classList.remove("hidden");
+  if (badge) {
+    badge.textContent = `${pendentes.length} ${pendentes.length === 1 ? "pendente" : "pendentes"}`;
+  }
+
+  listaEl.innerHTML = pendentes
+    .map((d) => {
+      const emFoco = String(demandaCargaEmFocoId) === String(d.id);
+      const statusBadge =
+        d._statusEfetivo === "atrasado"
+          ? '<span class="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30 text-[9px] font-black uppercase">Atrasado</span>'
+          : d._statusEfetivo === "concluido" || d._statusEfetivo === "concluído"
+            ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-black uppercase">Sem Itens</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[9px] font-black uppercase">Pendente</span>';
+      const resumo = (d.itens || []).map((i) => `${i.qtd}x ${i.tipo}`).join(" • ") || "Sem resumo de itens";
+      const dataFmt = d.data_criacao ? new Date(d.data_criacao).toLocaleDateString("pt-BR") : "";
+
+      return `
+        <div class="rounded-2xl border p-3 flex flex-col justify-between gap-2 transition-all ${emFoco ? "bg-amber-500/15 border-amber-400 shadow-lg shadow-amber-500/10" : "bg-slate-900/80 border-white/10 hover:border-amber-500/40"}">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-black text-amber-400">NF ${escaparHtml(d.nota_fiscal || "S/N")}</span>
+              <div class="flex items-center gap-1.5">
+                ${statusBadge}
+                <span class="text-[10px] text-slate-400 font-bold">${escaparHtml(dataFmt)}</span>
+              </div>
+            </div>
+            <p class="text-xs font-black text-white truncate">${escaparHtml(d.cliente || "Sem Cliente")}</p>
+            <p class="text-[10px] text-slate-400 truncate">${escaparHtml(d.vendedor_nome || "Controle de Cargas")} • ${escaparHtml(resumo)}</p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
+            <span class="text-[10px] font-bold text-slate-300">${d._qtdVinculados} ext. vinculado(s)</span>
+            <button
+              type="button"
+              onclick="selecionarDemandaCargaParaVincular('${escaparHtml(d.id)}')"
+              class="px-2.5 py-1 rounded-lg ${emFoco ? "bg-emerald-500 text-slate-950" : "bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30"} text-[10px] font-black uppercase transition-all"
+            >
+              ${emFoco ? "Selecionada ✓" : "Selecionar p/ Vincular"}
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function selecionarDemandaCargaParaVincular(cargaId) {
+  const carga = cargasEmpresa.find((d) => String(d.id) === String(cargaId));
+  if (!carga) return;
+
+  demandaCargaEmFocoId = String(carga.id);
+
+  const nomeCargaNorm = normalizarNomeChave(carga.cliente);
+  const clienteMatch =
+    (carga.cliente_id && clientesCadastrados.find((c) => String(c.id) === String(carga.cliente_id))) ||
+    clientesCadastrados.find((c) => {
+      return (
+        normalizarNomeChave(c.nome_fantasia) === nomeCargaNorm ||
+        normalizarNomeChave(c.razao_social) === nomeCargaNorm ||
+        normalizarNomeChave(c.nome_cliente) === nomeCargaNorm
+      );
+    });
+
+  const selCli = document.getElementById("selectClienteVinculo");
+  if (selCli && clienteMatch) {
+    selCli.value = clienteMatch.id;
+    aoSelecionarClienteVinculo(true);
+  }
+
+  const selCarga = document.getElementById("selectCargaDestinoVinculo");
+  if (selCarga) {
+    selCarga.value = String(carga.id);
+  }
+
+  renderizarPainelDemandasCargas();
+  mostrarToast(`Demanda NF ${carga.nota_fiscal || "S/N"} (${carga.cliente || "Cliente"}) selecionada! Marque os extintores e vincule.`);
+}
+
+function aoSelecionarClienteVinculo(preservarCarga = false) {
   preencherOsSelectPorCliente("selectClienteVinculo", "selectOsExistenteCliente");
+
+  if (!preservarCarga) {
+    const clienteId = document.getElementById("selectClienteVinculo")?.value || "";
+    const cliente = clientesCadastrados.find((c) => String(c.id) === String(clienteId));
+    const selCarga = document.getElementById("selectCargaDestinoVinculo");
+    if (cliente && selCarga) {
+      const razaoNorm = normalizarNomeChave(cliente.razao_social);
+      const fantNorm = normalizarNomeChave(cliente.nome_fantasia);
+      const pendentes = obterDemandasPendentesVinculacao();
+      const demandaDoCli = pendentes.find((d) => {
+        if (d.cliente_id && String(d.cliente_id) === String(cliente.id)) return true;
+        const dNorm = normalizarNomeChave(d.cliente);
+        return Boolean(dNorm && (dNorm === razaoNorm || dNorm === fantNorm));
+      });
+      if (demandaDoCli) {
+        demandaCargaEmFocoId = String(demandaDoCli.id);
+        selCarga.value = String(demandaDoCli.id);
+        renderizarPainelDemandasCargas();
+      } else if (demandaCargaEmFocoId) {
+        demandaCargaEmFocoId = "";
+        selCarga.value = "__NOVA__";
+        renderizarPainelDemandasCargas();
+      }
+    }
+  }
 }
 
 function aoSelecionarClienteModalRemanejar() {
@@ -346,11 +651,14 @@ async function carregarExtintores() {
       const clienteVinculadoNome =
         clienteVinculadoObj?.nome_fantasia ||
         clienteVinculadoObj?.razao_social ||
-        osObj?.cliente ||
+        (ehNomeClienteEspelhavel(osObj?.cliente) ? osObj.cliente : "") ||
         "";
 
+      const osEhDeClienteReal = Boolean(
+        osObj?.cliente_id && (!osObj?.cliente || ehNomeClienteEspelhavel(osObj.cliente)),
+      );
       const temVinculoCliente = Boolean(
-        item.cliente_id || osObj?.cliente_id || item.carga_id,
+        item.cliente_id || osEhDeClienteReal || item.carga_id,
       );
 
       return {
@@ -372,15 +680,18 @@ async function carregarExtintores() {
     todosExtintores =
       escopo === "SEM_VINCULO"
         ? itensMapeados.filter((i) => !i._temVinculo)
-        : escopo === "VINCULADOS"
-          ? itensMapeados.filter((i) => i._temVinculo)
-          : itensMapeados;
+        : escopo === "SEM_CARGA"
+          ? itensMapeados.filter((i) => !i.carga_id)
+          : escopo === "VINCULADOS"
+            ? itensMapeados.filter((i) => i._temVinculo)
+            : itensMapeados;
 
     const idsSet = new Set(todosExtintores.map((i) => String(i.id)));
     selecionadosIds.forEach((id) => {
       if (!idsSet.has(id)) selecionadosIds.delete(id);
     });
 
+    renderizarPainelDemandasCargas();
     popularSelectsFiltros();
     aplicarFiltros();
     renderizarOsPorCliente();
@@ -661,8 +972,11 @@ async function executarTransferenciaItens({
   numeroNovaOs,
   mesNovaOs,
   osExistenteId,
+  cargaDestinoModo,
   registrarCarga,
 }) {
+  const modoCargaFinal =
+    cargaDestinoModo || (registrarCarga ? "__NOVA__" : "__NENHUMA__");
   const idsItens = itens.map((i) => i.id);
   const nomeClienteExib = (cliente.nome_fantasia || cliente.razao_social || "").toUpperCase();
   const enderecoClienteFmt = [cliente.endereco, cliente.cidade_uf].filter(Boolean).join(" - ");
@@ -737,10 +1051,11 @@ async function executarTransferenciaItens({
     }
   }
 
-  let cargaIdCriada = null;
-  const nfCarga = `OS-${numeroOsDestino}`;
+  let cargaIdFinal = null;
+  let nfCargaFinal = null;
 
-  if (registrarCarga) {
+  if (modoCargaFinal === "__NOVA__") {
+    const nfNova = `OS-${numeroOsDestino}`;
     const resumoMap = new Map();
     itens.forEach((it) => {
       const mod = [it.tipo_carga, it.capacidade].filter(Boolean).join(" ").trim() || "Extintor";
@@ -752,7 +1067,7 @@ async function executarTransferenciaItens({
       empresa_id: empresaIdAtiva,
       vendedor_id: null,
       vendedor_nome: "Vinculação de Clientes",
-      nota_fiscal: nfCarga,
+      nota_fiscal: nfNova,
       cliente: nomeClienteExib,
       cliente_id: cliente.id,
       itens: itensResumo,
@@ -776,7 +1091,36 @@ async function executarTransferenciaItens({
         .single();
     }
     if (!resCarga.error && resCarga.data) {
-      cargaIdCriada = resCarga.data.id;
+      cargaIdFinal = resCarga.data.id;
+      nfCargaFinal = nfNova;
+    }
+  } else if (modoCargaFinal && modoCargaFinal !== "__NENHUMA__") {
+    const cargaExistente = cargasEmpresa.find((d) => String(d.id) === String(modoCargaFinal));
+    if (cargaExistente) {
+      cargaIdFinal = cargaExistente.id;
+      nfCargaFinal = cargaExistente.nota_fiscal || `OS-${numeroOsDestino}`;
+
+      const payloadUpdCarga = {
+        status: "concluido",
+        data_conclusao_oficina: new Date().toISOString(),
+        cliente_id: cliente.id,
+      };
+      let resUpdCarga = await supabaseClient
+        .from("cargas_demandas")
+        .update(payloadUpdCarga)
+        .eq("empresa_id", empresaIdAtiva)
+        .eq("id", cargaExistente.id);
+
+      if (resUpdCarga.error && ehErroColunaAusente(resUpdCarga.error)) {
+        resUpdCarga = await supabaseClient
+          .from("cargas_demandas")
+          .update({
+            status: "concluido",
+            data_conclusao_oficina: payloadUpdCarga.data_conclusao_oficina,
+          })
+          .eq("empresa_id", empresaIdAtiva)
+          .eq("id", cargaExistente.id);
+      }
     }
   }
 
@@ -785,8 +1129,8 @@ async function executarTransferenciaItens({
     const updatePayload = {
       os_number: numeroOsDestino,
       cliente_id: cliente.id,
-      carga_id: cargaIdCriada || null,
-      nota_fiscal: cargaIdCriada ? nfCarga : null,
+      carga_id: cargaIdFinal,
+      nota_fiscal: nfCargaFinal,
     };
 
     let resItens = await supabaseClient
@@ -867,10 +1211,7 @@ async function vincularSelecionadosAoCliente() {
 
   const modoOs = document.getElementById("modoOsVinculo")?.value || "NOVA_OS";
   const selecionados = todosExtintores.filter((i) => selecionadosIds.has(String(i.id)));
-  const registrarCarga =
-    modoOs === "OS_EXISTENTE"
-      ? Boolean(document.getElementById("chkRegistrarCargaOsExistente")?.checked)
-      : Boolean(document.getElementById("chkRegistrarCargaVinculo")?.checked);
+  const cargaDestinoModo = document.getElementById("selectCargaDestinoVinculo")?.value || "__NOVA__";
 
   const btn = document.getElementById("btnVincular");
   if (btn) {
@@ -886,14 +1227,17 @@ async function vincularSelecionadosAoCliente() {
       numeroNovaOs: document.getElementById("inputNovaOsNumero")?.value,
       mesNovaOs: document.getElementById("selectMesNovaOs")?.value,
       osExistenteId: document.getElementById("selectOsExistenteCliente")?.value,
-      registrarCarga,
+      cargaDestinoModo,
     });
 
     const acaoTxt = selecionados.some((i) => i._temVinculo) ? "remanejados" : "vinculados";
     mostrarToast(`${res.quantidade} extintor(es) ${acaoTxt} para a OS #${res.numeroOsDestino} (${res.nomeClienteExib})!`);
     selecionadosIds.clear();
+    demandaCargaEmFocoId = "";
     const inputNova = document.getElementById("inputNovaOsNumero");
     if (inputNova) inputNova.value = "";
+    const selCarga = document.getElementById("selectCargaDestinoVinculo");
+    if (selCarga) selCarga.value = "__NOVA__";
     await carregarExtintores();
   } catch (err) {
     console.error("Erro ao vincular/remanejar extintores:", err);
@@ -977,19 +1321,39 @@ function renderizarOsPorCliente() {
     if (num) qtdPorOs.set(num, (qtdPorOs.get(num) || 0) + 1);
   });
 
-  const gruposClientes = clientesCadastrados
-    .map((cli) => {
-      const ordens = buscarOrdensDoCliente(cli);
-      return { cliente: cli, ordens };
-    })
+  const ordensAssociadasIds = new Set();
+  const gruposClientesRaw = clientesCadastrados.map((cli) => {
+    const ordens = buscarOrdensDoCliente(cli);
+    ordens.forEach((o) => ordensAssociadasIds.add(String(o.id)));
+    return { cliente: cli, ordens };
+  });
+
+  // Garante espelhamento de TODAS as OS da Gestão de OS (mesmo genéricas como Base de Troca)
+  const ordensNaoAssociadas = ordensEmpresa.filter((o) => !ordensAssociadasIds.has(String(o.id)));
+  if (ordensNaoAssociadas.length > 0) {
+    gruposClientesRaw.push({
+      cliente: {
+        id: "__GESTAO_OS_GERAL__",
+        codigo_cliente: "-",
+        razao_social: "OS da Gestão de OS (Base de Troca / Sem Cliente Fixo)",
+        nome_fantasia: "OS da Gestão de OS (Base de Troca / Sem Cliente Fixo)",
+        cpf_cnpj: "",
+        cidade_uf: "",
+        _semBotaoVincular: true,
+      },
+      ordens: ordensNaoAssociadas,
+    });
+  }
+
+  const gruposClientes = gruposClientesRaw
     .filter(({ cliente, ordens }) => {
-      if (!termo) return ordens.length > 0 || clientesCadastrados.length <= 30;
+      if (!termo) return ordens.length > 0 || clientesCadastrados.length <= 50;
       const texto = [
         cliente.codigo_cliente,
         cliente.razao_social,
         cliente.nome_fantasia,
         cliente.cpf_cnpj,
-        ...ordens.map((o) => o.numero_os),
+        ...ordens.map((o) => `${o.numero_os} ${o.cliente || ""}`),
       ]
         .filter(Boolean)
         .join(" ")
@@ -1061,13 +1425,13 @@ function renderizarOsPorCliente() {
                 ${escaparHtml(cliente.cpf_cnpj || "Sem CPF/CNPJ")} ${cliente.cidade_uf ? `• ${escaparHtml(cliente.cidade_uf)}` : ""}
               </p>
             </div>
-            <button
+            ${cliente._semBotaoVincular ? "" : `<button
               type="button"
               onclick="selecionarClienteParaVincular('${escaparHtml(cliente.id)}')"
               class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[10px] font-black uppercase shrink-0"
             >
               + Vincular Mais
-            </button>
+            </button>`}
           </div>
           <div class="space-y-2">${ordensHtml}</div>
         </div>
@@ -1300,6 +1664,7 @@ window.limparFiltros = limparFiltros;
 window.toggleSelecao = toggleSelecao;
 window.marcarTodos = marcarTodos;
 window.aoSelecionarClienteVinculo = aoSelecionarClienteVinculo;
+window.selecionarDemandaCargaParaVincular = selecionarDemandaCargaParaVincular;
 window.aoSelecionarClienteModalRemanejar = aoSelecionarClienteModalRemanejar;
 window.alternarModoOsVinculo = alternarModoOsVinculo;
 window.alternarModoOsModalRemanejar = alternarModoOsModalRemanejar;

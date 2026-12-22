@@ -256,55 +256,54 @@
     </aside>
 
     <!-- CONTEÚDO PRINCIPAL -->
-    <div class="flex-1 min-w-0 p-6 md:p-10">
+    <div class="flex-1 min-w-0 p-4 lg:p-5">
       <!-- CONTÊINER DE ALERTAS MODERNOS (TOAST) -->
       <div id="toast-container" class="fixed top-6 right-6 z-[99999] flex flex-col gap-3 pointer-events-none"></div>
 
-      <main class="max-w-5xl mx-auto">
-        <div class="flex flex-wrap justify-between items-center mb-8 gap-4">
-          <div class="flex items-center gap-4">
+      <main class="w-full max-w-[1680px] mx-auto">
+        <div class="flex flex-wrap justify-between items-center mb-4 gap-3">
+          <div class="flex items-center gap-3">
             <button
               type="button"
               onclick="alternarAside(true)"
-              class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 transition-all shrink-0"
+              class="lg:hidden w-10 h-10 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-xl flex items-center justify-center text-amber-400 transition-all shrink-0"
               title="Abrir menu"
             >
-              <i class="fa-solid fa-bars text-base"></i>
+              <i class="fa-solid fa-bars text-sm"></i>
             </button>
 
-            <div>
+            <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <a
                 href="Dashboard.html"
-                class="text-slate-400 hover:text-white mb-2 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest transition-all"
+                class="text-slate-400 hover:text-white inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest transition-all"
               >
-                <i class="fa-solid fa-arrow-left text-[10px]"></i> Voltar ao Dashboard
+                <i class="fa-solid fa-arrow-left text-[10px]"></i> Dashboard
               </a>
-              <h1 class="text-3xl font-black tracking-tighter text-white">
+              <h1 class="text-2xl font-black tracking-tighter text-white">
                 Minha <span class="text-amber-500">Empresa</span>
               </h1>
-              <p class="text-xs text-slate-400 mt-1">
-                Configure a identidade exibida na etiqueta de manutenção e os dados internos da unidade.
+              <p class="text-xs text-slate-400 hidden sm:block">
+                Configure a identidade impressa na etiqueta e os dados internos/fiscais da unidade.
               </p>
             </div>
           </div>
           <div class="flex items-center gap-3">
             <span
               id="badgePermissaoEmpresa"
-              class="hidden px-3 py-1.5 rounded-full text-[11px] font-bold border"
+              class="hidden px-3 py-1 rounded-full text-[11px] font-bold border"
             ></span>
-            <i class="fas fa-building text-5xl text-white/10"></i>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <!-- COLUNA ESQUERDA: LOGO E MINI-PREVIEW DA ETIQUETA -->
-          <div class="lg:col-span-5 space-y-6">
-            <div class="glass-card p-6 rounded-[2rem]">
-              <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <!-- COLUNA 1: LOGO + MINI-PREVIEW DA ETIQUETA -->
+          <div class="lg:col-span-4 xl:col-span-3 flex flex-col gap-4">
+            <div class="glass-card p-4 rounded-3xl">
+              <div class="flex items-center justify-between gap-2 mb-3">
                 <p class="text-[11px] font-black uppercase text-amber-500 tracking-widest">
-                  Logo / Marca da Etiqueta
+                  Logo / Marca
                 </p>
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   Sai na etiqueta
                 </span>
               </div>
@@ -313,7 +312,7 @@
               <div
                 onclick="selecionarArquivoLogo()"
                 id="boxUploadLogo"
-                class="w-full h-36 bg-white rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-4 mb-4 group relative cursor-pointer hover:border-amber-500 transition-all shadow-inner"
+                class="w-full h-24 bg-white rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-2.5 mb-3 group relative cursor-pointer hover:border-amber-500 transition-all shadow-inner"
                 title="Clique para escolher a logo do computador"
               >
                 <img
@@ -327,15 +326,12 @@
                   class="flex flex-col items-center justify-center text-center"
                 >
                   <i
-                    class="fas fa-cloud-arrow-up text-3xl text-slate-400 group-hover:text-amber-500 transition-all mb-2"
+                    class="fas fa-cloud-arrow-up text-2xl text-slate-400 group-hover:text-amber-500 transition-all mb-1"
                   ></i>
                   <span
-                    class="text-xs font-extrabold text-slate-700 group-hover:text-amber-600 uppercase tracking-wide"
+                    class="text-[11px] font-extrabold text-slate-700 group-hover:text-amber-600 uppercase tracking-wide"
                     >Clique para enviar logo</span
                   >
-                  <span class="text-[11px] text-slate-500 mt-0.5">
-                    Fundo claro simula a etiqueta impressa
-                  </span>
                 </div>
               </div>
 
@@ -347,155 +343,122 @@
                 onchange="processarArquivoLogo(event)"
               />
 
-              <div class="flex items-center gap-2 mb-4">
+              <div class="flex items-center gap-2 mb-3">
                 <button
                   type="button"
                   id="btnSelecionarLogo"
                   onclick="selecionarArquivoLogo()"
-                  class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 px-3 rounded-xl text-xs border border-white/10 transition-all cursor-pointer"
+                  class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-3 rounded-xl text-[11px] border border-white/10 transition-all cursor-pointer"
                 >
-                  <i class="fas fa-upload mr-1.5 text-amber-400"></i> Selecionar Imagem
+                  <i class="fas fa-upload mr-1 text-amber-400"></i> Selecionar
                 </button>
                 <button
                   type="button"
                   id="btnRemoverLogo"
                   onclick="removerLogo()"
-                  class="hidden bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold py-2.5 px-3 rounded-xl text-xs border border-rose-500/30 transition-all cursor-pointer"
+                  class="hidden bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-bold py-2 px-3 rounded-xl text-[11px] border border-rose-500/30 transition-all cursor-pointer"
                   title="Remover logo atual"
                 >
                   <i class="fas fa-trash-can mr-1"></i> Remover
                 </button>
               </div>
 
-              <div class="rounded-xl bg-slate-900/70 border border-white/10 p-3.5 text-left">
-                <p class="text-xs text-slate-300 leading-relaxed font-medium">
-                  <strong class="text-amber-400">Formato e tamanho:</strong> envie PNG (recomendado com fundo transparente), JPG ou WEBP com até <strong class="text-white">5 MB</strong>. A imagem é ajustada automaticamente para até <strong class="text-white">360 × 360 px</strong> preservando a transparência para impressão nítida na etiqueta.
+              <div class="rounded-xl bg-slate-900/70 border border-white/10 p-2.5 text-left">
+                <p class="text-[11px] text-slate-300 leading-snug font-medium">
+                  <strong class="text-amber-400">Formato e tamanho:</strong> PNG (recomendado fundo transparente), JPG ou WEBP até <strong class="text-white">5 MB</strong>, ajustada automaticamente para até <strong class="text-white">360 × 360 px</strong> preservando transparência.
                 </p>
               </div>
             </div>
 
             <!-- MINI-PREVIEW SOMENTE DOS DADOS DA EMPRESA NA ETIQUETA -->
-            <div class="glass-card p-6 rounded-[2rem]">
-              <div class="flex items-center justify-between gap-2 mb-2">
-                <p class="text-[11px] font-black uppercase text-emerald-400 tracking-widest">
-                  Pré-visualização na Etiqueta
+            <div class="glass-card p-4 rounded-3xl flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <p class="text-[11px] font-black uppercase text-emerald-400 tracking-widest">
+                    Mini-Preview Etiqueta
+                  </p>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    Espelho
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-3 leading-snug">
+                  Exibe somente os dados da empresa que saem impressos na etiqueta.
                 </p>
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Espelho de impressão
-                </span>
               </div>
-              <p class="text-xs text-slate-400 mb-4 leading-relaxed">
-                Exibe somente os campos da empresa que saem na etiqueta de referência. Os dados operacionais continuam vindo da OS e do extintor.
-              </p>
 
-              <div class="bg-white rounded-xl p-3 border-2 border-slate-900 shadow-lg overflow-hidden">
+              <div class="bg-white rounded-xl p-2.5 border-2 border-slate-900 shadow-lg overflow-hidden">
                 <div
-                  style="display: flex; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 5px; font-family: Arial, Helvetica, sans-serif; color: #000;"
+                  style="display: flex; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 4px; font-family: Arial, Helvetica, sans-serif; color: #000;"
                 >
                   <div
                     id="miniPreviewBrandBox"
-                    style="width: 76px; height: 34px; display: flex; align-items: center; justify-content: center; margin-right: 8px; flex-shrink: 0; overflow: hidden;"
+                    style="width: 66px; height: 30px; display: flex; align-items: center; justify-content: center; margin-right: 6px; flex-shrink: 0; overflow: hidden;"
                   >
                     <img
                       id="miniPreviewLogo"
                       src=""
                       alt="Marca"
-                      style="max-width: 76px; max-height: 34px; object-fit: contain; display: none;"
+                      style="max-width: 66px; max-height: 30px; object-fit: contain; display: none;"
                     />
                     <span
                       id="miniPreviewFantasiaFallback"
-                      style="font-size: 9px; font-weight: 900; line-height: 1.05; text-transform: uppercase; text-align: center; word-break: break-word; color: #000; display: none;"
+                      style="font-size: 8.5px; font-weight: 900; line-height: 1.05; text-transform: uppercase; text-align: center; word-break: break-word; color: #000; display: none;"
                     ></span>
                   </div>
                   <div style="text-align: left; flex: 1; min-width: 0; overflow: hidden;">
                     <div
                       id="miniPreviewRazaoSocial"
-                      style="font-size: 11px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000;"
+                      style="font-size: 10px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #000;"
                     >
                       RAZÃO SOCIAL DA EMPRESA
                     </div>
                     <div
                       id="miniPreviewEndereco"
-                      style="font-size: 8.5px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #111827; margin-top: 1px;"
+                      style="font-size: 8px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #111827; margin-top: 1px;"
                     >
                       RUA..., BAIRRO | CIDADE/UF
                     </div>
                     <div
                       id="miniPreviewContato"
-                      style="font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #111827; margin-top: 1px;"
+                      style="font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #111827; margin-top: 1px;"
                     >
                       CNPJ: 00.000.000/0000-00 | Tel: (00) 00000-0000
                     </div>
                   </div>
                 </div>
-                <p class="text-[10px] text-slate-500 mt-2 leading-snug">
+                <p class="text-[10px] text-slate-500 mt-1.5 leading-tight">
                   <i class="fas fa-circle-info mr-1 text-slate-400"></i>
-                  Campos impressos: Logo/Marca, Razão Social (faixa), Endereço formatado, CNPJ e Telefone.
+                  Logo/Marca, Razão Social (faixa), Endereço, CNPJ e Tel.
                 </p>
               </div>
             </div>
           </div>
 
-          <!-- COLUNA DIREITA: FORMULÁRIO ESTRUTURADO -->
-          <div class="lg:col-span-7 space-y-6">
-            <!-- BLOCO 1: DADOS QUE SAEM NA ETIQUETA -->
-            <div class="glass-card p-6 md:p-8 rounded-[2rem]">
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-white/10">
+          <!-- COLUNA 2: IDENTIDADE NA ETIQUETA (SAI NA ETIQUETA) -->
+          <div class="lg:col-span-8 xl:col-span-5 glass-card p-5 rounded-3xl flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-white/10">
                 <div>
                   <h2 class="text-sm font-black uppercase tracking-wider text-white">
                     Identidade na Etiqueta
                   </h2>
-                  <p class="text-xs text-slate-400 mt-0.5">
-                    Campos mapeados diretamente para o cabeçalho da etiqueta impressa.
+                  <p class="text-[11px] text-slate-400">
+                    Campos impressos no cabeçalho da etiqueta de referência.
                   </p>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   Sai na etiqueta
                 </span>
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div class="md:col-span-2">
-                  <label
-                    for="cfg_nome"
-                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
-                  >
-                    Nome Fantasia <span class="text-amber-400 font-semibold normal-case">(exibido na etiqueta junto à marca, se aplicável)</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="cfg_nome"
-                    maxlength="120"
-                    placeholder="Ex.: Extintores Modelo"
-                    oninput="atualizarPreviewEtiqueta()"
-                    class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
-                  />
-                </div>
-
-                <div class="md:col-span-2">
-                  <label
-                    for="cfg_razao_social"
-                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
-                  >
-                    Razão Social <span class="text-amber-400 font-semibold normal-case">(exibida na faixa da etiqueta)</span>
-                  </label>
-                  <input
-                    type="text"
-                    id="cfg_razao_social"
-                    maxlength="160"
-                    placeholder="Ex.: EXTINTORES MODELO LTDA"
-                    oninput="atualizarPreviewEtiqueta()"
-                    class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
-                  />
-                </div>
-
-                <div>
-                  <div class="flex items-center justify-between ml-1 mb-1.5">
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+                <div class="md:col-span-12">
+                  <div class="flex items-center justify-between ml-1 mb-1">
                     <label
                       for="cfg_cnpj"
                       class="text-[10px] font-black text-slate-300 uppercase tracking-widest"
                     >
-                      CNPJ
+                      CNPJ <span class="text-amber-400 font-semibold normal-case">(consulta automática na Receita Federal)</span>
                     </label>
                     <span id="statusCnpj" class="text-[10px] font-bold"></span>
                   </div>
@@ -507,13 +470,22 @@
                       maxlength="18"
                       placeholder="00.000.000/0000-00"
                       oninput="aoDigitarCnpj(this)"
-                      class="input-field flex-1 min-w-0 h-12 px-4 rounded-2xl font-bold text-sm"
+                      class="input-field flex-1 min-w-0 h-10 px-3.5 rounded-xl font-bold text-sm tracking-wide"
                     />
+                    <button
+                      type="button"
+                      id="btnBuscarCnpjReceita"
+                      onclick="consultarCnpjReceita(true)"
+                      class="h-10 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
+                      title="Consultar dados do CNPJ na Receita Federal"
+                    >
+                      <i class="fas fa-magnifying-glass"></i> Receita
+                    </button>
                     <button
                       type="button"
                       id="btnCopiarCnpj"
                       onclick="copiarCnpj()"
-                      class="h-12 px-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-amber-400 text-xs font-bold transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
+                      class="h-10 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 hover:text-amber-400 text-[11px] font-bold transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
                       title="Copiar CNPJ"
                     >
                       <i id="iconeCopiarCnpj" class="fas fa-copy"></i>
@@ -522,8 +494,42 @@
                   </div>
                 </div>
 
-                <div>
-                  <div class="flex items-center justify-between ml-1 mb-1.5">
+                <div class="md:col-span-6">
+                  <label
+                    for="cfg_nome"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
+                  >
+                    Nome Fantasia <span class="text-amber-400 font-semibold normal-case">(marca)</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="cfg_nome"
+                    maxlength="120"
+                    placeholder="Ex.: Nacional Proteção"
+                    oninput="atualizarPreviewEtiqueta()"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
+                  />
+                </div>
+
+                <div class="md:col-span-6">
+                  <label
+                    for="cfg_razao_social"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
+                  >
+                    Razão Social <span class="text-amber-400 font-semibold normal-case">(faixa)</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="cfg_razao_social"
+                    maxlength="160"
+                    placeholder="Ex.: NACIONAL EXTINTORES LTDA"
+                    oninput="atualizarPreviewEtiqueta()"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
+                  />
+                </div>
+
+                <div class="md:col-span-12">
+                  <div class="flex items-center justify-between ml-1 mb-1">
                     <label
                       for="cfg_fone"
                       class="text-[10px] font-black text-slate-300 uppercase tracking-widest"
@@ -539,19 +545,19 @@
                     maxlength="15"
                     placeholder="(00) 00000-0000"
                     oninput="aoDigitarTelefone(this)"
-                    class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
                   />
                 </div>
 
-                <div class="md:col-span-2 pt-2 border-t border-white/10">
-                  <p class="text-[10px] font-black text-amber-400 uppercase tracking-widest ml-1 mb-3">
-                    Endereço Estruturado para Etiqueta (RUA..., BAIRRO | CIDADE/UF)
+                <div class="md:col-span-12 pt-2 border-t border-white/10">
+                  <p class="text-[10px] font-black text-amber-400 uppercase tracking-widest ml-1 mb-2">
+                    Endereço Estruturado (RUA..., BAIRRO | CIDADE/UF)
                   </p>
-                  <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div class="md:col-span-7">
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div class="sm:col-span-7">
                       <label
                         for="cfg_endereco"
-                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
+                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
                       >
                         Logradouro / Número
                       </label>
@@ -559,16 +565,16 @@
                         type="text"
                         id="cfg_endereco"
                         maxlength="140"
-                        placeholder="Ex.: Rua das Flores, 123"
+                        placeholder="Ex.: Rua Mosport, 784"
                         oninput="atualizarPreviewEtiqueta()"
-                        class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
+                        class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
                       />
                     </div>
 
-                    <div class="md:col-span-5">
+                    <div class="sm:col-span-5">
                       <label
                         for="cfg_bairro"
-                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
+                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
                       >
                         Bairro
                       </label>
@@ -578,14 +584,14 @@
                         maxlength="80"
                         placeholder="Ex.: Centro"
                         oninput="atualizarPreviewEtiqueta()"
-                        class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
+                        class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
                       />
                     </div>
 
-                    <div class="md:col-span-8">
+                    <div class="sm:col-span-8">
                       <label
                         for="cfg_cidade"
-                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
+                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
                       >
                         Cidade
                       </label>
@@ -593,23 +599,23 @@
                         type="text"
                         id="cfg_cidade"
                         maxlength="80"
-                        placeholder="Ex.: São Paulo"
+                        placeholder="Ex.: Cascavel"
                         oninput="atualizarPreviewEtiqueta()"
-                        class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
+                        class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
                       />
                     </div>
 
-                    <div class="md:col-span-4">
+                    <div class="sm:col-span-4">
                       <label
                         for="cfg_uf"
-                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 block"
+                        class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
                       >
                         UF
                       </label>
                       <select
                         id="cfg_uf"
                         onchange="atualizarPreviewEtiqueta()"
-                        class="input-field w-full h-12 px-3 rounded-2xl font-bold text-sm"
+                        class="input-field w-full h-10 px-3 rounded-xl font-bold text-sm"
                       >
                         <option value="">UF</option>
                         <option value="AC">AC</option>
@@ -646,44 +652,104 @@
               </div>
             </div>
 
-            <!-- BLOCO 2: USO INTERNO - NÃO SAI NA ETIQUETA -->
-            <div class="glass-card p-6 md:p-8 rounded-[2rem]">
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-white/10">
+            <p class="text-[11px] text-slate-400 mt-4 pt-3 border-t border-white/10">
+              <i class="fas fa-tag mr-1 text-amber-400"></i>
+              Ao digitar um CNPJ completo (14 dígitos) ou clicar em <strong class="text-slate-200">Receita</strong>, os dados oficiais são preenchidos automaticamente.
+            </p>
+          </div>
+
+          <!-- COLUNA 3: USO INTERNO / FISCAL (NÃO SAI NA ETIQUETA) + BOTÃO SALVAR -->
+          <div class="lg:col-span-12 xl:col-span-4 glass-card p-5 rounded-3xl flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-white/10">
                 <div>
                   <h2 class="text-sm font-black uppercase tracking-wider text-white">
-                    Campos Administrativos
+                    Dados Administrativos
                   </h2>
-                  <p class="text-xs text-slate-400 mt-0.5">
-                    Registros internos de gestão e contato administrativo da empresa.
+                  <p class="text-[11px] text-slate-400">
+                    Dados fiscais e internos (também usados em laudos/Anexo P).
                   </p>
                 </div>
-                <span class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-700/80 text-slate-200 border border-slate-500/40">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-700/80 text-slate-200 border border-slate-500/40">
                   Uso interno — não sai na etiqueta
                 </span>
               </div>
 
-              <div class="grid grid-cols-1 gap-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label
+                    for="cfg_ie"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
+                  >
+                    Inscrição Estadual (IE)
+                  </label>
+                  <input
+                    type="text"
+                    id="cfg_ie"
+                    maxlength="30"
+                    placeholder="Ex.: 90123456-78 ou ISENTO"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
+                  />
+                  <span class="text-[10px] text-slate-400 ml-1">Uso interno — não sai na etiqueta</span>
+                </div>
+
+                <div>
+                  <label
+                    for="cfg_registro_inmetro"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
+                  >
+                    Registro Inmetro
+                  </label>
+                  <input
+                    type="text"
+                    id="cfg_registro_inmetro"
+                    maxlength="40"
+                    placeholder="Ex.: 000123/2026"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
+                  />
+                  <span class="text-[10px] text-slate-400 ml-1">Uso interno — não sai na etiqueta</span>
+                </div>
+
+                <div>
+                  <label
+                    for="cfg_cep"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
+                  >
+                    CEP
+                  </label>
+                  <input
+                    type="text"
+                    id="cfg_cep"
+                    inputmode="numeric"
+                    maxlength="9"
+                    placeholder="00000-000"
+                    oninput="aoDigitarCep(this)"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
+                  />
+                  <span class="text-[10px] text-slate-400 ml-1">Uso interno — não sai na etiqueta</span>
+                </div>
+
                 <div>
                   <label
                     for="cfg_email_interno"
-                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 flex items-center justify-between gap-2"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 block"
                   >
-                    <span>E-mail Interno</span>
-                    <span class="text-[10px] font-semibold text-slate-400 normal-case">Uso interno — não sai na etiqueta</span>
+                    E-mail Interno
                   </label>
                   <input
                     type="email"
                     id="cfg_email_interno"
                     maxlength="160"
-                    placeholder="Ex.: administrativo@empresa.com.br"
-                    class="input-field w-full h-12 px-4 rounded-2xl font-bold text-sm"
+                    placeholder="contato@empresa.com.br"
+                    class="input-field w-full h-10 px-3.5 rounded-xl font-bold text-sm"
                   />
+                  <span class="text-[10px] text-slate-400 ml-1">Uso interno — não sai na etiqueta</span>
                 </div>
 
-                <div>
+                <div class="sm:col-span-2">
                   <label
                     for="cfg_observacoes"
-                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1.5 flex items-center justify-between gap-2"
+                    class="text-[10px] font-black text-slate-300 uppercase tracking-widest ml-1 mb-1 flex items-center justify-between gap-2"
                   >
                     <span>Observações Internas</span>
                     <span class="text-[10px] font-semibold text-slate-400 normal-case">Uso interno — não sai na etiqueta</span>
@@ -693,24 +759,24 @@
                     rows="3"
                     maxlength="1000"
                     placeholder="Anotações operacionais ou administrativas da unidade..."
-                    class="input-field w-full p-4 rounded-2xl font-medium text-sm resize-y"
+                    class="input-field w-full p-3 rounded-xl font-medium text-sm resize-none"
                   ></textarea>
                 </div>
               </div>
+            </div>
 
-              <div class="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <p id="avisoSomenteLeitura" class="text-xs text-slate-400">
-                  As alterações passam a valer nas próximas etiquetas geradas.
-                </p>
-                <button
-                  type="button"
-                  id="btnSalvarEmpresa"
-                  onclick="salvarDados()"
-                  class="w-full sm:w-auto sm:min-w-[240px] bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black py-3.5 px-6 rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-amber-500/20 transition-all cursor-pointer"
-                >
-                  <i class="fas fa-check-circle mr-2"></i> Atualizar Identidade
-                </button>
-              </div>
+            <div class="mt-4 pt-3.5 border-t border-white/10 space-y-2.5">
+              <p id="avisoSomenteLeitura" class="text-[11px] text-slate-400 leading-snug">
+                As alterações passam a valer imediatamente nas próximas etiquetas e documentos gerados.
+              </p>
+              <button
+                type="button"
+                id="btnSalvarEmpresa"
+                onclick="salvarDados()"
+                class="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-black font-black py-3.5 px-6 rounded-2xl text-xs uppercase tracking-widest shadow-xl shadow-amber-500/20 transition-all cursor-pointer"
+              >
+                <i class="fas fa-check-circle mr-2"></i> Atualizar Identidade
+              </button>
             </div>
           </div>
         </div>
@@ -825,6 +891,9 @@
       }
 
       let podeEditarEmpresa = true;
+      let timerBuscaCnpj = null;
+      let ultimoCnpjConsultado = "";
+      let ultimoCepConsultado = "";
 
       function limparDigitos(valor) {
         return String(valor || "").replace(/\D/g, "");
@@ -838,6 +907,13 @@
           .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
           .replace(/\.(\d{3})(\d)/, ".$1/$2")
           .replace(/(\d{4})(\d)/, "$1-$2");
+      }
+
+      function formatarMascaraCep(valor) {
+        const d = limparDigitos(valor).slice(0, 8);
+        if (!d) return "";
+        if (d.length > 5) return `${d.slice(0, 5)}-${d.slice(5)}`;
+        return d;
       }
 
       function validarCnpj(valor) {
@@ -878,9 +954,19 @@
         return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7, 11)}`;
       }
 
-      function atualizarIndicadorCnpj(valor) {
+      function atualizarIndicadorCnpj(valor, textoCustom = null, tipoCustom = null) {
         const statusEl = document.getElementById("statusCnpj");
         if (!statusEl) return;
+        if (textoCustom) {
+          const mapaCor = {
+            info: "text-amber-400",
+            sucesso: "text-emerald-400",
+            erro: "text-rose-400",
+          };
+          statusEl.textContent = textoCustom;
+          statusEl.className = `text-[10px] font-bold ${mapaCor[tipoCustom] || "text-slate-300"}`;
+          return;
+        }
         const digitos = limparDigitos(valor);
         if (!digitos) {
           statusEl.textContent = "";
@@ -919,16 +1005,261 @@
         }
       }
 
+      async function fetchComTimeout(url, timeoutMs = 4500) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          return await fetch(url, { signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function consultarPorCnpjWs(cnpj) {
+        const resp = await fetchComTimeout(`https://publica.cnpj.ws/cnpj/${cnpj}`, 5000);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        const est = json?.estabelecimento || {};
+        const logradouroBase = [est.tipo_logradouro, est.logradouro].filter(Boolean).join(" ").trim();
+        const logradouroNumero = [
+          logradouroBase,
+          est.numero ? `${est.numero}` : "",
+          est.complemento || "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+        const ieAtiva = Array.isArray(est.inscricoes_estaduais)
+          ? est.inscricoes_estaduais.find((i) => i.ativo)?.inscricao_estadual ||
+            est.inscricoes_estaduais[0]?.inscricao_estadual ||
+            ""
+          : "";
+
+        return {
+          razaoSocial: json.razao_social || "",
+          nomeFantasia: est.nome_fantasia || json.razao_social || "",
+          logradouroNumero,
+          bairro: est.bairro || "",
+          cidade: est.cidade?.nome || "",
+          uf: est.estado?.sigla || "",
+          cep: est.cep || "",
+          telefone: [est.ddd1, est.telefone1].filter(Boolean).join(""),
+          email: est.email || "",
+          ie: ieAtiva,
+        };
+      }
+
+      async function consultarPorBrasilApi(cnpj) {
+        const resp = await fetchComTimeout(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, 5000);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        const logradouroBase = [json.descricao_tipo_de_logradouro, json.logradouro]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        const logradouroNumero = [
+          logradouroBase,
+          json.numero ? `${json.numero}` : "",
+          json.complemento || "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+        return {
+          razaoSocial: json.razao_social || "",
+          nomeFantasia: json.nome_fantasia || json.razao_social || "",
+          logradouroNumero,
+          bairro: json.bairro || "",
+          cidade: json.municipio || "",
+          uf: json.uf || "",
+          cep: json.cep || "",
+          telefone: json.ddd_telefone_1 || json.ddd_telefone_2 || "",
+          email: json.email || "",
+          ie: "",
+        };
+      }
+
+      async function consultarPorMinhaReceita(cnpj) {
+        const resp = await fetchComTimeout(`https://minhareceita.org/${cnpj}`, 5000);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const json = await resp.json();
+        const logradouroBase = [json.descricao_tipo_de_logradouro, json.logradouro]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        const logradouroNumero = [
+          logradouroBase,
+          json.numero ? `${json.numero}` : "",
+          json.complemento || "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+        return {
+          razaoSocial: json.razao_social || "",
+          nomeFantasia: json.nome_fantasia || json.razao_social || "",
+          logradouroNumero,
+          bairro: json.bairro || "",
+          cidade: json.municipio || "",
+          uf: json.uf || "",
+          cep: json.cep || "",
+          telefone: json.ddd_telefone_1 || "",
+          email: json.email || "",
+          ie: "",
+        };
+      }
+
+      function aplicarDadosReceitaNoFormulario(dados) {
+        if (!dados) return;
+        const setSePresente = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && String(val || "").trim()) {
+            el.value = String(val).trim();
+          }
+        };
+
+        setSePresente("cfg_razao_social", dados.razaoSocial);
+        setSePresente("cfg_nome", dados.nomeFantasia || dados.razaoSocial);
+        setSePresente("cfg_endereco", dados.logradouroNumero);
+        setSePresente("cfg_bairro", dados.bairro);
+        setSePresente("cfg_cidade", dados.cidade);
+
+        if (dados.uf) {
+          const ufEl = document.getElementById("cfg_uf");
+          const ufUpper = String(dados.uf).trim().toUpperCase().slice(0, 2);
+          if (ufEl) ufEl.value = ufUpper;
+        }
+
+        if (dados.telefone) {
+          const foneEl = document.getElementById("cfg_fone");
+          if (foneEl) {
+            foneEl.value = formatarMascaraTelefone(dados.telefone);
+            atualizarIndicadorTelefone(foneEl.value);
+          }
+        }
+
+        if (dados.cep) {
+          const cepEl = document.getElementById("cfg_cep");
+          if (cepEl) cepEl.value = formatarMascaraCep(dados.cep);
+        }
+
+        if (dados.ie) {
+          setSePresente("cfg_ie", dados.ie);
+        }
+
+        if (dados.email) {
+          setSePresente("cfg_email_interno", dados.email.toLowerCase());
+        }
+
+        atualizarPreviewEtiqueta();
+      }
+
+      async function consultarCnpjReceita(forcar = false) {
+        if (!podeEditarEmpresa) return;
+        const input = document.getElementById("cfg_cnpj");
+        const btn = document.getElementById("btnBuscarCnpjReceita");
+        const cnpj = limparDigitos(input?.value || "");
+
+        if (cnpj.length !== 14 || !validarCnpj(cnpj)) {
+          if (forcar) {
+            atualizarIndicadorCnpj(cnpj, "CNPJ inválido", "erro");
+            mostrarAlerta("Informe um CNPJ válido com 14 dígitos para consultar na Receita.", "erro");
+          }
+          return;
+        }
+
+        if (!forcar && cnpj === ultimoCnpjConsultado) return;
+        ultimoCnpjConsultado = cnpj;
+
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Buscando';
+        }
+        atualizarIndicadorCnpj(cnpj, "Consultando Receita Federal...", "info");
+
+        try {
+          let dados = null;
+          try {
+            dados = await consultarPorCnpjWs(cnpj);
+          } catch {
+            try {
+              dados = await consultarPorBrasilApi(cnpj);
+            } catch {
+              dados = await consultarPorMinhaReceita(cnpj);
+            }
+          }
+
+          if (!dados || (!dados.razaoSocial && !dados.nomeFantasia)) {
+            throw new Error("CNPJ não localizado.");
+          }
+
+          aplicarDadosReceitaNoFormulario(dados);
+          atualizarIndicadorCnpj(cnpj, "Dados carregados da Receita", "sucesso");
+          mostrarAlerta("Dados preenchidos pela Receita Federal. Revise e clique em Atualizar Identidade.", "sucesso");
+        } catch (err) {
+          console.warn("Falha na consulta da Receita Federal:", err);
+          ultimoCnpjConsultado = "";
+          atualizarIndicadorCnpj(cnpj);
+          if (forcar) {
+            mostrarAlerta("Não foi possível consultar este CNPJ na Receita agora. Preencha manualmente.", "erro");
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = !podeEditarEmpresa;
+            btn.innerHTML = '<i class="fas fa-magnifying-glass"></i> Receita';
+          }
+        }
+      }
+
+      async function consultarCepViaCep(cepDigits) {
+        if (!podeEditarEmpresa || cepDigits.length !== 8 || cepDigits === ultimoCepConsultado) return;
+        ultimoCepConsultado = cepDigits;
+
+        try {
+          const resp = await fetchComTimeout(`https://viacep.com.br/ws/${cepDigits}/json/`, 4000);
+          if (!resp.ok) return;
+          const json = await resp.json();
+          if (json?.erro) return;
+
+          const endEl = document.getElementById("cfg_endereco");
+          const bairroEl = document.getElementById("cfg_bairro");
+          const cidEl = document.getElementById("cfg_cidade");
+          const ufEl = document.getElementById("cfg_uf");
+
+          if (endEl && !endEl.value.trim() && json.logradouro) endEl.value = json.logradouro;
+          if (bairroEl && !bairroEl.value.trim() && json.bairro) bairroEl.value = json.bairro;
+          if (cidEl && !cidEl.value.trim() && json.localidade) cidEl.value = json.localidade;
+          if (ufEl && !ufEl.value && json.uf) ufEl.value = String(json.uf).toUpperCase();
+          atualizarPreviewEtiqueta();
+        } catch {
+          // Silencioso para não interromper digitação manual
+        }
+      }
+
       function aoDigitarCnpj(input) {
         input.value = formatarMascaraCnpj(input.value);
         atualizarIndicadorCnpj(input.value);
         atualizarPreviewEtiqueta();
+
+        const digitos = limparDigitos(input.value);
+        clearTimeout(timerBuscaCnpj);
+        if (digitos.length === 14 && validarCnpj(digitos) && digitos !== ultimoCnpjConsultado) {
+          timerBuscaCnpj = setTimeout(() => consultarCnpjReceita(false), 400);
+        }
       }
 
       function aoDigitarTelefone(input) {
         input.value = formatarMascaraTelefone(input.value);
         atualizarIndicadorTelefone(input.value);
         atualizarPreviewEtiqueta();
+      }
+
+      function aoDigitarCep(input) {
+        input.value = formatarMascaraCep(input.value);
+        const digitos = limparDigitos(input.value);
+        if (digitos.length === 8) {
+          consultarCepViaCep(digitos);
+        }
       }
 
       async function copiarCnpj() {
@@ -1103,30 +1434,35 @@
           "cfg_bairro",
           "cfg_cidade",
           "cfg_uf",
+          "cfg_ie",
+          "cfg_registro_inmetro",
+          "cfg_cep",
           "cfg_email_interno",
           "cfg_observacoes",
         ];
 
+        const btnBuscarReceita = document.getElementById("btnBuscarCnpjReceita");
         if (!podeEditarEmpresa) {
           camposEditaveis.forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.disabled = true;
           });
           if (btnSalvar) btnSalvar.disabled = true;
+          if (btnBuscarReceita) btnBuscarReceita.disabled = true;
           if (btnSelLogo) btnSelLogo.classList.add("hidden");
           if (btnRemLogo) btnRemLogo.classList.add("hidden");
           if (badge) {
             badge.textContent = "Modo leitura (RLS)";
-            badge.className = "px-3 py-1.5 rounded-full text-[11px] font-bold border bg-slate-800/80 text-slate-300 border-white/15";
+            badge.className = "px-3 py-1 rounded-full text-[11px] font-bold border bg-slate-800/80 text-slate-300 border-white/15";
             badge.classList.remove("hidden");
           }
           if (aviso) {
             aviso.textContent = "Somente perfis Gestor, Gerente ou Admin podem alterar os dados desta empresa.";
-            aviso.className = "text-xs text-amber-400 font-semibold";
+            aviso.className = "text-[11px] text-amber-400 font-semibold";
           }
         } else if (badge) {
           badge.textContent = `Edição autorizada (${user?.nivel_permissao || "Gestor"})`;
-          badge.className = "px-3 py-1.5 rounded-full text-[11px] font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+          badge.className = "px-3 py-1 rounded-full text-[11px] font-bold border bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
           badge.classList.remove("hidden");
         }
       }
@@ -1176,8 +1512,14 @@
             document.getElementById("cfg_bairro").value = data.bairro || "";
             document.getElementById("cfg_cidade").value = cidadeVal;
             document.getElementById("cfg_uf").value = ufVal;
+            document.getElementById("cfg_ie").value = data.ie || data.inscricao_estadual || "";
+            document.getElementById("cfg_registro_inmetro").value = data.registro_inmetro || data.registro || "";
+            document.getElementById("cfg_cep").value = formatarMascaraCep(data.cep || "");
             document.getElementById("cfg_email_interno").value = data.email_interno || "";
             document.getElementById("cfg_observacoes").value = data.observacoes_internas || "";
+
+            ultimoCnpjConsultado = limparDigitos(data.cnpj || "");
+            ultimoCepConsultado = limparDigitos(data.cep || "");
 
             atualizarIndicadorCnpj(document.getElementById("cfg_cnpj").value);
             atualizarIndicadorTelefone(document.getElementById("cfg_fone").value);
@@ -1297,6 +1639,11 @@
           const bairroVal = document.getElementById("cfg_bairro").value.trim();
           const cidadeVal = document.getElementById("cfg_cidade").value.trim();
           const ufVal = String(document.getElementById("cfg_uf").value || "").trim().toUpperCase();
+          const ieVal = document.getElementById("cfg_ie").value.trim();
+          const regInmetroVal = document.getElementById("cfg_registro_inmetro").value.trim();
+          const cepInput = document.getElementById("cfg_cep");
+          const cepVal = formatarMascaraCep(cepInput?.value || "");
+          if (cepInput) cepInput.value = cepVal;
           const emailInternoVal = document.getElementById("cfg_email_interno").value.trim();
           const observacoesVal = document.getElementById("cfg_observacoes").value.trim();
 
@@ -1311,6 +1658,13 @@
           if (foneDigitos && (foneDigitos.length < 10 || foneDigitos.length > 11)) {
             mostrarAlerta("Telefone inválido. Informe DDD + 8 ou 9 dígitos.", "erro");
             foneInput.focus();
+            return;
+          }
+
+          const cepDigitos = limparDigitos(cepVal);
+          if (cepDigitos && cepDigitos.length !== 8) {
+            mostrarAlerta("CEP inválido. Informe 8 dígitos.", "erro");
+            cepInput?.focus();
             return;
           }
 
@@ -1333,6 +1687,9 @@
             bairro: bairroVal || null,
             cidade: cidadeVal || null,
             uf: ufVal || null,
+            ie: ieVal || null,
+            registro_inmetro: regInmetroVal || null,
+            cep: cepVal || null,
             telefone: foneVal || null,
             logo: logoBase64Temp || null,
             email_interno: emailInternoVal || null,

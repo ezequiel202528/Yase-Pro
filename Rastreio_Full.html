@@ -905,15 +905,16 @@
         <!-- COLUNA ESQUERDA -->
         <div style="display: flex; flex-direction: column; justify-content: space-between; flex: 1; padding-right: 6px; box-sizing: border-box;">
             
-            <!-- Cabeçalho: Logo + Dados da Empresa -->
+            <!-- Cabeçalho: Logo/Marca + Dados da Empresa (mapeamento estrito) -->
             <div style="display: flex; align-items: center; border-bottom: 1.5px solid black; padding-bottom: 2px; margin-bottom: 2px;">
-                <div style="width: 20mm; height: 9mm; display: flex; align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0;">
+                <div id="etiqueta_brand_box" style="width: 20mm; height: 9mm; display: flex; align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0; overflow: hidden;">
                     <img id="logo_central_etiqueta" src="" alt="Logo" style="max-width: 20mm; max-height: 9mm; object-fit: contain; display: none; mix-blend-mode: multiply;">
+                    <span id="logo_fallback_etiqueta" style="font-size: 6.5px; font-weight: 900; line-height: 1.05; text-transform: uppercase; text-align: center; word-break: break-word; color: #000; display: none;"></span>
                 </div>
-                <div style="text-align: left; flex: 1; overflow: hidden;">
-                    <div id="etiqueta_empresa_nome" style="font-size: 8px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">NOME DA EMPRESA LTDA</div>
-                    <div id="etiqueta_empresa_endereco" style="font-size: 5.5px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">ENDEREÇO COMPLETO - CIDADE/UF</div>
-                    <div style="font-size: 5.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">CNPJ: <span id="etiqueta_empresa_cnpj">00.000.000/0000-00</span> | Tel: <span id="etiqueta_empresa_fone">(00) 0000-0000</span></div>
+                <div style="text-align: left; flex: 1; min-width: 0; overflow: hidden;">
+                    <div id="etiqueta_empresa_nome" style="font-size: 8px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">EMPRESA</div>
+                    <div id="etiqueta_empresa_endereco" style="font-size: 5.5px; font-weight: bold; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+                    <div id="etiqueta_empresa_contato" style="font-size: 5.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
                 </div>
             </div>
 

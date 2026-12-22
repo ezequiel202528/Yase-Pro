@@ -267,18 +267,67 @@ window.sincronizarQtdLote = function (valor) {
 };
 
 // ==========================================
+// ==========================================
 // BUSCA DE EMPRESA (LOGO & DADOS DINÂMICOS POR CNPJ)
 // ==========================================
 
+function formatarCnpjEtiqueta(valor) {
+  const digits = String(valor || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length !== 14) return String(valor || "").trim();
+  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+}
+
+function formatarTelefoneEtiqueta(valor) {
+  const digits = String(valor || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) {
+    return digits.replace(/^(\d{2})(\d{4})(\d{4})$/, "($1) $2-$3");
+  }
+  if (digits.length === 11) {
+    return digits.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
+  }
+  return String(valor || "").trim();
+}
+
+function montarEnderecoEmpresaEtiqueta(empData) {
+  if (!empData) return "";
+  const ruaNum = String(empData.endereco || "").trim();
+  const bairro = String(empData.bairro || "").trim();
+  let cidade = String(empData.cidade || empData.cidade_uf || "").trim();
+  let uf = String(empData.uf || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 2);
+
+  if (!uf && cidade) {
+    const matchLegacy = cidade.match(/^(.*?)\s*(?:\/|-)\s*([A-Za-z]{2})$/);
+    if (matchLegacy) {
+      cidade = matchLegacy[1].trim();
+      uf = matchLegacy[2].toUpperCase();
+    }
+  }
+
+  let parteRuaBairro = ruaNum;
+  if (ruaNum && bairro) {
+    const jaTerminaComBairro = ruaNum.toLowerCase().endsWith(bairro.toLowerCase());
+    parteRuaBairro = jaTerminaComBairro ? ruaNum : `${ruaNum}, ${bairro}`;
+  } else if (!ruaNum && bairro) {
+    parteRuaBairro = bairro;
+  }
+
+  const parteCidadeUf = [cidade, uf].filter(Boolean).join("/");
+  return [parteRuaBairro, parteCidadeUf].filter(Boolean).join(" | ").toUpperCase();
+}
+
 async function buscarDadosEmpresaSupabase() {
-  const dadosEmpresa = {
-    nome: "NOME DA EMPRESA LTDA",
-    endereco: "ENDEREÇO COMPLETO",
-    cidade: "CIDADE/UF",
-    cnpj: "00.000.000/0000-00",
-    fone: "(00) 0000-0000",
-    logo: "",
-  };
+  let nomeFantasia = "";
+  let razaoSocial = "";
+  let endereco = "";
+  let cnpj = "";
+  let fone = "";
+  let logo = "";
 
   try {
     const sb = obterSupabaseEtiquetas();
@@ -292,33 +341,39 @@ async function buscarDadosEmpresaSupabase() {
         .maybeSingle();
 
       if (!error && empData) {
-        dadosEmpresa.nome = empData.nome_fantasia || empData.razao_social || dadosEmpresa.nome;
-        dadosEmpresa.endereco = empData.endereco || dadosEmpresa.endereco;
-        dadosEmpresa.cidade = empData.cidade || empData.cidade_uf || dadosEmpresa.cidade;
-        dadosEmpresa.cnpj = empData.cnpj || dadosEmpresa.cnpj;
-        dadosEmpresa.fone = empData.telefone || dadosEmpresa.fone;
-        dadosEmpresa.logo = empData.logo || empData.logo_url || "";
+        nomeFantasia = String(empData.nome_fantasia || "").trim();
+        razaoSocial = String(empData.razao_social || empData.nome_fantasia || "").trim();
+        endereco = montarEnderecoEmpresaEtiqueta(empData);
+        cnpj = formatarCnpjEtiqueta(empData.cnpj || "");
+        fone = formatarTelefoneEtiqueta(empData.telefone || "");
+        logo = String(empData.logo || empData.logo_url || "").trim();
       }
     }
   } catch (err) {
     console.error("Erro ao buscar dados da empresa no Supabase:", err);
   }
 
-  if (dadosEmpresa.nome === "NOME DA EMPRESA LTDA") {
-    dadosEmpresa.nome = window.sessionStorage.getItem("nome_empresa") || dadosEmpresa.nome;
-    dadosEmpresa.cnpj = window.sessionStorage.getItem("user_cnpj") || dadosEmpresa.cnpj;
+  if (!razaoSocial && !nomeFantasia) {
+    const nomeSessao = String(window.sessionStorage.getItem("nome_empresa") || "").trim();
+    nomeFantasia = nomeSessao;
+    razaoSocial = nomeSessao || "EMPRESA";
+  }
+  if (!cnpj) {
+    cnpj = formatarCnpjEtiqueta(window.sessionStorage.getItem("user_cnpj") || "");
   }
 
-  const enderecoFinal = dadosEmpresa.cidade
-    ? `${dadosEmpresa.endereco} - ${dadosEmpresa.cidade}`
-    : dadosEmpresa.endereco;
+  const linhaContato = [cnpj ? `CNPJ: ${cnpj}` : "", fone ? `Tel: ${fone}` : ""]
+    .filter(Boolean)
+    .join(" | ");
 
   return {
-    nome: dadosEmpresa.nome,
-    endereco: enderecoFinal,
-    cnpj: dadosEmpresa.cnpj,
-    fone: dadosEmpresa.fone,
-    logo: dadosEmpresa.logo,
+    nomeFantasia,
+    razaoSocial: razaoSocial || nomeFantasia || "EMPRESA",
+    endereco,
+    cnpj,
+    fone,
+    linhaContato,
+    logo,
   };
 }
 
@@ -341,10 +396,29 @@ async function prepararModalEtiqueta(dados) {
 
   const emp = await buscarDadosEmpresaSupabase();
 
-  setElementText("etiqueta_empresa_nome", emp.nome);
-  setElementText("etiqueta_empresa_endereco", emp.endereco);
-  setElementText("etiqueta_empresa_cnpj", emp.cnpj);
-  setElementText("etiqueta_empresa_fone", emp.fone);
+  setElementText("etiqueta_empresa_nome", emp.razaoSocial);
+
+  const enderecoEl = document.getElementById("etiqueta_empresa_endereco");
+  if (enderecoEl) {
+    if (emp.endereco) {
+      enderecoEl.innerText = emp.endereco;
+      enderecoEl.style.display = "block";
+    } else {
+      enderecoEl.innerText = "";
+      enderecoEl.style.display = "none";
+    }
+  }
+
+  const contatoEl = document.getElementById("etiqueta_empresa_contato");
+  if (contatoEl) {
+    if (emp.linhaContato) {
+      contatoEl.innerText = emp.linhaContato;
+      contatoEl.style.display = "block";
+    } else {
+      contatoEl.innerText = "";
+      contatoEl.style.display = "none";
+    }
+  }
 
   const nivel = dados.nivel_manutencao ?? dados.nivel ?? 2;
   setElementText("etiqueta_val_manut", formatarValidadeManutencao(dados.prox_recarga));
@@ -374,12 +448,25 @@ async function prepararModalEtiqueta(dados) {
   }
   setElementText("barcode_text_manual", codigoBarrasReal);
 
+  const brandBox = document.getElementById("etiqueta_brand_box");
   const imgLogoCentral = document.getElementById("logo_central_etiqueta");
+  const fallbackLogo = document.getElementById("logo_fallback_etiqueta");
+
   if (emp.logo && imgLogoCentral) {
     imgLogoCentral.src = emp.logo;
+    imgLogoCentral.alt = emp.nomeFantasia || emp.razaoSocial || "Logo";
     imgLogoCentral.style.display = "block";
-  } else if (imgLogoCentral) {
-    imgLogoCentral.style.display = "none";
+    if (fallbackLogo) fallbackLogo.style.display = "none";
+    if (brandBox) brandBox.style.display = "flex";
+  } else if (emp.nomeFantasia && fallbackLogo) {
+    if (imgLogoCentral) imgLogoCentral.style.display = "none";
+    fallbackLogo.innerText = emp.nomeFantasia;
+    fallbackLogo.style.display = "block";
+    if (brandBox) brandBox.style.display = "flex";
+  } else {
+    if (imgLogoCentral) imgLogoCentral.style.display = "none";
+    if (fallbackLogo) fallbackLogo.style.display = "none";
+    if (brandBox) brandBox.style.display = "none";
   }
 
   const modalEtiqueta = document.getElementById("modalEtiqueta");
@@ -407,18 +494,34 @@ function montarHtmlEtiqueta(dados, emp, svgId) {
   const seloFmt = formatarSeloEtiqueta(dados);
   const codigoBarras = formatarCodigoBarras(dados);
 
+  const blocoMarcaHtml = emp.logo
+    ? `<div style="width: 20mm; height: 9mm; display: flex; align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0; overflow: hidden;">
+        <img src="${escaparHtml(emp.logo)}" alt="${escaparHtml(emp.nomeFantasia || emp.razaoSocial || "Logo")}" style="max-width: 20mm; max-height: 9mm; object-fit: contain; display: block;" />
+      </div>`
+    : emp.nomeFantasia
+      ? `<div style="width: 20mm; height: 9mm; display: flex; align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0; overflow: hidden;">
+          <span style="font-size: 6.5px; font-weight: 900; line-height: 1.05; text-transform: uppercase; text-align: center; word-break: break-word; color: #000;">${escaparHtml(emp.nomeFantasia)}</span>
+        </div>`
+      : "";
+
+  const enderecoHtml = emp.endereco
+    ? `<div style="font-size: 5.5px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(emp.endereco)}</div>`
+    : "";
+
+  const contatoHtml = emp.linhaContato
+    ? `<div style="font-size: 5.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(emp.linhaContato)}</div>`
+    : "";
+
   return `
     <div class="etiqueta-pagina" style="width: 100mm; height: 50mm; border: 1.5px solid #000; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; box-sizing: border-box; overflow: hidden;">
       <div style="display: flex; justify-content: space-between; align-items: stretch; flex: 1; overflow: hidden;">
         <div style="display: flex; flex-direction: column; justify-content: space-between; flex: 1; padding-right: 6px; box-sizing: border-box; min-width: 0;">
           <div style="display: flex; align-items: center; border-bottom: 1.5px solid #000; padding-bottom: 2px; margin-bottom: 2px;">
-            <div style="width: 20mm; height: 9mm; display: flex; align-items: center; justify-content: center; margin-right: 4px; flex-shrink: 0;">
-              ${emp.logo ? `<img src="${escaparHtml(emp.logo)}" alt="Logo" style="max-width: 20mm; max-height: 9mm; object-fit: contain; display: block;" />` : ""}
-            </div>
+            ${blocoMarcaHtml}
             <div style="text-align: left; flex: 1; min-width: 0; overflow: hidden;">
-              <div style="font-size: 8px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(emp.nome)}</div>
-              <div style="font-size: 5.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(emp.endereco)}</div>
-              <div style="font-size: 5.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">CNPJ: ${escaparHtml(emp.cnpj)} | Tel: ${escaparHtml(emp.fone)}</div>
+              <div style="font-size: 8px; font-weight: 900; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escaparHtml(emp.razaoSocial)}</div>
+              ${enderecoHtml}
+              ${contatoHtml}
             </div>
           </div>
 

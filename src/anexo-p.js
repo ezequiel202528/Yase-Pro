@@ -1,3 +1,9 @@
+import {
+  aplicarParametrosFormularioO,
+  coletarParametrosFormularioO,
+  construirHtmlAnexoO,
+} from "./anexo-o.js";
+
 const sb = window.YaseSession?.createSupabaseClient
   ? window.YaseSession.createSupabaseClient("unit")
   : window.supabase.createClient(
@@ -483,7 +489,14 @@ function renderLinhasGrupo(linhas, opcoes = {}) {
   };
 }
 
-function montarCabecalhoDocumentoHTML(empresa) {
+function montarCabecalhoDocumentoHTML(
+  empresa,
+  {
+    anexoTitulo = "ANEXO P",
+    anexoSubtitulo = "REGULAMENTO DE<br>AVALIAÇÃO DA<br>CONFORMIDADE",
+    tituloPrincipal = "RELATÓRIO MENSAL DE SERVIÇOS<br>REALIZADOS RESUMO",
+  } = {},
+) {
   const logoHtml = empresa?.logo
     ? `<img src="${escaparHtml(empresa.logo)}" alt="Logo da Empresa" class="header-logo" />`
     : `<div class="header-logo-fallback">${escaparHtml(empresa?.nome_fantasia || "EMPRESA")}</div>`;
@@ -493,11 +506,11 @@ function montarCabecalhoDocumentoHTML(empresa) {
       <tr>
         <td class="hdr-logo-cell">${logoHtml}</td>
         <td class="hdr-anexo-cell">
-          <div class="hdr-anexo-title">ANEXO P</div>
-          <div class="hdr-anexo-sub">REGULAMENTO DE<br>AVALIAÇÃO DA<br>CONFORMIDADE</div>
+          <div class="hdr-anexo-title">${anexoTitulo}</div>
+          <div class="hdr-anexo-sub">${anexoSubtitulo}</div>
         </td>
         <td class="hdr-main-cell">
-          <div class="hdr-main-title">RELATÓRIO MENSAL DE SERVIÇOS<br>REALIZADOS RESUMO</div>
+          <div class="hdr-main-title">${tituloPrincipal}</div>
         </td>
       </tr>
     </table>
@@ -1195,6 +1208,88 @@ function construirHtmlAnexoP({
 </html>`;
 }
 
+async function carregarEscopoRelatorioAnexo(params) {
+  const [empresaRes, osRes, remessasRes, todosItens] = await Promise.all([
+    sb.from("empresas").select("*").eq("id", empresaIdAtiva).maybeSingle(),
+    sb.from("ordens_servico").select("*").eq("empresa_id", empresaIdAtiva),
+    sb
+      .from("rem_essas")
+      .select("*")
+      .eq("empresa_id", empresaIdAtiva)
+      .order("data_rec", { ascending: false }),
+    buscarTodosItensEmpresa(empresaIdAtiva),
+  ]);
+
+  if (empresaRes.error) throw empresaRes.error;
+  if (osRes.error) throw osRes.error;
+  if (remessasRes.error) throw remessasRes.error;
+
+  const empresa = empresaRes.data || dadosEmpresaCache || {};
+  const ordensMap = new Map(
+    (osRes.data || []).map((os) => [String(os.numero_os ?? "").trim(), os]),
+  );
+  const remessas = remessasRes.data || [];
+
+  const seloDeNum = params.seloDe ? Number.parseInt(params.seloDe.replace(/\D/g, ""), 10) : null;
+  const seloAteNum = params.seloAte ? Number.parseInt(params.seloAte.replace(/\D/g, ""), 10) : null;
+
+  const filtrarPorEscopo = (item) => {
+    const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
+    const dataItem = obterDataReferenciaItem(item, osHeader, params.filtroPor);
+
+    if (params.filtroPor === "numero_selo" && (seloDeNum !== null || seloAteNum !== null)) {
+      const numSelo = extrairNumeroSelo(item);
+      if (numSelo === null) return false;
+      if (seloDeNum !== null && numSelo < seloDeNum) return false;
+      if (seloAteNum !== null && numSelo > seloAteNum) return false;
+      return true;
+    }
+
+    if (params.dataDe && (!dataItem || dataItem < params.dataDe)) return false;
+    if (params.dataAte && (!dataItem || dataItem > params.dataAte)) return false;
+    return true;
+  };
+
+  const itensNoEscopo = todosItens.filter(filtrarPorEscopo);
+  const itensInutilizados = todosItens.filter(
+    (item) => ehItemInutilizado(item) && filtrarPorEscopo(item),
+  );
+
+  const itensValidados = itensNoEscopo.filter((item) => {
+    const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
+    return !deveExcluirDoAnexoP(item, osHeader);
+  });
+
+  const osLista = Array.from(
+    new Set(
+      itensValidados
+        .map((i) => String(i.os_number ?? "").trim())
+        .filter(Boolean),
+    ),
+  ).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+
+  const selosNumericos = itensValidados
+    .map(extrairNumeroSelo)
+    .filter((n) => n !== null)
+    .sort((a, b) => a - b);
+
+  const menorSeloPeriodo = selosNumericos.length ? selosNumericos[0] : null;
+  const maiorSeloPeriodo = selosNumericos.length
+    ? selosNumericos[selosNumericos.length - 1]
+    : null;
+
+  return {
+    empresa,
+    ordensMap,
+    remessas,
+    itensValidados,
+    itensInutilizados,
+    osLista,
+    menorSeloPeriodo,
+    maiorSeloPeriodo,
+  };
+}
+
 async function gerarAnexoP() {
   const btn = document.getElementById("btnGerarAnexoP");
   if (!empresaIdAtiva) {
@@ -1225,99 +1320,17 @@ async function gerarAnexoP() {
 
   try {
     salvarParametrosGravados(true);
-
-    const [empresaRes, osRes, remessasRes, todosItens] = await Promise.all([
-      sb.from("empresas").select("*").eq("id", empresaIdAtiva).maybeSingle(),
-      sb.from("ordens_servico").select("*").eq("empresa_id", empresaIdAtiva),
-      sb
-        .from("rem_essas")
-        .select("*")
-        .eq("empresa_id", empresaIdAtiva)
-        .order("data_rec", { ascending: false }),
-      buscarTodosItensEmpresa(empresaIdAtiva),
-    ]);
-
-    if (empresaRes.error) throw empresaRes.error;
-    if (osRes.error) throw osRes.error;
-    if (remessasRes.error) throw remessasRes.error;
-
-    const empresa = empresaRes.data || dadosEmpresaCache || {};
-    const ordensMap = new Map(
-      (osRes.data || []).map((os) => [String(os.numero_os ?? "").trim(), os]),
-    );
-    const remessas = remessasRes.data || [];
-
-    const seloDeNum = params.seloDe ? Number.parseInt(params.seloDe.replace(/\D/g, ""), 10) : null;
-    const seloAteNum = params.seloAte ? Number.parseInt(params.seloAte.replace(/\D/g, ""), 10) : null;
-
-    const itensNoEscopo = todosItens.filter((item) => {
-      const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
-      const dataItem = obterDataReferenciaItem(item, osHeader, params.filtroPor);
-
-      if (params.filtroPor === "numero_selo" && (seloDeNum !== null || seloAteNum !== null)) {
-        const numSelo = extrairNumeroSelo(item);
-        if (numSelo === null) return false;
-        if (seloDeNum !== null && numSelo < seloDeNum) return false;
-        if (seloAteNum !== null && numSelo > seloAteNum) return false;
-        return true;
-      }
-
-      if (params.dataDe && (!dataItem || dataItem < params.dataDe)) return false;
-      if (params.dataAte && (!dataItem || dataItem > params.dataAte)) return false;
-      return true;
-    });
-
-    // Selos inutilizados sempre calculados com base no filtro/período selecionado
-    const itensInutilizados = todosItens.filter((item) => {
-      if (!ehItemInutilizado(item)) return false;
-      const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
-      const dataItem = obterDataReferenciaItem(item, osHeader, params.filtroPor);
-
-      if (params.filtroPor === "numero_selo" && (seloDeNum !== null || seloAteNum !== null)) {
-        const numSelo = extrairNumeroSelo(item);
-        if (numSelo === null) return false;
-        if (seloDeNum !== null && numSelo < seloDeNum) return false;
-        if (seloAteNum !== null && numSelo > seloAteNum) return false;
-        return true;
-      }
-
-      if (params.dataDe && (!dataItem || dataItem < params.dataDe)) return false;
-      if (params.dataAte && (!dataItem || dataItem > params.dataAte)) return false;
-      return true;
-    });
-
-    const itensValidados = itensNoEscopo.filter((item) => {
-      const osHeader = ordensMap.get(String(item.os_number ?? "").trim());
-      return !deveExcluirDoAnexoP(item, osHeader);
-    });
-
-    const osLista = Array.from(
-      new Set(
-        itensValidados
-          .map((i) => String(i.os_number ?? "").trim())
-          .filter(Boolean),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
-
-    const selosNumericos = itensValidados
-      .map(extrairNumeroSelo)
-      .filter((n) => n !== null)
-      .sort((a, b) => a - b);
-
-    const menorSeloPeriodo = selosNumericos.length ? selosNumericos[0] : null;
-    const maiorSeloPeriodo = selosNumericos.length
-      ? selosNumericos[selosNumericos.length - 1]
-      : null;
+    const escopo = await carregarEscopoRelatorioAnexo(params);
 
     const htmlRelatorio = construirHtmlAnexoP({
-      empresa,
+      empresa: escopo.empresa,
       params,
-      itensValidados,
-      itensInutilizados,
-      osLista,
-      remessas,
-      menorSeloPeriodo,
-      maiorSeloPeriodo,
+      itensValidados: escopo.itensValidados,
+      itensInutilizados: escopo.itensInutilizados,
+      osLista: escopo.osLista,
+      remessas: escopo.remessas,
+      menorSeloPeriodo: escopo.menorSeloPeriodo,
+      maiorSeloPeriodo: escopo.maiorSeloPeriodo,
     });
 
     janelaPdf.document.open();
@@ -1335,6 +1348,99 @@ async function gerarAnexoP() {
   }
 }
 
+function salvarParametrosGravadosO(silent = false) {
+  if (!empresaIdAtiva) return;
+  const params = coletarParametrosFormularioO();
+  localStorage.setItem(`yase_anexo_o_params_${empresaIdAtiva}`, JSON.stringify(params));
+  if (!silent) {
+    mostrarToast("Parâmetros do Anexo O gravados para esta empresa.");
+  }
+}
+
+function buscarParametrosGravadosO() {
+  if (!empresaIdAtiva) return;
+  const raw = localStorage.getItem(`yase_anexo_o_params_${empresaIdAtiva}`);
+  if (!raw) {
+    mostrarToast("Nenhum parâmetro gravado encontrado para o Anexo O.", "aviso");
+    return;
+  }
+  try {
+    const params = JSON.parse(raw);
+    aplicarParametrosFormularioO(params);
+    mostrarToast("Parâmetros do Anexo O carregados com sucesso!");
+  } catch {
+    mostrarToast("Não foi possível ler os parâmetros gravados.", "erro");
+  }
+}
+
+async function gerarAnexoO() {
+  const btn = document.getElementById("btnGerarAnexoO");
+  if (!empresaIdAtiva) {
+    mostrarToast("Empresa da sessão não identificada.", "erro");
+    return;
+  }
+
+  const params = coletarParametrosFormularioO();
+  if (params.dataDe && params.dataAte && params.dataDe > params.dataAte) {
+    mostrarToast("A data inicial não pode ser maior que a data final.", "erro");
+    return;
+  }
+
+  const janelaPdf = window.open("", "_blank");
+  if (!janelaPdf) {
+    mostrarToast("Permita a abertura de pop-ups no navegador para visualizar/salvar o PDF.", "aviso");
+    return;
+  }
+
+  janelaPdf.document.write(
+    "<p style='font-family:sans-serif;padding:24px;'>Gerando Anexo O...</p>",
+  );
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Gerando PDF...</span>';
+  }
+
+  try {
+    salvarParametrosGravadosO(true);
+    const escopo = await carregarEscopoRelatorioAnexo(params);
+
+    const htmlRelatorio = construirHtmlAnexoO({
+      empresa: escopo.empresa,
+      params,
+      itensValidados: escopo.itensValidados,
+      itensInutilizados: escopo.itensInutilizados,
+      remessas: escopo.remessas,
+      menorSeloPeriodo: escopo.menorSeloPeriodo,
+      maiorSeloPeriodo: escopo.maiorSeloPeriodo,
+      ordensMap: escopo.ordensMap,
+      helpers: {
+        escaparHtml,
+        formatarDataBR,
+        formatarCnpj,
+        extrairNumeroSelo,
+        classificarTipoAnexoP,
+        obterDataReferenciaItem,
+        normalizarDataDia,
+        montarCabecalhoDocumentoHTML,
+      },
+    });
+
+    janelaPdf.document.open();
+    janelaPdf.document.write(htmlRelatorio);
+    janelaPdf.document.close();
+  } catch (err) {
+    janelaPdf.close();
+    console.error("Erro ao gerar Anexo O:", err);
+    mostrarToast(err?.message || "Erro ao gerar o Anexo O.", "erro");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-file-pdf text-sm"></i><span>Anexo O</span>';
+    }
+  }
+}
+
 function alternarAside(abrir) {
   const aside = document.getElementById("menuAside");
   const backdrop = document.getElementById("backdropAside");
@@ -1343,8 +1449,29 @@ function alternarAside(abrir) {
   backdrop.classList.toggle("hidden", !abrir);
 }
 
-function abrirSaibaMais() {
+function abrirSaibaMais(tipo = "P") {
   const modal = document.getElementById("saibaMaisModal");
+  const titleEl = document.getElementById("saibaMaisTitle");
+  const bodyEl = document.getElementById("saibaMaisBody");
+
+  if (titleEl && bodyEl) {
+    if (tipo === "O") {
+      titleEl.textContent = "Relatório Anexo O - Inmetro";
+      bodyEl.innerHTML = `
+        <p>O <strong>Anexo O (Relatório Ordem de Serviço)</strong> consolida cada sequência contínua de selos utilizada por Ordem de Serviço no período, detalhando quantidades por tipo (<strong class="text-white">BC, ABC, CO2, AP e EM</strong>).</p>
+        <p>Quando há salto/descontinuidade na numeração sequencial entre blocos (ex.: selo pulado ou inutilizado), o campo <strong class="text-rose-400">Inicial</strong> da faixa seguinte é destacado em vermelho automaticamente para conferência.</p>
+        <p>Você pode digitar ou ajustar o <strong class="text-amber-400">Número da Nota Fiscal</strong> diretamente no relatório antes de imprimir/salvar em PDF.</p>
+      `;
+    } else {
+      titleEl.textContent = "Relatório Anexo P - Inmetro";
+      bodyEl.innerHTML = `
+        <p>O relatório consolida automaticamente todas as manutenções de Nível II e Nível III registradas para o CNPJ autenticado, agrupando por agente extintor e capacidade nominal.</p>
+        <p>A logomarca, razão social e CNPJ exibidos no cabeçalho do PDF são carregados diretamente do cadastro da sua unidade em <strong class="text-amber-400">Minha Empresa</strong>.</p>
+        <p>Extintores marcados como <strong class="text-white">Reprovado</strong>, <strong class="text-white">Novo</strong>, <strong class="text-white">Pesagem CO2</strong> ou <strong class="text-white">Inspeção</strong> não entram nos totais de manutenção; os itens <strong class="text-rose-300">Inutilizados</strong> são listados no campo de selos cancelados/inutilizados.</p>
+      `;
+    }
+  }
+
   if (modal) {
     modal.classList.remove("hidden");
     modal.classList.add("flex");
@@ -1364,6 +1491,7 @@ function switchTab(tab) {
   const btnO = document.getElementById("btnTabO");
   const contentP = document.getElementById("contentP");
   const contentO = document.getElementById("contentO");
+  const pageTitle = document.getElementById("headerTituloAnexo");
   if (!btnP || !btnO || !contentP || !contentO) return;
 
   if (tab === "P") {
@@ -1371,11 +1499,13 @@ function switchTab(tab) {
     btnO.className = "px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-slate-400 hover:text-white";
     contentP.classList.remove("hidden");
     contentO.classList.add("hidden");
+    if (pageTitle) pageTitle.innerHTML = 'Anexo P <span class="accent-text">Inmetro</span>';
   } else {
     btnO.className = "px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all bg-amber-500 text-slate-950 shadow-lg shadow-amber-500/20";
     btnP.className = "px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-slate-400 hover:text-white";
     contentO.classList.remove("hidden");
     contentP.classList.add("hidden");
+    if (pageTitle) pageTitle.innerHTML = 'Anexo O <span class="accent-text">Inmetro</span>';
   }
 }
 
@@ -1416,10 +1546,14 @@ function preencherDatasPadrao() {
   const fmt = (d) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-  const deEl = document.getElementById("dataDe");
-  const ateEl = document.getElementById("dataAte");
-  if (deEl && !deEl.value) deEl.value = fmt(primeiroDia);
-  if (ateEl && !ateEl.value) ateEl.value = fmt(hoje);
+  ["dataDe", "oDataDe"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && !el.value) el.value = fmt(primeiroDia);
+  });
+  ["dataAte", "oDataAte"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && !el.value) el.value = fmt(hoje);
+  });
 }
 
 async function carregarIdentidadeEmpresa(empresaId) {
@@ -1483,3 +1617,6 @@ window.switchTab = switchTab;
 window.gerarAnexoP = gerarAnexoP;
 window.buscarParametrosGravados = buscarParametrosGravados;
 window.salvarParametrosGravados = salvarParametrosGravados;
+window.gerarAnexoO = gerarAnexoO;
+window.buscarParametrosGravadosO = buscarParametrosGravadosO;
+window.salvarParametrosGravadosO = salvarParametrosGravadosO;

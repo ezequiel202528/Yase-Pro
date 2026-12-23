@@ -304,7 +304,7 @@
               <i id="unidadeHeaderLogoFallback" class="fa-solid fa-file-shield text-amber-400 text-lg"></i>
             </div>
             <div>
-              <h1 class="text-lg md:text-xl font-black tracking-tight text-white">
+              <h1 id="headerTituloAnexo" class="text-lg md:text-xl font-black tracking-tight text-white">
                 Anexo P <span class="accent-text">Inmetro</span>
               </h1>
               <p class="text-[11px] text-slate-400 font-semibold">
@@ -523,20 +523,216 @@
         </section>
       </div>
 
-      <!-- ABA ANEXO O -->
-      <div id="contentO" class="hidden glass-card space-y-4">
-        <div class="flex items-center justify-between border-b border-white/10 pb-3">
-          <div>
-            <p class="label-mini accent-text !mb-1">Relatório Complementar</p>
-            <h2 class="text-lg font-black text-white">Anexo O</h2>
+      <!-- CONTEÚDO ANEXO O (IGUAL AO MENU DE REFERÊNCIA CADEX068 NA ESTÉTICA YASE PRO) -->
+      <div id="contentO" class="hidden space-y-5">
+        <!-- CARD AVISO ANEXO O -->
+        <section class="glass-card border-amber-500/30 bg-amber-950/15 !p-5" aria-label="Aviso de regras do Anexo O">
+          <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div class="space-y-2.5 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-black uppercase tracking-widest">
+                  <i class="fa-solid fa-triangle-exclamation"></i> AVISO
+                </span>
+                <span class="text-xs font-bold text-slate-200">
+                  Este relatório não mostra cilindros na seguinte situação:
+                </span>
+              </div>
+
+              <ol class="space-y-1 text-xs font-bold text-amber-300/95 pl-1">
+                <li>1 - EXTINTORES REPROVADOS</li>
+                <li>2 - EXTINTORES NOVOS</li>
+                <li class="leading-relaxed">
+                  3 - SERVIÇO DE PESAGEM CO2 -
+                  <span class="font-medium text-slate-300">
+                    Quando o serviço realizado na abertura da OS é marcado como Pesagem CO2. O Serviço não é caracterizado como Manutenção, Recarga ou Reteste, é apenas uma pesagem realizado na empresa e não necessita de Selo do Inmetro
+                  </span>
+                </li>
+                <li>4 - SERVIÇO DE INSPEÇÃO</li>
+              </ol>
+
+              <p class="text-[11px] font-bold text-slate-200 leading-relaxed pt-1">
+                Inclusão do número da NF, poderá ser feita no próprio relatório. Outras alterações deverão ser realizadas na Ordem de Serviço e este relatório deverá ser gerado novamente.
+              </p>
+
+              <p class="text-[11px] font-bold text-slate-300">
+                A soma dos selos <span class="text-amber-400">INUTILIZADOS</span> é feita automaticamente com base nos selos INUTILIZADOS no período selecionado.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onclick="abrirSaibaMais('O')"
+              class="shrink-0 self-start flex flex-col items-center justify-center gap-1.5 px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 hover:border-amber-500/40 hover:text-amber-400 transition cursor-pointer"
+              title="Saiba mais sobre o Anexo O"
+            >
+              <i class="fa-solid fa-circle-play text-rose-500 text-xl"></i>
+              <span class="text-[10px] font-black uppercase tracking-wider">Saiba Mais</span>
+            </button>
           </div>
-          <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black uppercase">
-            Em preparação
-          </span>
-        </div>
-        <p class="text-xs text-slate-300 leading-relaxed">
-          O gerador oficial do <strong class="text-white">Anexo P</strong> já está ativo com a logo e os dados da unidade selecionada. Utilize a aba <strong class="text-amber-400">Anexo P</strong> para gerar o PDF mensal.
-        </p>
+        </section>
+
+        <!-- GRID DOS 3 BLOCOS DE FILTROS DO ANEXO O -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="Filtros do Anexo O">
+          <!-- BLOCO 1: FILTRO POR -->
+          <div class="glass-card !p-5 space-y-3">
+            <h2 class="label-mini accent-text !mb-3">
+              <i class="fa-solid fa-filter mr-1.5"></i>Filtro por
+            </h2>
+            <div class="space-y-2 text-xs font-bold text-slate-200">
+              <label class="option-row">
+                <input type="radio" name="filtroPorO" value="data_encerramento" />
+                <span>Data Encerramento</span>
+              </label>
+              <label class="option-row">
+                <input type="radio" name="filtroPorO" value="numero_selo" checked />
+                <span>Número de Selo</span>
+              </label>
+              <label class="option-row">
+                <input type="radio" name="filtroPorO" value="data_selagem" />
+                <span>Data Selagem</span>
+              </label>
+              <label class="option-row">
+                <input type="radio" name="filtroPorO" value="data_selagem_casa_moeda" />
+                <span>Data Selagem (Casa da Moeda)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- BLOCO 2: NÚMERO DE SELO -->
+          <div class="glass-card !p-5 flex flex-col justify-between space-y-4">
+            <div>
+              <h2 class="label-mini accent-text !mb-3">
+                <i class="fa-solid fa-hashtag mr-1.5"></i>Número de Selo
+              </h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="oSeloDe" class="label-mini">De</label>
+                  <input type="number" id="oSeloDe" class="input-field" placeholder="Ex: 7439" />
+                </div>
+                <div>
+                  <label for="oSeloAte" class="label-mini">Até</label>
+                  <input type="number" id="oSeloAte" class="input-field" placeholder="Ex: 9285" />
+                </div>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-400 leading-relaxed">
+              Preencha para filtrar por faixa numérica quando <strong class="text-slate-200">Número de Selo</strong> estiver marcado.
+            </p>
+          </div>
+
+          <!-- BLOCO 3: PERÍODO DO RELATÓRIO -->
+          <div class="glass-card !p-5 flex flex-col justify-between space-y-3">
+            <div>
+              <h2 class="label-mini accent-text !mb-3">
+                <i class="fa-solid fa-calendar-days mr-1.5"></i>Período do relatório:
+              </h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="oDataDe" class="label-mini">De</label>
+                  <input type="date" id="oDataDe" class="input-field" />
+                </div>
+                <div>
+                  <label for="oDataAte" class="label-mini">Até</label>
+                  <input type="date" id="oDataAte" class="input-field" />
+                </div>
+              </div>
+            </div>
+            <div>
+              <label for="oRegistroInmetro" class="label-mini">Registro DCF Nº (Opcional)</label>
+              <input type="text" id="oRegistroInmetro" class="input-field !py-2 !text-xs" placeholder="Ex: 001607/2013" />
+            </div>
+          </div>
+        </section>
+
+        <!-- BLOCO VALORES PARA IMPRESSÃO (3 LINHAS DE INICIAL / FINAL) -->
+        <section class="glass-card !p-5 space-y-4" aria-label="Valores para Impressão">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="label-mini accent-text !mb-0">
+              <i class="fa-solid fa-list-ol mr-1.5"></i>Valores para Impressão
+            </h2>
+            <span class="text-[10px] text-slate-400">
+              Se deixar em branco, o 1º lote e o estoque serão calculados automaticamente pelos selos do período e remessa ativa.
+            </span>
+          </div>
+
+          <div class="space-y-3">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center bg-slate-950/40 border border-white/5 rounded-2xl p-3">
+              <label class="lg:col-span-6 text-xs font-bold text-slate-200">
+                Numeração sequencial do 1º lote usado no período
+              </label>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Inicial</span>
+                <input type="number" id="oLote1Inicial" class="input-field !py-2" placeholder="Ex: 7439" />
+              </div>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Final</span>
+                <input type="number" id="oLote1Final" class="input-field !py-2" placeholder="Ex: 9285" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center bg-slate-950/40 border border-white/5 rounded-2xl p-3">
+              <label class="lg:col-span-6 text-xs font-bold text-slate-200">
+                Numeração sequencial do 2º lote se utilizado no período
+              </label>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Inicial</span>
+                <input type="number" id="oLote2Inicial" class="input-field !py-2" placeholder="Opcional" />
+              </div>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Final</span>
+                <input type="number" id="oLote2Final" class="input-field !py-2" placeholder="Opcional" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center bg-slate-950/40 border border-white/5 rounded-2xl p-3">
+              <label class="lg:col-span-6 text-xs font-bold text-slate-200">
+                Numeração sequencial de Selos em estoque
+              </label>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Inicial</span>
+                <input type="number" id="oEstoqueInicial" class="input-field !py-2" placeholder="Ex: 9286" />
+              </div>
+              <div class="lg:col-span-3 flex items-center gap-2">
+                <span class="text-[10px] font-black uppercase text-slate-400 w-12 shrink-0">Final</span>
+                <input type="number" id="oEstoqueFinal" class="input-field !py-2" placeholder="Ex: 10000" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- BARRA DE AÇÕES ANEXO O -->
+        <section class="glass-card !p-4 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onclick="buscarParametrosGravadosO()"
+              class="px-5 py-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/10 hover:border-amber-500/30 text-xs font-black uppercase tracking-wider text-slate-200 flex items-center gap-2 transition cursor-pointer"
+            >
+              <i class="fa-solid fa-clock-rotate-left text-amber-400"></i>
+              <span>Buscar Parâmetros Gravados</span>
+            </button>
+
+            <button
+              type="button"
+              onclick="salvarParametrosGravadosO(false)"
+              class="px-4 py-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 border border-white/10 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-white flex items-center gap-2 transition cursor-pointer"
+              title="Salvar os filtros atuais do Anexo O para este CNPJ"
+            >
+              <i class="fa-solid fa-bookmark"></i>
+              <span>Gravar Parâmetros</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            id="btnGerarAnexoO"
+            onclick="gerarAnexoO()"
+            class="px-8 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-widest shadow-xl shadow-amber-500/20 flex items-center gap-2.5 transition cursor-pointer"
+          >
+            <i class="fa-solid fa-file-pdf text-sm"></i>
+            <span>Anexo O</span>
+          </button>
+        </section>
       </div>
     </main>
 
@@ -558,7 +754,7 @@
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
-        <div class="space-y-3 text-xs leading-relaxed text-slate-300">
+        <div id="saibaMaisBody" class="space-y-3 text-xs leading-relaxed text-slate-300">
           <p>O relatório consolida automaticamente todas as manutenções de Nível II e Nível III registradas para o CNPJ autenticado, agrupando por agente extintor e capacidade nominal.</p>
           <p>A logomarca, razão social e CNPJ exibidos no cabeçalho do PDF são carregados diretamente do cadastro da sua unidade em <strong class="text-amber-400">Minha Empresa</strong>.</p>
           <p>Extintores marcados como <strong class="text-white">Reprovado</strong>, <strong class="text-white">Novo</strong>, <strong class="text-white">Pesagem CO2</strong> ou <strong class="text-white">Inspeção</strong> não entram nos totais de manutenção; os itens <strong class="text-rose-300">Inutilizados</strong> são listados no campo de selos cancelados/inutilizados.</p>

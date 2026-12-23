@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-br" translate="no">
 <head>
-    <meta charset="UTF-8" >
+    <meta charset="UTF-8">
     <meta name="google" content="notranslate">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="supabase-url" content="https://gzojpxgpgjapsegerscb.supabase.co">
@@ -69,7 +69,7 @@
                         </button>
                     </div>
 
-                    <nav class="space-y-2" aria-label="Menu administrativo">
+                    <nav class="space-y-1.5" aria-label="Menu administrativo">
                         <button type="button" data-admin-view="overview" class="admin-nav-link active">
                             <i class="fa-solid fa-chart-pie w-5 text-center"></i><span>Visão geral</span>
                         </button>
@@ -77,9 +77,11 @@
                             <i class="fa-solid fa-building w-5 text-center"></i><span>Clientes / CNPJs</span>
                         </button>
                         <button type="button" data-admin-view="activity" class="admin-nav-link">
-                            <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i><span>Atividades</span>
+                            <i class="fa-solid fa-users-gear w-5 text-center"></i><span>Consultas &amp; Usuários</span>
                         </button>
-                       
+                        <button type="button" data-admin-view="audit" class="admin-nav-link">
+                            <i class="fa-solid fa-shield-halved w-5 text-center"></i><span>Auditoria global</span>
+                        </button>
                         <button type="button" data-admin-view="announcements" class="admin-nav-link">
                             <i class="fa-solid fa-bell w-5 text-center"></i><span>Avisos do sino</span>
                         </button>
@@ -102,70 +104,136 @@
                                 <i class="fa-solid fa-bars"></i>
                             </button>
                             <div>
-                                <p class="mb-1 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração</p>
+                                <p class="mb-1 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Administração Macro</p>
                                 <h1 class="text-2xl font-black tracking-tight">Painel do proprietário</h1>
                             </div>
                         </div>
                         <span class="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 sm:inline-flex">
-                            <i class="fa-solid fa-shield-halved mr-2"></i>Acesso restrito
+                            <i class="fa-solid fa-shield-halved mr-2"></i>Controle total
                         </span>
                     </div>
 
+                    <!-- VISÃO GERAL -->
                     <section id="overviewView">
                         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                             <div>
-                                <h2 class="text-xl font-black">Visão geral</h2>
-                                <p class="mt-1 text-sm text-slate-400">Resumo das unidades e dos usuários cadastrados.</p>
+                                <h2 class="text-xl font-black">Visão geral do SaaS</h2>
+                                <p class="mt-1 text-sm text-slate-400">Saúde das unidades, produção mensal, usuários, selos e alertas operacionais.</p>
                             </div>
-                            <button id="refreshOverviewButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
-                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar dados
-                            </button>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" data-admin-view="create" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
+                                    <i class="fa-solid fa-plus mr-2"></i>Nova unidade
+                                </button>
+                                <button id="refreshOverviewButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                                    <i class="fa-solid fa-rotate mr-2"></i>Atualizar dados
+                                </button>
+                            </div>
                         </div>
 
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Clientes / unidades</p>
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Empresas / CNPJs</p>
+                                    <span class="rounded-lg bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300">Unidades</span>
+                                </div>
                                 <p id="statTotalClients" class="mt-3 text-3xl font-black text-white">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">CNPJs cadastrados</p>
+                                <p id="statClientsBreakdown" class="mt-1 text-[11px] text-slate-400">— ativas · — bloqueadas</p>
                             </article>
+
                             <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários cadastrados</p>
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Usuários cadastrados</p>
+                                    <span class="rounded-lg bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">Acessos</span>
+                                </div>
                                 <p id="statTotalUsers" class="mt-3 text-3xl font-black text-white">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Em todas as unidades</p>
+                                <p class="mt-1 text-[11px] text-slate-400">
+                                    <span id="statActiveUsers" class="font-bold text-emerald-300">—</span> ativos ·
+                                    <span id="statBlockedUsers" class="font-bold text-rose-300">—</span> bloqueados
+                                </p>
                             </article>
+
                             <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários ativos</p>
-                                <p id="statActiveUsers" class="mt-3 text-3xl font-black text-emerald-300">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Acesso não bloqueado</p>
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Ordens de Serviço</p>
+                                    <span class="rounded-lg bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-300">Operação</span>
+                                </div>
+                                <p id="statTotalOrders" class="mt-3 text-3xl font-black text-white">—</p>
+                                <p id="statOrdersBreakdown" class="mt-1 text-[11px] text-slate-400">— no mês · — abertas</p>
                             </article>
+
                             <article class="glass rounded-2xl p-5">
-                                <p class="text-xs font-bold text-slate-400">Usuários bloqueados</p>
-                                <p id="statBlockedUsers" class="mt-3 text-3xl font-black text-rose-300">—</p>
-                                <p class="mt-1 text-[11px] text-slate-500">Sem acesso ao sistema</p>
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Extintores rastreados</p>
+                                    <span class="rounded-lg bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300">Produção</span>
+                                </div>
+                                <p id="statTotalItems" class="mt-3 text-3xl font-black text-white">—</p>
+                                <p id="statItemsBreakdown" class="mt-1 text-[11px] text-slate-400">— lançados neste mês</p>
+                            </article>
+
+                            <article class="glass rounded-2xl p-5">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Selos disponíveis</p>
+                                    <span class="rounded-lg bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-300">Lotes abertos</span>
+                                </div>
+                                <p id="statAvailableSeals" class="mt-3 text-3xl font-black text-amber-300">—</p>
+                                <p id="statSealsBreakdown" class="mt-1 text-[11px] text-slate-400">— remessas cadastradas</p>
+                            </article>
+
+                            <article class="glass rounded-2xl p-5">
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-bold text-slate-400">Alertas operacionais</p>
+                                    <span class="rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-300">Atenção</span>
+                                </div>
+                                <p id="statAlertCount" class="mt-3 text-3xl font-black text-rose-300">—</p>
+                                <p class="mt-1 text-[11px] text-slate-400">Bloqueadas, sem selos ou inativas</p>
                             </article>
                         </div>
 
-                        <div class="glass mt-6 flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h3 class="font-bold">Localizar um cliente</h3>
-                                <p class="mt-1 text-xs text-slate-400">Pesquise a lista completa pelo CNPJ ou nome fantasia.</p>
+                        <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+                            <div class="glass overflow-hidden rounded-2xl">
+                                <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                    <h3 class="text-xs font-black uppercase tracking-wider text-rose-300">
+                                        <i class="fa-solid fa-triangle-exclamation mr-2"></i>Alertas e pendências
+                                    </h3>
+                                    <button type="button" data-admin-view="clients" class="text-[11px] font-bold text-amber-300 hover:underline">Ver empresas</button>
+                                </div>
+                                <div id="overviewAlertsList" class="divide-y divide-white/5 p-2 text-xs">
+                                    <p class="p-4 text-slate-400">Carregando alertas...</p>
+                                </div>
                             </div>
-                            <button type="button" data-admin-view="clients" class="rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-amber-300">
-                                <i class="fa-solid fa-magnifying-glass mr-2"></i>Buscar clientes
-                            </button>
+
+                            <div class="glass overflow-hidden rounded-2xl">
+                                <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                    <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">
+                                        <i class="fa-solid fa-ranking-star mr-2"></i>Uso por unidade (Top produção)
+                                    </h3>
+                                    <button type="button" data-admin-view="audit" class="text-[11px] font-bold text-amber-300 hover:underline">Auditoria global</button>
+                                </div>
+                                <div id="overviewRankingList" class="divide-y divide-white/5 p-2 text-xs">
+                                    <p class="p-4 text-slate-400">Carregando ranking...</p>
+                                </div>
+                            </div>
                         </div>
                     </section>
 
+                    <!-- CLIENTES / CNPJS -->
                     <section id="clientsView" class="hidden">
                         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                             <div>
-                                <h2 class="text-xl font-black">Clientes cadastrados</h2>
-                                <p class="mt-1 text-sm text-slate-400">Consulte unidades por CNPJ ou nome fantasia.</p>
+                                <h2 class="text-xl font-black">Clientes / CNPJs cadastrados</h2>
+                                <p class="mt-1 text-sm text-slate-400">Gerencie acesso, bloqueios, dados cadastrais e consultas de cada unidade.</p>
                             </div>
-                            <label class="relative block w-full sm:max-w-md">
-                                <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                                <input id="clientSearch" type="search" autocomplete="off" placeholder="Buscar CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
-                            </label>
+                            <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+                                <select id="clientStatusFilter" class="field rounded-xl px-4 py-3 text-sm sm:w-44">
+                                    <option value="all">Todas situações</option>
+                                    <option value="ativo">Somente ativas</option>
+                                    <option value="bloqueado">Somente bloqueadas</option>
+                                </select>
+                                <label class="relative block w-full sm:w-72">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
+                                    <input id="clientSearch" type="search" autocomplete="off" placeholder="Buscar CNPJ, razão ou fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
+                                </label>
+                            </div>
                         </div>
                         <div class="glass overflow-hidden rounded-2xl">
                             <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -173,30 +241,33 @@
                                 <span id="clientResultCount" class="text-[11px] text-slate-500">Carregando...</span>
                             </div>
                             <div class="overflow-x-auto">
-                                <table class="w-full min-w-[850px] text-left">
+                                <table class="w-full min-w-[1040px] text-left">
                                     <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
                                         <tr>
-                                            <th class="px-5 py-3">CNPJ</th>
-                                            <th class="px-5 py-3">Nome fantasia</th>
-                                            <th class="px-5 py-3 text-right">Usuários</th>
-                                            <th class="px-5 py-3 text-right">Ativos</th>
-                                            <th class="px-5 py-3 text-right">Bloqueados</th>
-                                            <th class="px-5 py-3 text-right">Dados</th>
+                                            <th class="px-4 py-3">CNPJ</th>
+                                            <th class="px-4 py-3">Empresa / Razão Social</th>
+                                            <th class="px-4 py-3">Status</th>
+                                            <th class="px-4 py-3 text-right">Usuários</th>
+                                            <th class="px-4 py-3 text-right">OS / Itens</th>
+                                            <th class="px-4 py-3 text-right">Selos disp.</th>
+                                            <th class="px-4 py-3">Última atividade</th>
+                                            <th class="px-4 py-3 text-right">Ações administrativas</th>
                                         </tr>
                                     </thead>
                                     <tbody id="clientTableBody" class="divide-y divide-white/5 text-sm">
-                                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
+                                        <tr><td colspan="8" class="px-5 py-8 text-center text-slate-500">Carregue a visão administrativa para consultar clientes.</td></tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
                     </section>
 
+                    <!-- CONSULTAS & USUÁRIOS POR UNIDADE -->
                     <section id="activityView" class="hidden">
                         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                             <div>
-                                <h2 class="text-xl font-black">Consultas por cliente</h2>
-                                <p class="mt-1 text-sm text-slate-400">Consulte remessas, usuários e ordens de serviço de cada CNPJ.</p>
+                                <h2 class="text-xl font-black">Consultas &amp; Usuários por cliente</h2>
+                                <p class="mt-1 text-sm text-slate-400">Consulte remessas, edite ou bloqueie usuários e inspecione OS e itens de cada CNPJ.</p>
                             </div>
                             <button id="refreshActivityButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
                                 <i class="fa-solid fa-rotate mr-2"></i>Atualizar consulta
@@ -215,8 +286,8 @@
                                 <span class="mb-2 block text-xs font-bold text-slate-300">O que deseja consultar?</span>
                                 <select id="companyDataType" class="field w-full rounded-xl px-4 py-3 text-sm">
                                     <option value="">Selecione uma informação</option>
-                                    <option value="remittances">REMESSAS DE SELOS</option>
                                     <option value="users">USUÁRIOS CADASTRADOS</option>
+                                    <option value="remittances">REMESSAS DE SELOS</option>
                                     <option value="os">ORDENS DE SERVIÇO</option>
                                 </select>
                             </label>
@@ -249,7 +320,7 @@
                                 </div>
                             </div>
                             <div id="companyDataTableWrap" class="overflow-x-auto">
-                                <table class="w-full min-w-[720px] text-left">
+                                <table class="w-full min-w-[760px] text-left">
                                     <thead id="companyDataTableHead" class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500"></thead>
                                     <tbody id="companyDataTableBody" class="divide-y divide-white/5 text-sm"></tbody>
                                 </table>
@@ -257,60 +328,74 @@
                         </div>
                     </section>
 
-                    <section id="passwordsView" class="hidden">
-                        <div class="mb-6">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Segurança da conta</p>
-                            <h2 class="text-xl font-black">Redefinir senha de usuário</h2>
-                            <p class="mt-1 max-w-2xl text-sm text-slate-400">Escolha a unidade e o usuário para cadastrar uma nova senha. A senha atual não pode ser consultada e nenhum dado ou histórico do perfil será apagado.</p>
+                    <!-- AUDITORIA GLOBAL -->
+                    <section id="auditView" class="hidden">
+                        <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+                            <div>
+                                <h2 class="text-xl font-black">Auditoria global e logins</h2>
+                                <p class="mt-1 text-sm text-slate-400">Acompanhe logins bem-sucedidos, tentativas bloqueadas, bloqueios e ações administrativas.</p>
+                            </div>
+                            <button id="refreshAuditButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
+                                <i class="fa-solid fa-rotate mr-2"></i>Atualizar auditoria
+                            </button>
                         </div>
 
-                        <div class="glass rounded-2xl p-5">
-                            <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                                <div>
-                                    <label for="passwordCompanySearch" class="mb-2 block text-xs font-bold text-slate-300">1. Unidade / CNPJ</label>
-                                    <div class="relative">
-                                        <i class="fa-solid fa-building absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"></i>
-                                        <input id="passwordCompanySearch" type="search" role="combobox" aria-autocomplete="list" aria-controls="passwordCompanyOptions" aria-expanded="false" autocomplete="off" placeholder="Pesquise por CNPJ ou nome fantasia" class="field w-full rounded-xl py-3 pl-11 pr-4 text-sm">
-                                        <input id="passwordCompanyId" type="hidden">
-                                        <div id="passwordCompanyOptions" role="listbox" class="glass absolute left-0 right-0 top-full z-20 mt-2 hidden max-h-60 overflow-y-auto rounded-xl p-1"></div>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label for="passwordUserSelect" class="mb-2 block text-xs font-bold text-slate-300">2. Usuário</label>
-                                    <select id="passwordUserSelect" disabled class="field w-full rounded-xl px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
-                                        <option value="">Selecione primeiro uma unidade</option>
-                                    </select>
-                                    <p id="passwordUserListStatus" class="mt-2 text-[11px] text-slate-500" aria-live="polite">A lista de usuários será carregada após selecionar a unidade.</p>
-                                </div>
+                        <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar empresa</span>
+                                <select id="auditCompanySelect" class="field w-full rounded-xl px-4 py-3 text-sm">
+                                    <option value="">Todas as empresas</option>
+                                </select>
+                            </label>
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Filtrar evento</span>
+                                <select id="auditActionSelect" class="field w-full rounded-xl px-4 py-3 text-sm">
+                                    <option value="">Todos os eventos</option>
+                                    <option value="LOGIN_SUCCESS">Login realizado (LOGIN_SUCCESS)</option>
+                                    <option value="LOGIN_FAILURE">Falha / bloqueio de login (LOGIN_FAILURE)</option>
+                                    <option value="EMPRESA_BLOQUEADA">Empresa bloqueada</option>
+                                    <option value="EMPRESA_REATIVADA">Empresa reativada</option>
+                                    <option value="EMPRESA_ATUALIZADA">Empresa editada</option>
+                                    <option value="PAGE_VIEW">Visualização de tela</option>
+                                    <option value="DATA_READ">Leitura de dados</option>
+                                </select>
+                            </label>
+                            <div class="flex items-end">
+                                <span id="auditResultCount" class="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs font-semibold text-slate-400">Aguardando consulta...</span>
                             </div>
                         </div>
 
-                        <article id="passwordSelectedUserCard" class="glass mt-5 hidden rounded-2xl p-5" aria-live="polite">
-                            <div class="flex flex-wrap items-center gap-4">
-                                <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-400/10 text-lg font-black text-amber-300"><i class="fa-solid fa-user-shield"></i></span>
-                                <div class="min-w-0 flex-1">
-                                    <p class="text-[10px] font-black uppercase tracking-wider text-slate-500">Senha sendo redefinida para</p>
-                                    <h3 id="passwordSelectedUserName" class="mt-1 truncate font-bold text-white"></h3>
-                                    <p id="passwordSelectedUserDetails" class="mt-1 text-xs text-slate-400"></p>
-                                </div>
-                                <span id="passwordSelectedUserStatus" class="rounded-full border px-3 py-1 text-[10px] font-bold"></span>
+                        <div class="glass overflow-hidden rounded-2xl">
+                            <div class="overflow-x-auto">
+                                <table class="w-full min-w-[820px] text-left">
+                                    <thead class="bg-white/[0.03] text-[10px] uppercase tracking-wider text-slate-500">
+                                        <tr>
+                                            <th class="px-4 py-3">Data / Hora</th>
+                                            <th class="px-4 py-3">Empresa</th>
+                                            <th class="px-4 py-3">Evento</th>
+                                            <th class="px-4 py-3">Ator / Usuário</th>
+                                            <th class="px-4 py-3">Origem / Página</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="auditTableBody" class="divide-y divide-white/5 text-xs">
+                                        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">Abra a aba para carregar os registros.</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
-                        </article>
-
-  
-
-                        <div id="passwordUsersEmptyState" class="glass mt-5 rounded-2xl px-5 py-10 text-center">
-                            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/10 text-amber-300"><i class="fa-solid fa-key"></i></span>
-                            <h3 class="mt-4 font-bold text-white">Selecione uma unidade e um usuário</h3>
-                            <p class="mx-auto mt-2 max-w-md text-sm text-slate-400">A redefinição acontece somente depois que você escolher a conta correta.</p>
+                            <div id="auditLoadMoreWrap" class="hidden border-t border-white/10 p-4 text-center">
+                                <button id="auditLoadMoreButton" type="button" class="rounded-xl border border-white/15 px-5 py-2 text-xs font-bold text-slate-200 hover:bg-white/5">
+                                    Carregar mais registros
+                                </button>
+                            </div>
                         </div>
                     </section>
 
+                    <!-- AVISOS DO SINO -->
                     <section id="announcementsView" class="hidden">
                         <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
                             <div>
                                 <h2 class="text-xl font-black">Avisos do sino</h2>
-                                <p class="mt-1 text-sm text-slate-400">Publique para todas as empresas. O aviso some do sino ao vencer ou quando for encerrado.</p>
+                                <p class="mt-1 text-sm text-slate-400">Envie comunicados, treinamentos e avisos para aparecerem no sino de todas as empresas.</p>
                             </div>
                             <button id="refreshAnnouncementsButton" type="button" class="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-bold text-slate-300 transition hover:bg-white/5">
                                 <i class="fa-solid fa-rotate mr-2"></i>Atualizar avisos
@@ -363,39 +448,83 @@
                         </div>
                     </section>
 
+                    <!-- CRIAR UNIDADE -->
                     <section id="createView" class="hidden">
                         <div class="mb-7">
-                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Cadastro</p>
+                            <p class="mb-2 text-[10px] font-black uppercase tracking-[0.25em] text-amber-400">Provisionamento</p>
                             <h2 class="text-2xl font-black tracking-tight">Criar unidade e primeiro acesso</h2>
-                            <p class="mt-2 text-sm text-slate-400">A nova unidade e sua conta Gestor serão criadas juntas.</p>
+                            <p class="mt-2 text-sm text-slate-400">Digite o CNPJ para consultar automaticamente a Receita Federal, gerar senha forte e liberar o primeiro gestor.</p>
                         </div>
-                        <form id="companyForm" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <label class="block md:col-span-2">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">CNPJ</span>
-                                <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
+
+                        <div id="createdUnitSummaryCard" class="glass mb-6 hidden rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-5">
+                            <div class="flex flex-wrap items-start justify-between gap-4">
+                                <div>
+                                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">Unidade provisionada</p>
+                                    <h3 id="createdSummaryTitle" class="mt-1 text-lg font-black text-white"></h3>
+                                    <p id="createdSummaryMeta" class="mt-1 text-xs text-slate-300"></p>
+                                </div>
+                                <button id="copyCredentialsWhatsappButton" type="button" class="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black text-slate-950 transition hover:bg-emerald-400">
+                                    <i class="fa-brands fa-whatsapp mr-2"></i>Copiar acesso (WhatsApp)
+                                </button>
+                            </div>
+                        </div>
+
+                        <form id="companyForm" class="glass grid grid-cols-1 gap-4 rounded-2xl p-6 md:grid-cols-2">
+                            <div class="md:col-span-2">
+                                <label for="companyCnpj" class="mb-2 block text-xs font-bold text-slate-300">CNPJ (com busca automática na Receita)</label>
+                                <div class="flex gap-2">
+                                    <input id="companyCnpj" type="text" inputmode="numeric" autocomplete="off" maxlength="18" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-3 text-sm font-mono">
+                                    <button id="lookupCreateCnpjButton" type="button" class="shrink-0 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs font-black text-amber-300 transition hover:bg-amber-400/20">
+                                        <i class="fa-solid fa-magnifying-glass mr-1.5"></i>Receita
+                                    </button>
+                                </div>
+                                <p id="createCnpjFeedback" class="mt-1.5 hidden text-[11px] text-slate-400"></p>
+                            </div>
+
+                            <label class="block">
                                 <span class="mb-2 block text-xs font-bold text-slate-300">Nome fantasia</span>
                                 <input id="companyName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
                             </label>
-                            <label class="block md:col-span-2">
+                            <label class="block">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Razão social (opcional)</span>
+                                <input id="companyRazaoSocial" type="text" maxlength="160" placeholder="Preenchido automaticamente pela Receita" class="field w-full rounded-xl px-4 py-3 text-sm">
+                            </label>
+
+                            <label class="block">
                                 <span class="mb-2 block text-xs font-bold text-slate-300">Nome do primeiro Gestor</span>
                                 <input id="managerName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-3 text-sm">
                             </label>
                             <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso</span>
-                                <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" required class="field w-full rounded-xl px-4 py-3 text-sm">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Código de acesso do gestor</span>
+                                <input id="managerCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off" placeholder="Ex.: GESTOR01" required class="field w-full rounded-xl px-4 py-3 text-sm uppercase">
                             </label>
+
+                            <div>
+                                <div class="mb-2 flex items-center justify-between gap-2">
+                                    <label for="managerPassword" class="text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</label>
+                                    <button id="generatePasswordButton" type="button" class="text-[11px] font-bold text-amber-300 hover:text-amber-200">
+                                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Gerar senha forte
+                                    </button>
+                                </div>
+                                <div class="relative">
+                                    <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl py-3 pl-4 pr-11 text-sm">
+                                    <button id="toggleCreatePasswordVisibility" type="button" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Mostrar ou ocultar senha">
+                                        <i class="fa-regular fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
                             <label class="block">
-                                <span class="mb-2 block text-xs font-bold text-slate-300">Senha inicial (mínimo 12 caracteres)</span>
-                                <input id="managerPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
-                            </label>
-                            <label class="block md:col-span-2">
                                 <span class="mb-2 block text-xs font-bold text-slate-300">Confirmar senha inicial</span>
                                 <input id="managerPasswordConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required class="field w-full rounded-xl px-4 py-3 text-sm">
                             </label>
+
+                            <label class="block md:col-span-2">
+                                <span class="mb-2 block text-xs font-bold text-slate-300">Observações contratuais / internas (opcional)</span>
+                                <textarea id="companyObservacoesAdmin" rows="2" maxlength="500" placeholder="Plano contratado, telefone do responsável, observações de cobrança..." class="field w-full resize-y rounded-xl px-4 py-3 text-sm"></textarea>
+                            </label>
+
                             <button id="createButton" type="submit" class="mt-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-black uppercase tracking-wide text-slate-950 transition hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60 md:col-span-2">
-                                <i class="fa-solid fa-plus mr-2"></i>Criar unidade
+                                <i class="fa-solid fa-plus mr-2"></i>Criar unidade e liberar acesso
                             </button>
                         </form>
                     </section>
@@ -403,7 +532,150 @@
             </div>
         </section>
     </div>
-    <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[60] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
+
+    <!-- MODAL EDITAR EMPRESA -->
+    <div id="editCompanyModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="glass w-full max-w-xl rounded-2xl p-6 shadow-2xl">
+            <div class="mb-5 flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Edição cadastral</p>
+                    <h3 class="text-lg font-black text-white">Editar empresa</h3>
+                </div>
+                <button type="button" data-close-modal="editCompanyModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="editCompanyForm" class="space-y-4">
+                <input id="editCompanyId" type="hidden">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold text-slate-300">CNPJ</span>
+                        <input id="editCompanyCnpj" type="text" maxlength="18" required class="field w-full rounded-xl px-4 py-2.5 font-mono text-sm">
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold text-slate-300">Status de acesso</span>
+                        <select id="editCompanyStatus" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                            <option value="ativo">Ativo (liberado)</option>
+                            <option value="bloqueado">Bloqueado (suspenso)</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Nome fantasia</span>
+                    <input id="editCompanyNomeFantasia" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Razão social</span>
+                    <input id="editCompanyRazaoSocial" type="text" maxlength="160" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                </label>
+                <label id="editCompanyMotivoWrap" class="hidden block">
+                    <span class="mb-1.5 block text-xs font-bold text-rose-300">Motivo do bloqueio (exibido ao tentar logar)</span>
+                    <input id="editCompanyMotivo" type="text" maxlength="300" placeholder="Ex.: Pendência financeira ou manutenção contratual" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                </label>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Observações internas do proprietário</span>
+                    <textarea id="editCompanyObs" rows="3" maxlength="500" class="field w-full resize-y rounded-xl px-4 py-2.5 text-sm"></textarea>
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="editCompanyModal" class="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5">Cancelar</button>
+                    <button id="saveEditCompanyBtn" type="submit" class="rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300">Salvar alterações</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL BLOQUEAR / REATIVAR EMPRESA -->
+    <div id="blockCompanyModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="glass w-full max-w-md rounded-2xl p-6 shadow-2xl">
+            <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+                <h3 id="blockCompanyTitle" class="text-lg font-black text-white">Bloquear empresa</h3>
+                <button type="button" data-close-modal="blockCompanyModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="blockCompanyForm" class="space-y-4">
+                <input id="blockCompanyId" type="hidden">
+                <input id="blockCompanyTargetStatus" type="hidden">
+                <p id="blockCompanyDescription" class="text-xs leading-relaxed text-slate-300"></p>
+                <label id="blockCompanyMotivoWrap" class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Motivo do bloqueio (opcional)</span>
+                    <input id="blockCompanyMotivo" type="text" maxlength="300" placeholder="Ex.: Fatura em aberto — regularize com o suporte" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="blockCompanyModal" class="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5">Cancelar</button>
+                    <button id="confirmBlockCompanyBtn" type="submit" class="rounded-xl px-5 py-2.5 text-xs font-black">Confirmar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EXCLUIR EMPRESA -->
+    <div id="deleteCompanyModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="glass w-full max-w-md rounded-2xl border border-rose-500/30 p-6 shadow-2xl">
+            <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+                <h3 class="text-lg font-black text-rose-300">Excluir unidade permanentemente</h3>
+                <button type="button" data-close-modal="deleteCompanyModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="deleteCompanyForm" class="space-y-4">
+                <input id="deleteCompanyId" type="hidden">
+                <p id="deleteCompanyWarning" class="text-xs leading-relaxed text-slate-300"></p>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-rose-300">Digite o CNPJ completo da unidade para confirmar</span>
+                    <input id="deleteCompanyConfirmCnpj" type="text" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00" required class="field w-full rounded-xl px-4 py-2.5 font-mono text-sm">
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="deleteCompanyModal" class="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5">Cancelar</button>
+                    <button id="confirmDeleteCompanyBtn" type="submit" class="rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-black text-white hover:bg-rose-500">Excluir definitivamente</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR USUÁRIO DA UNIDADE -->
+    <div id="editUserModal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+        <div class="glass w-full max-w-md rounded-2xl p-6 shadow-2xl">
+            <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                    <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Controle de usuário</p>
+                    <h3 class="text-lg font-black text-white">Editar usuário</h3>
+                </div>
+                <button type="button" data-close-modal="editUserModal" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="editUserForm" class="space-y-4">
+                <input id="editUserId" type="hidden">
+                <input id="editUserCompanyId" type="hidden">
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Nome completo</span>
+                    <input id="editUserName" type="text" maxlength="120" required class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                </label>
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold text-slate-300">Código de acesso</span>
+                        <input id="editUserCode" type="text" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" required class="field w-full rounded-xl px-4 py-2.5 font-mono text-sm uppercase">
+                    </label>
+                    <label class="block">
+                        <span class="mb-1.5 block text-xs font-bold text-slate-300">Status</span>
+                        <select id="editUserStatus" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                            <option value="ativo">Ativo</option>
+                            <option value="bloqueado">Bloqueado</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="block">
+                    <span class="mb-1.5 block text-xs font-bold text-slate-300">Nível de permissão</span>
+                    <select id="editUserLevel" class="field w-full rounded-xl px-4 py-2.5 text-sm">
+                        <option value="Gestor">Gestor</option>
+                        <option value="Administrador">Administrador</option>
+                        <option value="Operador">Operador</option>
+                        <option value="Vendedor">Vendedor</option>
+                        <option value="Vendedor Externo">Vendedor Externo</option>
+                    </select>
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="editUserModal" class="rounded-xl border border-white/15 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/5">Cancelar</button>
+                    <button id="saveEditUserBtn" type="submit" class="rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-amber-300">Salvar usuário</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <p id="statusMessage" role="status" aria-live="polite" class="fixed bottom-5 right-5 z-[80] hidden max-w-lg rounded-xl border px-4 py-3 text-sm shadow-xl"></p>
 
     <script>
         window.SUPABASE_CONFIG = {

@@ -90,22 +90,46 @@ module.exports = async function handler(req, res) {
                 return sendError(res, 403, "Esta conta não pode consultar o histórico administrativo.");
             }
 
-            const companyId = String(req.query?.companyId || "");
+            const companyId = String(req.query?.companyId || "").trim();
+            const actionFilter = String(req.query?.action || "").trim().toUpperCase();
             const offset = Number(req.query?.offset || 0);
-            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companyId)
-                || !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) {
-                return sendError(res, 400, "CNPJ ou página inválidos.");
+            if (
+                (companyId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(companyId))
+                || (actionFilter && !/^[A-Z0-9_]{2,40}$/.test(actionFilter))
+                || !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000
+            ) {
+                return sendError(res, 400, "Parâmetros de histórico inválidos.");
             }
 
-            const entries = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "admin_activity", {
-                select: "id,created_at,source,action,actor_name,entity_table,record_id,record_ids,record_count,page",
-                company_id: `eq.${companyId}`,
+            const queryParams = {
+                select: "id,company_id,created_at,source,action,actor_name,entity_table,record_id,record_ids,record_count,page",
                 order: "created_at.desc,id.desc",
                 limit: "51",
                 offset: String(offset),
+            };
+            if (companyId) queryParams.company_id = `eq.${companyId}`;
+            if (actionFilter) queryParams.action = `eq.${actionFilter}`;
+
+            const [entries, companies] = await Promise.all([
+                fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "admin_activity", queryParams),
+                fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "empresas", {
+                    select: "id,nome_fantasia,cnpj",
+                    limit: "1000",
+                }).catch(() => []),
+            ]);
+
+            const companyMap = new Map(companies.map((c) => [c.id, c]));
+            const enriched = entries.slice(0, 50).map((entry) => {
+                const comp = companyMap.get(entry.company_id);
+                return {
+                    ...entry,
+                    company_name: comp?.nome_fantasia || null,
+                    company_cnpj: comp?.cnpj || null,
+                };
             });
+
             return res.status(200).json({
-                atividades: entries.slice(0, 50),
+                atividades: enriched,
                 hasMore: entries.length > 50,
             });
         }

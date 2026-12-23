@@ -95,6 +95,8 @@ module.exports = async function handler(req, res) {
 
     const cnpj = String(input?.cnpj || "").replace(/\D/g, "");
     const nomeFantasia = String(input?.nomeFantasia || "").trim();
+    const razaoSocial = String(input?.razaoSocial || "").trim();
+    const observacoesAdmin = String(input?.observacoesAdmin || "").trim();
     const nomeGestor = String(input?.nomeGestor || "").trim();
     const codigoId = String(input?.codigoId || "").trim().toUpperCase();
     const senha = String(input?.senha || "");
@@ -102,6 +104,12 @@ module.exports = async function handler(req, res) {
     if (!isValidCnpj(cnpj)) return sendError(res, 400, "Informe um CNPJ válido.");
     if (nomeFantasia.length < 2 || nomeFantasia.length > 120) {
         return sendError(res, 400, "Informe um nome fantasia válido.");
+    }
+    if (razaoSocial.length > 160) {
+        return sendError(res, 400, "A razão social deve ter no máximo 160 caracteres.");
+    }
+    if (observacoesAdmin.length > 500) {
+        return sendError(res, 400, "As observações devem ter no máximo 500 caracteres.");
     }
     if (nomeGestor.length < 2 || nomeGestor.length > 120) {
         return sendError(res, 400, "Informe o nome do gestor.");
@@ -171,6 +179,25 @@ module.exports = async function handler(req, res) {
         }
         createdCompanyId = provisionResult.empresa_id;
 
+        if (razaoSocial || observacoesAdmin) {
+            const extraCompanyFields = {};
+            if (razaoSocial) extraCompanyFields.razao_social = razaoSocial;
+            if (observacoesAdmin) extraCompanyFields.observacoes_admin = observacoesAdmin;
+            try {
+                await fetch(`${SUPABASE_URL}/rest/v1/empresas?id=eq.${encodeURIComponent(createdCompanyId)}`, {
+                    method: "PATCH",
+                    headers: {
+                        apikey: SUPABASE_SERVICE_ROLE_KEY,
+                        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(extraCompanyFields),
+                });
+            } catch (extraErr) {
+                console.warn("Campos adicionais opcionais da empresa não gravados:", extraErr?.message || extraErr);
+            }
+        }
+
         const metadataResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${createdAuthUserId}`, {
             method: "PUT",
             headers: {
@@ -194,7 +221,7 @@ module.exports = async function handler(req, res) {
         }
 
         return res.status(201).json({
-            empresa: { id: createdCompanyId, cnpj, nomeFantasia },
+            empresa: { id: createdCompanyId, cnpj, nomeFantasia, razaoSocial: razaoSocial || nomeFantasia },
             gestor: { id: provisionResult.usuario_id, nome: nomeGestor, codigoId },
         });
     } catch (error) {

@@ -286,6 +286,29 @@
       window.sessionStorage.setItem("empresa_id", jwtEmpresaId);
     }
 
+    try {
+      const { data: companyStatusRow, error: companyStatusError } = await sb
+        .from("empresas")
+        .select("status")
+        .eq("id", jwtEmpresaId)
+        .maybeSingle();
+
+      if (
+        !companyStatusError &&
+        String(companyStatusRow?.status || "ativo").trim().toLowerCase() === "bloqueado"
+      ) {
+        if (redirectOnInvalid) {
+          await logout(sb, {
+            portal,
+            redirectTo: `${fallbackLogin}?empresa_bloqueada=1`,
+          });
+        }
+        return null;
+      }
+    } catch (_statusErr) {
+      // Coluna status ainda não migrada ou erro transitório: não interrompe sessão ativa
+    }
+
     if (!watchedClients.has(sb)) {
       watchedClients.add(sb);
       sb.auth.onAuthStateChange((event, nextSession) => {

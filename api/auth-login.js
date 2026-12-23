@@ -112,20 +112,20 @@ module.exports = async function handler(req, res) {
         let companies;
         if (empresaId) {
             companies = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "empresas", {
-                select: "id,cnpj,nome_fantasia",
+                select: "*",
                 id: `eq.${empresaId}`,
                 limit: "2",
             });
         } else {
             const cnpjFormatado = cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
             companies = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "empresas", {
-                select: "id,cnpj,nome_fantasia",
+                select: "*",
                 cnpj: `eq.${cnpj}`,
                 limit: "2",
             });
             if (companies.length === 0) {
                 companies = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "empresas", {
-                    select: "id,cnpj,nome_fantasia",
+                    select: "*",
                     cnpj: `eq.${cnpjFormatado}`,
                     limit: "2",
                 });
@@ -149,6 +149,18 @@ module.exports = async function handler(req, res) {
                 console.error("Falha ao registrar auditoria de login:", error);
             }
         };
+
+        if (String(company.status || "ativo").trim().toLowerCase() === "bloqueado") {
+            await logLogin("LOGIN_FAILURE");
+            const motivo = String(company.motivo_bloqueio || "").trim();
+            return sendError(
+                res,
+                403,
+                motivo
+                    ? `O acesso desta empresa está bloqueado: ${motivo}`
+                    : "O acesso desta empresa está temporariamente bloqueado. Entre em contato com o administrador.",
+            );
+        }
 
         const users = await fetchRows(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, "usu_arios", {
             select: "id,empresa_id,nome_completo,codigo_id,nivel_permissao,status,permissoes_telas,auth_user_id,senha",

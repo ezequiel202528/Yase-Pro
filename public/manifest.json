@@ -2,7 +2,7 @@
   "short_name": "YaSe PRO",
   "name": "YaSe PRO - Sistema de Gestão e Rastreabilidade",
   "start_url": "/login.html",
-  "display": "standalone",
+  "display": "browser",
   "theme_color": "#0b0f19",
   "background_color": "#0b0f19",
   "icons": [

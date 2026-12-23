@@ -208,8 +208,9 @@ async function prepararEdicao(id) {
       tara_cilindro: data.tara_cilindro,
       p_cil_vazio_kg: data.p_cil_vazio_kg,
       vol_litros: data.vol_litros,
-      dvm_et: data.dvm_et,
-      dvp_ep: data.dvp_ep,
+      dvm_et: data.dvh_cubagem ?? data.dvm_et,
+      dvp_ep: data.dvp_cubagem ?? data.dvp_ep,
+      ee_resultado: data.ee_cubagem ?? data.ee_resultado,
     };
 
     // Lista de componentes para restaurar o estado dos checkboxes no modal
@@ -278,6 +279,10 @@ async function prepararEdicao(id) {
 
     if (typeof calcularDatasAutomaticas === "function") {
       calcularDatasAutomaticas();
+    }
+
+    if (typeof window.avaliarConformidadeEnsaios === "function") {
+      window.avaliarConformidadeEnsaios({ persistir: false, notificarAlerta: false });
     }
 
     // Atualiza o badge de componentes após restaurar os checkboxes

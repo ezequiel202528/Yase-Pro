@@ -171,7 +171,7 @@
 //     tara_cilindro: tara,
 //     p_cil_vazio_kg: pCilVazio,
 //     perda_massa_porcent: inputPerdaMassa ? inputPerdaMassa.value : null,
-//     vol_litros: num("vol_litros"),
+//     vol_litros: volumeCubCalc ?? num("vol_litros"),
 //     dvh_cubagem: num("dvm_et"),
 //     dvp_cubagem: num("dvp_ep"),
 //     ee_cubagem: document.getElementById("ee_resultado")?.value || null,
@@ -323,17 +323,27 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
     inputPerdaMassa.value = "";
   }
 
-  // --- 3. CUBAGEM (VOLUME INT.: DVH, DVP, EE) ---
+  // --- 3. CUBAGEM (VOLUME INT.: P. Cil. Vazio PVC, P. Cheio Água PCA, Volume e Cub. CO2 VC) ---
   const dvhCub = num("dvm_et");
   const dvpCub = num("dvp_ep");
+  const inputVolumeCub = document.getElementById("vol_litros");
   const inputEeCub = document.getElementById("ee_resultado");
 
+  let volumeCubCalc = null;
   let eeCubCalc = null;
+  let reprovadoCubagem = false;
+
   if (dvhCub !== null && dvpCub !== null) {
-    eeCubCalc = Number((dvhCub - dvpCub).toFixed(2));
-    if (inputEeCub) inputEeCub.value = eeCubCalc;
-  } else if (inputEeCub && inputEeCub.value !== "") {
-    eeCubCalc = num("ee_resultado");
+    volumeCubCalc = Number((dvpCub - dvhCub).toFixed(2));
+    eeCubCalc = Number((volumeCubCalc * 0.68).toFixed(2));
+    if (inputVolumeCub) inputVolumeCub.value = volumeCubCalc.toFixed(2).replace(".", ",");
+    if (inputEeCub) inputEeCub.value = eeCubCalc.toFixed(2).replace(".", ",");
+    if (volumeCubCalc < 0 || eeCubCalc < 0) {
+      reprovadoCubagem = true;
+    }
+  } else {
+    if (inputVolumeCub) inputVolumeCub.value = "";
+    if (inputEeCub) inputEeCub.value = "";
   }
 
   // --- 4. TESTE HIDROSTÁTICO / PRESSÃO (Expansão permanente máxima: 10%) ---
@@ -369,8 +379,16 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
   }
 
   // --- 5. CONSOLIDAÇÃO E VÍNCULO VISUAL ---
-  const houveEnsaio = difPct !== null || perdaMassaPct !== null || eeCalc !== null;
-  const conforme = !reprovadoPesagem && !reprovadoMassa && !reprovadoPressao;
+  const houveEnsaio =
+    difPct !== null ||
+    perdaMassaPct !== null ||
+    volumeCubCalc !== null ||
+    eeCalc !== null;
+  const conforme =
+    !reprovadoPesagem &&
+    !reprovadoMassa &&
+    !reprovadoCubagem &&
+    !reprovadoPressao;
 
   const setCampoDestaque = (el, invalido) => {
     if (!el) return;
@@ -380,12 +398,15 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
 
   setCampoDestaque(inputDif, reprovadoPesagem);
   setCampoDestaque(inputPerdaMassa, reprovadoMassa);
+  setCampoDestaque(inputVolumeCub, reprovadoCubagem);
+  setCampoDestaque(inputEeCub, reprovadoCubagem);
   setCampoDestaque(inputEeCalc, reprovadoPressao);
   setCampoDestaque(inputEpPct, reprovadoPressao);
 
   const motivos = [];
   if (reprovadoPesagem) motivos.push(`Pesagem ${difPct.toFixed(2)}% > ${limitePerdaPct}% (${agente})`);
   if (reprovadoMassa) motivos.push(`Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%) — extintor reprovado`);
+  if (reprovadoCubagem) motivos.push("Cubagem MENOR do que 0, este extintor deve ser reprovado");
   if (reprovadoPressao) {
     motivos.push(
       epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT
@@ -400,6 +421,10 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
       if (reprovadoMassa) {
         exibirAlertaConformidade(
           `Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%), este extintor deve ser reprovado.`,
+        );
+      } else if (reprovadoCubagem) {
+        exibirAlertaConformidade(
+          "Cubagem MENOR do que 0, este extintor deve ser reprovado",
         );
       } else if (reprovadoPressao && epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT) {
         exibirAlertaConformidade(
@@ -454,7 +479,7 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
     tara_cilindro: tara,
     p_cil_vazio_kg: pCilVazio,
     perda_massa_porcent: inputPerdaMassa ? inputPerdaMassa.value : null,
-    vol_litros: num("vol_litros"),
+    vol_litros: volumeCubCalc ?? num("vol_litros"),
     dvh_cubagem: dvhCub,
     dvp_cubagem: dvpCub,
     ee_cubagem: eeCubCalc,

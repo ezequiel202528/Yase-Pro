@@ -144,10 +144,8 @@ document.addEventListener("keydown", function (e) {
       "p_cil_vazio_kg",
       "perda_massa_porcent",
 
-      "vol_litros",
       "dvm_et",
       "dvp_ep",
-      "ee_resultado",
 
       "et_ensaio",
       "ep_ensaio",

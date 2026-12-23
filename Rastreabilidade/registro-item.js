@@ -165,9 +165,13 @@ async function registrarItem() {
     const dvpCubagem = limpar("dvp_ep", "num");
     const etEnsaio = limpar("et_ensaio", "num");
     const epEnsaio = limpar("ep_ensaio", "num");
-    const eeCubagem =
+    const volumeCubagem =
       dvhCubagem !== null && dvpCubagem !== null
-        ? Number((dvhCubagem - dvpCubagem).toFixed(2))
+        ? Number((dvpCubagem - dvhCubagem).toFixed(2))
+        : limpar("vol_litros", "num");
+    const eeCubagem =
+      volumeCubagem !== null
+        ? Number((volumeCubagem * 0.68).toFixed(2))
         : limpar("ee_resultado", "num");
     const eeCalculado =
       etEnsaio !== null && epEnsaio !== null
@@ -197,7 +201,7 @@ async function registrarItem() {
       p_atual: limpar("p_atual", "num"),
       tara_cilindro: limpar("tara_cilindro", "num"),
       p_cil_vazio_kg: limpar("p_cil_vazio_kg", "num"),
-      vol_litros: limpar("vol_litros", "num"),
+      vol_litros: volumeCubagem,
       dvm_et: limpar("dvm_et", "num"),
       dvp_ep: limpar("dvp_ep", "num"),
       dvh_cubagem: dvhCubagem,

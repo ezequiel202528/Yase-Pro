@@ -213,12 +213,15 @@ function renderItens(itens) {
           ? Number((numeroA - numeroB).toFixed(2))
           : null;
       };
+      const volumeCub =
+        item.vol_litros ?? calcularDiferenca(dvp, dvh);
       const eeCubagem =
         item.ee_cubagem ??
         item.ee ??
         item.ee_resultado ??
-        calcularDiferenca(dvh, dvp) ??
-        "-";
+        (volumeCub !== null && volumeCub !== undefined
+          ? Number((Number(volumeCub) * 0.68).toFixed(2))
+          : "-");
       const eeCalculado =
         item.ee_calculado ?? calcularDiferenca(et, ep) ?? "-";
 
@@ -254,9 +257,9 @@ function renderItens(itens) {
         <td class="p-3 bg-emerald-500/5 border-l border-slate-800">${item.tara_cilindro || "-"}</td>
         <td class="p-3 bg-emerald-500/5">${item.p_cil_vazio_kg || "-"}</td>
         <td class="p-3 bg-emerald-500/5 text-emerald-400">${item.perda_massa_porcent || "0"}%</td>
-        <td class="p-3 bg-blue-500/5 border-l border-slate-800">${item.vol_litros || "-"}</td>
-        <td class="p-3 bg-blue-500/5">${dvh ?? "-"}</td>
+        <td class="p-3 bg-blue-500/5 border-l border-slate-800">${dvh ?? "-"}</td>
         <td class="p-3 bg-blue-500/5">${dvp ?? "-"}</td>
+        <td class="p-3 bg-blue-500/5">${volumeCub ?? "-"}</td>
         <td class="p-3 bg-blue-500/5">${eeCubagem}</td>
         <td class="p-3 bg-red-500/5 border-l border-slate-800">${et ?? "-"}</td>
         <td class="p-3 bg-red-500/5">${ep ?? "-"}</td>

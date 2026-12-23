@@ -365,12 +365,26 @@
             </div>
         </div>
         <div class="ensaios-group-blue">
-            <div class="text-[8px] font-black text-blue-400/80 uppercase mb-1 tracking-wider">Cub. (Volume Int.)</div>
-            <div class="grid grid-cols-2 gap-1">
-                <input type="number" id="vol_litros" placeholder="Vol.">
-                <input type="number" id="dvm_et" placeholder="DVH">
-                <input type="number" id="dvp_ep" placeholder="DVP">
-                <input type="text" id="ee_resultado" placeholder="EE"  class="font-bold text-blue-400">
+            <div class="text-[8px] font-black text-blue-400/90 uppercase mb-1 tracking-wider">Cub. (Volume Int.)</div>
+            <div class="space-y-1">
+                <div class="grid grid-cols-12 items-center gap-1.5">
+                    <label for="dvm_et" class="col-span-7 text-[9px] font-bold text-slate-300 leading-tight">P. Cil. Vazio PVC(Kg)</label>
+                    <input type="number" step="0.01" id="dvm_et" placeholder="0,00" class="col-span-5 text-right">
+                </div>
+                <div class="grid grid-cols-12 items-center gap-1.5">
+                    <label for="dvp_ep" class="col-span-7 text-[9px] font-bold text-slate-300 leading-tight">P. Cheio Água PCA (Kg)</label>
+                    <input type="number" step="0.01" id="dvp_ep" placeholder="0,00" class="col-span-5 text-right">
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <div class="flex flex-col">
+                        <label for="vol_litros" class="text-[8px] font-bold text-slate-400 mb-0.5">Volume</label>
+                        <input type="text" id="vol_litros" readonly placeholder="0,00" class="font-bold text-blue-300 text-right">
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="ee_resultado" class="text-[8px] font-bold text-slate-400 mb-0.5">Cub. CO2 (VC)</label>
+                        <input type="text" id="ee_resultado" readonly placeholder="0,00" class="font-bold text-blue-400 text-right">
+                    </div>
+                </div>
             </div>
         </div>
         <div class="ensaios-group-red">
@@ -421,10 +435,10 @@
                 <th class="p-4 bg-emerald-500/10 text-emerald-400">P. Cil Vazio</th>
                 <th class="p-4 bg-emerald-500/10 text-emerald-400">% Perda</th>
 
-                <th class="p-4 bg-blue-500/10 text-blue-400 border-l border-slate-800">Vol.</th>
-                <th class="p-4 bg-blue-500/10 text-blue-400">DVH</th>
-                <th class="p-4 bg-blue-500/10 text-blue-400">DVP</th>
-                <th class="p-4 bg-blue-500/10 text-blue-400">EE</th>
+                <th class="p-4 bg-blue-500/10 text-blue-400 border-l border-slate-800">PVC (Kg)</th>
+                <th class="p-4 bg-blue-500/10 text-blue-400">PCA (Kg)</th>
+                <th class="p-4 bg-blue-500/10 text-blue-400">Volume</th>
+                <th class="p-4 bg-blue-500/10 text-blue-400">Cub. CO2 (VC)</th>
 
                 <th class="p-4 bg-red-500/10 text-red-400 border-l border-slate-800">DVM=ET</th>
                 <th class="p-4 bg-red-500/10 text-red-400">DVP=EP</th>

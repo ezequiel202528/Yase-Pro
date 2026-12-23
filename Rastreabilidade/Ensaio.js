@@ -418,18 +418,24 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
   const chaveAlertaAtual = motivos.join(" | ");
   if (notificarAlerta) {
     if (!conforme && chaveAlertaAtual && chaveAlertaAtual !== _ultimoAlertaEnsaio) {
+      const alertasAtivos = [];
       if (reprovadoMassa) {
-        exibirAlertaConformidade(
+        alertasAtivos.push(
           `Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%), este extintor deve ser reprovado.`,
         );
-      } else if (reprovadoCubagem) {
-        exibirAlertaConformidade(
+      }
+      if (reprovadoCubagem) {
+        alertasAtivos.push(
           "Cubagem MENOR do que 0, este extintor deve ser reprovado",
         );
-      } else if (reprovadoPressao && epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT) {
-        exibirAlertaConformidade(
+      }
+      if (reprovadoPressao && epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT) {
+        alertasAtivos.push(
           `Expansão permanente EP(%) MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%), este extintor deve ser reprovado.`,
         );
+      }
+      if (alertasAtivos.length > 0) {
+        exibirAlertaConformidade(alertasAtivos.join("<br>"));
       }
     }
     _ultimoAlertaEnsaio = conforme ? "" : chaveAlertaAtual;

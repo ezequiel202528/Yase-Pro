@@ -109,6 +109,17 @@ textarea {
     color: #e2e8f0 !important;
 }
 
+input.border-red-500,
+textarea.border-red-500 {
+    border-color: #ef4444 !important;
+    background-color: rgba(127, 29, 29, 0.25) !important;
+}
+
+input.text-red-400,
+textarea.text-red-400 {
+    color: #f87171 !important;
+}
+
 /* 4. GRUPOS DE ENSAIOS (CORES ORIGINAIS) */
 .ensaios-group-yellow, .ensaios-group-green, .ensaios-group-blue, .ensaios-group-red {
     border-radius: 6px;

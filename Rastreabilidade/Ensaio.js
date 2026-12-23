@@ -411,7 +411,7 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
     motivos.push(
       epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT
         ? `Expansão permanente MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%) — extintor reprovado`
-        : "Ensaio pressão/hidrostático fora do padrão",
+        : `Teste hidrostático fora do padrão (EE=${eeCalc}, EP=${dvpEp})`,
     );
   }
 
@@ -419,6 +419,11 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
   if (notificarAlerta) {
     if (!conforme && chaveAlertaAtual && chaveAlertaAtual !== _ultimoAlertaEnsaio) {
       const alertasAtivos = [];
+      if (reprovadoPesagem) {
+        alertasAtivos.push(
+          `Pesagem MAIOR do que ${limitePerdaPct}% (${difPct.toFixed(2)}% para ${agente}), este extintor deve ser reprovado.`,
+        );
+      }
       if (reprovadoMassa) {
         alertasAtivos.push(
           `Perda de massa MAIOR do que ${LIMITE_PERDA_MASSA_PCT}% (${perdaMassaPct.toFixed(2)}%), este extintor deve ser reprovado.`,
@@ -429,9 +434,11 @@ window.avaliarConformidadeEnsaios = async function avaliarConformidadeEnsaios(op
           "Cubagem MENOR do que 0, este extintor deve ser reprovado",
         );
       }
-      if (reprovadoPressao && epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT) {
+      if (reprovadoPressao) {
         alertasAtivos.push(
-          `Expansão permanente EP(%) MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%), este extintor deve ser reprovado.`,
+          epPctFinal !== null && epPctFinal > LIMITE_EXPANSAO_PERMANENTE_PCT
+            ? `Expansão permanente EP(%) MAIOR do que ${LIMITE_EXPANSAO_PERMANENTE_PCT}% (${epPctFinal.toFixed(2)}%), este extintor deve ser reprovado.`
+            : "Teste Hidrostático inválido (EE ou EP menor que 0), este extintor deve ser reprovado.",
         );
       }
       if (alertasAtivos.length > 0) {

@@ -235,6 +235,61 @@ function renderItens(itens) {
         ? "Etiqueta já impressa (clique para reimprimir avulso)"
         : "Etiqueta pendente (clique para imprimir avulso)";
 
+      const formatarPctColuna = (valor) => {
+        if (valor === null || valor === undefined || valor === "") return "0%";
+        const limpo = String(valor).replace(/%/g, "").trim();
+        return limpo ? `${limpo}%` : "0%";
+      };
+
+      const difPctCalculada = (() => {
+        if (item.porcent_dif !== null && item.porcent_dif !== undefined && item.porcent_dif !== "") {
+          return formatarPctColuna(item.porcent_dif);
+        }
+        const pVaz = Number(item.p_vazio_valvula);
+        const pChe = Number(item.p_cheio_valvula);
+        const pAtu = Number(item.p_atual);
+        if (
+          item.p_cheio_valvula !== null &&
+          item.p_cheio_valvula !== undefined &&
+          item.p_atual !== null &&
+          item.p_atual !== undefined &&
+          Number.isFinite(pChe) &&
+          Number.isFinite(pAtu) &&
+          pChe > 0
+        ) {
+          const cargaNom = Number.isFinite(pVaz) && pChe > pVaz ? pChe - pVaz : pChe;
+          const pct = cargaNom > 0 ? (Math.max(0, pChe - pAtu) / cargaNom) * 100 : 0;
+          return `${pct.toFixed(2)}%`;
+        }
+        return "0%";
+      })();
+
+      const perdaMassaTabela = (() => {
+        if (
+          item.perda_massa_porcent !== null &&
+          item.perda_massa_porcent !== undefined &&
+          item.perda_massa_porcent !== ""
+        ) {
+          return formatarPctColuna(item.perda_massa_porcent);
+        }
+        const taraVal = Number(item.tara_cilindro);
+        const pCilVal = Number(item.p_cil_vazio_kg);
+        if (
+          item.tara_cilindro !== null &&
+          item.tara_cilindro !== undefined &&
+          item.p_cil_vazio_kg !== null &&
+          item.p_cil_vazio_kg !== undefined &&
+          Number.isFinite(taraVal) &&
+          Number.isFinite(pCilVal) &&
+          taraVal > 0
+        ) {
+          return `${(((pCilVal - taraVal) / taraVal) * 100).toFixed(2)}%`;
+        }
+        return "0%";
+      })();
+
+      const epPctTabela = formatarPctColuna(item.ep_porcent_final);
+
       return `
       <tr data-index="${index}" data-id="${item.id}" class="group text-[11px] border-b border-slate-800 hover:bg-slate-800/40 transition-colors whitespace-nowrap ${corDaLinha}">
         <td class="p-3 sticky left-0 z-[40] bg-[#0f172a] border-r border-slate-700 font-bold group-hover:bg-[#1e293b] transition-colors">${index + 1}</td>
@@ -253,10 +308,10 @@ function renderItens(itens) {
         <td class="p-3 bg-orange-500/5 border-l border-slate-800">${item.p_vazio_valvula || "-"}</td>
         <td class="p-3 bg-orange-500/5">${item.p_cheio_valvula || "-"}</td>
         <td class="p-3 bg-orange-500/5 font-bold text-orange-300">${item.p_atual || "-"}</td>
-        <td class="p-3 bg-orange-500/5">${item.porcent_dif || "0"}%</td>
+        <td class="p-3 bg-orange-500/5">${difPctCalculada}</td>
         <td class="p-3 bg-emerald-500/5 border-l border-slate-800">${item.tara_cilindro || "-"}</td>
         <td class="p-3 bg-emerald-500/5">${item.p_cil_vazio_kg || "-"}</td>
-        <td class="p-3 bg-emerald-500/5 text-emerald-400">${item.perda_massa_porcent || "0"}%</td>
+        <td class="p-3 bg-emerald-500/5 text-emerald-400">${perdaMassaTabela}</td>
         <td class="p-3 bg-blue-500/5 border-l border-slate-800">${dvh ?? "-"}</td>
         <td class="p-3 bg-blue-500/5">${dvp ?? "-"}</td>
         <td class="p-3 bg-blue-500/5">${volumeCub ?? "-"}</td>
@@ -264,7 +319,7 @@ function renderItens(itens) {
         <td class="p-3 bg-red-500/5 border-l border-slate-800">${et ?? "-"}</td>
         <td class="p-3 bg-red-500/5">${ep ?? "-"}</td>
         <td class="p-3 bg-red-500/5">${eeCalculado}</td>
-        <td class="p-3 bg-red-500/5 font-bold text-red-400">${item.ep_porcent_final || "0"}%</td>
+        <td class="p-3 bg-red-500/5 font-bold text-red-400">${epPctTabela}</td>
         <td class="p-3 text-slate-400 text-[10px]">${formatarDataLocal(item.created_at)}</td>
         <td class="p-3 text-[10px]">${item.cod_barras || "-"}</td>
         <td class="p-4">${item.lote_nitrogenio || "-"}</td>

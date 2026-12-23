@@ -190,8 +190,7 @@ async function renderizarCardDemandaAtivaAside() {
 
   const activeCargaId = sessionStorage.getItem("active_carga_id");
   const modoBalcaoAtivo = sessionStorage.getItem("modo_balcao_ativo") === "true";
-  const osAtual = String(window.currentOS || sessionStorage.getItem("currentOS") || "").trim();
-  const urlEncaminharAvulsos = `ControleDeCargas.html?abrirAvulsos=1${osAtual ? `&os=${encodeURIComponent(osAtual)}` : ""}`;
+  const urlControleCargas = "ControleDeCargas.html";
 
   if (modoBalcaoAtivo) {
     const { naOs, totalEmpresa } = await contarAvulsosSemVinculo();
@@ -201,7 +200,7 @@ async function renderizarCardDemandaAtivaAside() {
           <i class="fa-solid fa-flag text-emerald-400"></i>
           <span>${naOs} nesta OS • ${totalEmpresa} p/ vincular</span>
         </div>
-        <a href="${urlEncaminharAvulsos}" class="block w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 text-[9px] font-black uppercase tracking-wider transition-all shadow">
+        <a href="${urlControleCargas}" class="block w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 text-[9px] font-black uppercase tracking-wider transition-all shadow">
           <i class="fa-solid fa-share-from-square mr-1"></i> Encaminhar p/ Cargas
         </a>
       </div>
@@ -218,8 +217,8 @@ async function renderizarCardDemandaAtivaAside() {
           <i class="fa-solid fa-list-check mr-1"></i> Selecionar Demanda
         </button>
         ${totalEmpresa > 0 ? `
-          <a href="${urlEncaminharAvulsos}" class="block w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-500/20">
-            <i class="fa-solid fa-flag mr-1"></i> Vincular Avulsos (${totalEmpresa})
+          <a href="${urlControleCargas}" class="block w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-500/20">
+            <i class="fa-solid fa-flag mr-1"></i> Ir p/ Cargas (${totalEmpresa} avulsos)
           </a>
         ` : ""}
       </div>

@@ -1187,13 +1187,6 @@
 
         // ⚡ ATIVA O TEMPO REAL AQUI
         configurarRealtimeCargas();
-
-        // Abre automaticamente o painel de vinculação de avulsos quando encaminhado do Rastreio Full
-        const paramsUrl = new URLSearchParams(window.location.search);
-        if (paramsUrl.get("abrirAvulsos") === "1") {
-          const osParam = paramsUrl.get("os") || "";
-          await abrirModalVincularAvulsos(osParam);
-        }
       });
 
       async function carregarDadosEmpresa() {

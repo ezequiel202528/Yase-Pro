@@ -31,7 +31,6 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: "./index.html",
         login: "./login.html",
         adminEmpresas: "./AdminEmpresas.html",
         dashboard: "./Dashboard.html",

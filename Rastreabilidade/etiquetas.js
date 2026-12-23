@@ -240,9 +240,7 @@ function carregarPreferenciasEtiqueta() {
 
   const qtdNum = Number.parseInt(prefQtd || "10", 10);
   const qtdValida = Number.isFinite(qtdNum) && qtdNum > 0 ? qtdNum : 10;
-  const inputQtdModal = document.getElementById("inputQtdLote");
   const inputQtdCentral = document.getElementById("inputQtdSelecionarLote");
-  if (inputQtdModal) inputQtdModal.value = qtdValida;
   if (inputQtdCentral) inputQtdCentral.value = qtdValida;
 }
 
@@ -260,9 +258,7 @@ window.sincronizarQtdLote = function (valor) {
   const empresaId = obterEmpresaIdEtiquetas() || "default";
   window.localStorage.setItem(`yase_pref_qtd_lote_${empresaId}`, String(valido));
 
-  const inputQtdModal = document.getElementById("inputQtdLote");
   const inputQtdCentral = document.getElementById("inputQtdSelecionarLote");
-  if (inputQtdModal && String(inputQtdModal.value) !== String(valido)) inputQtdModal.value = valido;
   if (inputQtdCentral && String(inputQtdCentral.value) !== String(valido)) inputQtdCentral.value = valido;
 };
 

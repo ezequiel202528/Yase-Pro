@@ -601,28 +601,3 @@ window.atualizarIndicadorModo = atualizarIndicadorModo;
 window.renderizarCardDemandaAtivaAside = renderizarCardDemandaAtivaAside;
 window.abrirModalDemandasDisponiveis = abrirModalDemandasDisponiveis;
 window.fecharModalDemandasDisponiveis = fecharModalDemandasDisponiveis;
-
-
-// 6. Função para alternar entre as abas do modal de configurações
-function mudarAbaModal(aba) {
-    const abaModo = document.getElementById('abaConteudoModo');
-    const abaGeral = document.getElementById('abaConteudoGeral');
-    const btnModo = document.getElementById('tabBtnModo');
-    const btnGeral = document.getElementById('tabBtnGeral');
-
-    if (aba === 'modo') {
-        abaModo.classList.remove('hidden');
-        abaGeral.classList.add('hidden');
-
-        btnModo.className = "px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-t-xl border-t border-x border-amber-500/40 bg-slate-900 text-amber-400 transition-all flex items-center gap-2";
-        btnGeral.className = "px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-t-xl border-t border-x border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 transition-all flex items-center gap-2";
-    } else if (aba === 'geral') {
-        abaGeral.classList.remove('hidden');
-        abaModo.classList.add('hidden');
-
-        btnGeral.className = "px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-t-xl border-t border-x border-amber-500/40 bg-slate-900 text-amber-400 transition-all flex items-center gap-2";
-        btnModo.className = "px-5 py-2.5 text-xs font-black uppercase tracking-wider rounded-t-xl border-t border-x border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 transition-all flex items-center gap-2";
-    }
-}
-
-window.mudarAbaModal = mudarAbaModal;

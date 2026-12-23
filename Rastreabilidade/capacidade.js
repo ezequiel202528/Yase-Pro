@@ -15,14 +15,19 @@ function normalizarTexto(valor) {
     .trim();
 }
 
-function tipoSelecionadoEhAgua() {
+function tipoSelecionadoModoUnidade() {
   const tipo = normalizarTexto(document.getElementById("tipo_carga")?.value);
-  return (
+  if (!tipo) return null;
+
+  const ehLiquido =
     tipo.includes("AGUA") ||
     tipo.includes("WATER") ||
     tipo.includes("H2O") ||
-    /(^|[^A-Z0-9])AP([^A-Z0-9]|$)/.test(tipo)
-  );
+    tipo.includes("ESPUMA") ||
+    tipo.includes("LGE") ||
+    /(^|[^A-Z0-9])(AP|EP|EM)([^A-Z0-9]|$)/.test(tipo);
+
+  return ehLiquido ? "LITROS" : "KG";
 }
 
 function capacidadeEstaEmLitros(nome) {
@@ -30,11 +35,28 @@ function capacidadeEstaEmLitros(nome) {
   return /(?:^|[0-9])\s*(?:L|LT|LTS|LITRO|LITROS)$/.test(capacidade);
 }
 
+function capacidadeEstaEmKg(nome) {
+  const capacidade = normalizarTexto(nome).replace(/[.,]+$/, "");
+  return (
+    /(?:^|[0-9])\s*(?:KG|KGS|QUILO|QUILOS|KILO|KILOS)$/.test(capacidade) &&
+    !capacidadeEstaEmLitros(nome)
+  );
+}
+
 function filtrarCapacidadesPorTipo(lista) {
-  const capacidades = lista || [];
-  return tipoSelecionadoEhAgua()
-    ? capacidades.filter((item) => capacidadeEstaEmLitros(item.nome))
-    : capacidades;
+  const capacidades = [...(lista || [])].sort((a, b) =>
+    String(a?.nome || "").localeCompare(String(b?.nome || ""), "pt-BR", {
+      numeric: true,
+    }),
+  );
+  const modo = tipoSelecionadoModoUnidade();
+  if (modo === "LITROS") {
+    return capacidades.filter((item) => capacidadeEstaEmLitros(item.nome));
+  }
+  if (modo === "KG") {
+    return capacidades.filter((item) => capacidadeEstaEmKg(item.nome));
+  }
+  return capacidades;
 }
 
 /**
@@ -85,12 +107,14 @@ function atualizarSelectCapacidade(lista) {
   const select = document.getElementById("capacidade");
   if (!select) return;
   const valorAtual = select.value;
+  const filtradas = filtrarCapacidadesPorTipo(lista);
   select.innerHTML =
     '<option value="">Capacidade</option>' +
-    filtrarCapacidadesPorTipo(lista)
+    filtradas
       .map((n) => `<option value="${n.nome}">${n.nome}</option>`)
       .join("");
-  select.value = valorAtual;
+  const aindaValido = filtradas.some((item) => String(item.nome) === String(valorAtual));
+  select.value = aindaValido ? valorAtual : "";
 }
 
 function atualizarCapacidadesPorTipo() {
@@ -146,8 +170,18 @@ async function salvarCapacidade() {
   const nome = input.value.toUpperCase().trim();
   if (!nome) return;
 
-  if (tipoSelecionadoEhAgua() && !capacidadeEstaEmLitros(nome)) {
-    const mensagem = "Para extintores de água, informe a capacidade em litros (ex.: 10 L).";
+  const modoUnidade = tipoSelecionadoModoUnidade();
+  if (modoUnidade === "LITROS" && !capacidadeEstaEmLitros(nome)) {
+    const mensagem = "Para este tipo de carga, informe a capacidade em litros (ex.: 10 L).";
+    if (typeof window.exibirAlertaErro === "function") {
+      window.exibirAlertaErro(mensagem);
+    } else {
+      alert(mensagem);
+    }
+    return;
+  }
+  if (modoUnidade === "KG" && !capacidadeEstaEmKg(nome)) {
+    const mensagem = "Para este tipo de carga (CO2 / Pó Químico), informe a capacidade em KG (ex.: 6 KG).";
     if (typeof window.exibirAlertaErro === "function") {
       window.exibirAlertaErro(mensagem);
     } else {

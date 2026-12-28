@@ -77,6 +77,7 @@ const state = {
   munGeoJson: null,
   hoveredStateId: null,
   hoveredMunId: null,
+  mapClickBound: false,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
   geocodeQueueRunning: false,
   autoCnpjSyncRunning: false,
@@ -263,13 +264,33 @@ function getEstadoUF(feature) {
   return BRAZIL_STATE_NAME_TO_UF[nome] || "";
 }
 
+function summarizeEmpresasSet(empresasSet, fallbackText = "Nenhuma empresa atendida") {
+  const list = Array.from(empresasSet || []).filter(Boolean);
+  if (!list.length) return fallbackText;
+  if (list.length <= 4) return list.join(", ");
+  return `${list.slice(0, 4).join(", ")} +${list.length - 4}`;
+}
+
+function formatPopupCardHtml({ empresasText, finalizados }) {
+  const empresaFinal = String(empresasText || "").trim() || "Nenhuma empresa atendida";
+  const finNum = Number(finalizados || 0);
+  return `
+    <div style="min-width:205px;max-width:290px;font-family:sans-serif;padding:2px 0">
+      <p style="font-size:13px;font-weight:900;color:#ffffff;margin:0 0 6px;line-height:1.35">${esc(empresaFinal)}</p>
+      <div style="font-size:12px;color:#e2e8f0">
+        Cargas Finalizadas: <strong style="color:${finNum > 0 ? "#4ade80" : "#facc15"}">${esc(finNum)}</strong>
+      </div>
+    </div>
+  `;
+}
+
 function buildStateStatsMap() {
   const stats = new Map();
   const ensure = (uf) => {
     const key = String(uf || "").trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(key)) return null;
     if (!stats.has(key)) {
-      stats.set(key, { uf: key, clientes: 0, finalizados: 0, extintores: 0, score: 0, cidades: new Set() });
+      stats.set(key, { uf: key, clientes: 0, finalizados: 0, extintores: 0, score: 0, cidades: new Set(), empresas: new Set() });
     }
     return stats.get(key);
   };
@@ -285,11 +306,12 @@ function buildStateStatsMap() {
   }
 
   for (const c of state.cargasFinalizadas || []) {
-    if (!c.cidade) continue;
     const s = ensure(c.uf || state.fiscal?.uf);
     if (!s) continue;
+    if (c.cliente) s.empresas.add(String(c.cliente).trim());
+    if (c.cidade) s.cidades.add(c.cidade);
+    if (s.finalizados === 0) s.finalizados += 1;
     if (s.score === 0) s.score = 1;
-    s.cidades.add(c.cidade);
   }
 
   for (const m of getAllConfiguredMunicipalities()) {
@@ -306,27 +328,27 @@ function buildMunicipalityStatsMap() {
   const byFullKey = new Map();
   const byCityOnly = new Map();
 
+  const applyRecord = (map, mapKey, cidade, ufNorm, data) => {
+    if (!map.has(mapKey)) {
+      map.set(mapKey, { cidade, uf: ufNorm, clientes: 0, finalizados: 0, extintores: 0, score: 0, empresas: new Set() });
+    }
+    const entry = map.get(mapKey);
+    entry.clientes += Number(data.clientes || 0);
+    entry.finalizados += Number(data.finalizados || 0);
+    entry.extintores += Number(data.extintores || 0);
+    entry.score += Number(data.score || 0);
+    if (data.empresa) entry.empresas.add(String(data.empresa).trim());
+  };
+
   const addRecord = (cidade, uf, data) => {
     const slug = normGeoSlug(cidade);
     if (!slug || slug.includes("naoinformado")) return;
     const ufNorm = String(uf || "").trim().toUpperCase();
     const key = `${slug}|${ufNorm}`;
-
-    const apply = (map, mapKey) => {
-      if (!map.has(mapKey)) {
-        map.set(mapKey, { cidade, uf: ufNorm, clientes: 0, finalizados: 0, extintores: 0, score: 0 });
-      }
-      const entry = map.get(mapKey);
-      entry.clientes += Number(data.clientes || 0);
-      entry.finalizados += Number(data.finalizados || 0);
-      entry.extintores += Number(data.extintores || 0);
-      entry.score += Number(data.score || 0);
-    };
-
     if (/^[A-Z]{2}$/.test(ufNorm)) {
-      apply(byFullKey, key);
+      applyRecord(byFullKey, key, cidade, ufNorm, data);
     }
-    apply(byCityOnly, slug);
+    applyRecord(byCityOnly, slug, cidade, ufNorm, data);
   };
 
   for (const b of getFilteredBairros()) {
@@ -340,16 +362,29 @@ function buildMunicipalityStatsMap() {
 
   for (const c of state.cargasFinalizadas || []) {
     if (!c.cidade) continue;
-    const slug = normGeoSlug(c.cidade);
     const ufNorm = String(c.uf || state.fiscal?.uf || "").trim().toUpperCase();
     const munSel = state.selectedMunicipio;
     if (munSel !== "TODOS" && `${normalizarTexto(c.cidade)}|${ufNorm}` !== munSel) continue;
-    if (!byFullKey.has(`${slug}|${ufNorm}`) && !byCityOnly.has(slug)) {
+    const slug = normGeoSlug(c.cidade);
+    const key = `${slug}|${ufNorm}`;
+    const existingFull = byFullKey.get(key);
+    const existingCity = byCityOnly.get(slug);
+    if (existingFull || existingCity) {
+      if (existingFull) {
+        if (c.cliente) existingFull.empresas.add(String(c.cliente).trim());
+        if (existingFull.finalizados === 0) existingFull.finalizados += 1;
+      }
+      if (existingCity) {
+        if (c.cliente) existingCity.empresas.add(String(c.cliente).trim());
+        if (existingCity.finalizados === 0) existingCity.finalizados += 1;
+      }
+    } else {
       addRecord(c.cidade, ufNorm, {
         clientes: 1,
         finalizados: 1,
         extintores: Number(c.qtd_extintores || 0),
         score: Math.max(4, Number(c.qtd_extintores || 0)),
+        empresa: c.cliente || "",
       });
     }
   }
@@ -374,19 +409,24 @@ function inicializarMapaEleicoes2D() {
   const cleanElectoralStyle = {
     version: 8,
     sources: {
-      "dark-base": {
+      "world-osm": {
         type: "raster",
-        tiles: ["https://a.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png"],
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
         tileSize: 256,
-        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        attribution: "&copy; OpenStreetMap contributors",
       },
     },
     layers: [
       {
-        id: "dark-base-layer",
+        id: "world-osm-layer",
         type: "raster",
-        source: "dark-base",
-        paint: { "raster-opacity": 0.45, "raster-saturation": -0.9 },
+        source: "world-osm",
+        paint: {
+          "raster-brightness-min": 0.0,
+          "raster-brightness-max": 0.88,
+          "raster-contrast": 0.14,
+          "raster-saturation": -0.25,
+        },
       },
     ],
   };
@@ -551,7 +591,7 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 1) Fundo coroplético por Estado (amarelo = sem atendimento, verde = atendido)
+  // 1) Fundo coroplético por Estado (amarelo = sem atendimento, verde = atendido; suaviza ao dar zoom p/ ver bairros)
   if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-fill")) {
     state.map.addLayer({
       id: "brazil-states-fill",
@@ -560,38 +600,21 @@ function configurarCamadasMapaEleitoral() {
       paint: {
         "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
         "fill-opacity": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          0.95,
-          0.86,
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          5.5,
+          0.84,
+          8.5,
+          0.35,
+          11.5,
+          0.12,
         ],
       },
     });
-
-    state.map.on("click", "brazil-states-fill", (e) => {
-      if (e.originalEvent?._munHandled) return;
-      const f = e.features?.[0];
-      if (!f) return;
-      const p = f.properties || {};
-      new window.maplibregl.Popup({ offset: 10 })
-        .setLngLat(e.lngLat)
-        .setHTML(`
-          <div style="min-width:200px;font-family:sans-serif">
-            <p style="font-size:11px;font-weight:900;color:${esc(p.fillColor || "#eab308")};margin:0 0 2px">ESTADO • ${esc(p.uf || "")}</p>
-            <p style="font-size:14px;font-weight:900;margin:0 0 6px">${esc(p.name || p.uf || "Estado")}</p>
-            <div style="font-size:11px;line-height:1.6">
-              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados || 0)}</strong></div>
-              <div>Clientes na base: <strong>${esc(p.clientes || 0)}</strong></div>
-              <div>Extintores: <strong>${esc(p.extintores || 0)}</strong></div>
-              <div>Índice Territorial: <strong style="color:#facc15">${esc(p.score || 0)} pts</strong></div>
-            </div>
-          </div>
-        `)
-        .addTo(state.map);
-    });
   }
 
-  // 2) Polígonos individuais dos municípios (amarelo = não atendido / verde = atendido)
+  // 2) Polígonos individuais dos municípios (amarelo = não atendido / verde = atendido; revela bairros no zoom)
   if (state.map.getSource("brazil-municipalities") && !state.map.getLayer("brazil-municipalities-fill")) {
     const beforeStateBorder = state.map.getLayer("brazil-states-line") ? "brazil-states-line" : undefined;
 
@@ -603,10 +626,15 @@ function configurarCamadasMapaEleitoral() {
         paint: {
           "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
           "fill-opacity": [
-            "case",
-            ["boolean", ["feature-state", "hover"], false],
-            0.98,
-            0.9,
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            6,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.96, 0.86],
+            9,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.65, 0.45],
+            12,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.4, 0.2],
           ],
         },
       },
@@ -655,32 +683,6 @@ function configurarCamadasMapaEleitoral() {
         state.hoveredMunId = null;
       }
     });
-
-    state.map.on("click", "brazil-municipalities-fill", (e) => {
-      if (e.originalEvent) e.originalEvent._munHandled = true;
-      const f = e.features?.[0];
-      if (!f) return;
-      const p = f.properties || {};
-      const atendida = Number(p.score || 0) > 0;
-      const badgeColor = atendida ? "#4ade80" : "#facc15";
-      const badgeLabel = atendida ? "REGIÃO ATENDIDA" : "NÃO ATENDIDA";
-
-      new window.maplibregl.Popup({ offset: 10 })
-        .setLngLat(e.lngLat)
-        .setHTML(`
-          <div style="min-width:210px;font-family:sans-serif">
-            <p style="font-size:10px;font-weight:900;color:${badgeColor};margin:0 0 2px">${badgeLabel}</p>
-            <p style="font-size:14px;font-weight:900;margin:0 0 4px">${esc(p.munNome || p.name || "Município")} ${p.uf ? `/ ${esc(p.uf)}` : ""}</p>
-            <div style="font-size:11px;line-height:1.6">
-              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados || 0)}</strong></div>
-              <div>Clientes: <strong>${esc(p.clientes || 0)}</strong></div>
-              <div>Extintores: <strong>${esc(p.extintores || 0)}</strong></div>
-              <div>Índice Territorial: <strong style="color:${badgeColor}">${esc(p.score || 0)} pts</strong></div>
-            </div>
-          </div>
-        `)
-        .addTo(state.map);
-    });
   }
 
   // 3) Divisas brancas nítidas entre Estados por cima dos municípios
@@ -717,7 +719,7 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 5) Camada térmica 2D verde ao dar zoom em cidades/bairros
+  // 5) Camada térmica 2D verde nos bairros
   if (!state.map.getLayer("cobertura-heatmap-2d")) {
     state.map.addLayer({
       id: "cobertura-heatmap-2d",
@@ -745,7 +747,7 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 6) Pontos 2D clicáveis por bairro/cidade
+  // 6) Pontos 2D clicáveis por bairro/cidade + nomes dos bairros no zoom
   if (!state.map.getLayer("cobertura-2d-hotspots")) {
     state.map.addLayer({
       id: "cobertura-2d-hotspots",
@@ -766,26 +768,50 @@ function configurarCamadasMapaEleitoral() {
     state.map.on("mouseleave", "cobertura-2d-hotspots", () => {
       state.map.getCanvas().style.cursor = "";
     });
-    state.map.on("click", "cobertura-2d-hotspots", (e) => {
-      if (e.originalEvent) e.originalEvent._munHandled = true;
-      const f = e.features?.[0];
-      if (!f) return;
-      const p = f.properties || {};
+  }
+
+  if (!state.map.getLayer("cobertura-bairro-labels")) {
+    state.map.addLayer({
+      id: "cobertura-bairro-labels",
+      type: "symbol",
+      source: "cobertura-points",
+      minzoom: 8,
+      layout: {
+        "text-field": ["get", "bairro"],
+        "text-size": 11,
+        "text-offset": [0, 1.3],
+        "text-anchor": "top",
+        "text-allow-overlap": false,
+      },
+      paint: {
+        "text-color": "#ecfdf5",
+        "text-halo-color": "#020617",
+        "text-halo-width": 1.8,
+      },
+    });
+  }
+
+  // Handler único de clique no mapa (garante 1 único card com Nome da Empresa + Cargas Finalizadas)
+  if (!state.mapClickBound) {
+    state.mapClickBound = true;
+    state.map.on("click", (e) => {
+      const candidateLayers = ["cobertura-2d-hotspots", "brazil-municipalities-fill", "brazil-states-fill"].filter(
+        (id) => Boolean(state.map.getLayer(id)),
+      );
+      if (!candidateLayers.length) return;
+      const hits = state.map.queryRenderedFeatures(e.point, { layers: candidateLayers });
+      if (!hits.length) return;
+
+      const top = hits[0];
+      const p = top.properties || {};
       new window.maplibregl.Popup({ offset: 10 })
         .setLngLat(e.lngLat)
-        .setHTML(`
-          <div style="min-width:200px;font-family:sans-serif">
-            <p style="font-size:10px;font-weight:900;color:${esc(p.color)};margin:0 0 2px">${esc(String(p.tier || "").toUpperCase())}</p>
-            <p style="font-size:14px;font-weight:900;margin:0 0 2px">${esc(p.bairro)}</p>
-            <p style="font-size:11px;color:#94a3b8;margin:0 0 8px">${esc(p.cidade)}${p.uf ? ` / ${esc(p.uf)}` : ""}</p>
-            <div style="font-size:11px;line-height:1.6">
-              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados)}</strong></div>
-              <div>Clientes: <strong>${esc(p.clientes)}</strong></div>
-              <div>Extintores: <strong>${esc(p.extintores)}</strong></div>
-              <div>Score: <strong style="color:#4ade80">${esc(p.score)} pts</strong></div>
-            </div>
-          </div>
-        `)
+        .setHTML(
+          formatPopupCardHtml({
+            empresasText: p.empresasTexto,
+            finalizados: p.finalizados,
+          }),
+        )
         .addTo(state.map);
     });
   }
@@ -878,9 +904,8 @@ function renderizarMapaEleitoral() {
           uf,
           fillColor,
           score,
-          clientes: st?.clientes || 0,
           finalizados: st?.finalizados || 0,
-          extintores: st?.extintores || 0,
+          empresasTexto: summarizeEmpresasSet(st?.empresas),
         },
       };
     });
@@ -916,9 +941,8 @@ function renderizarMapaEleitoral() {
           ...p,
           fillColor,
           score,
-          clientes: st?.clientes || 0,
           finalizados: st?.finalizados || 0,
-          extintores: st?.extintores || 0,
+          empresasTexto: summarizeEmpresasSet(st?.empresas),
         },
       };
     });
@@ -929,23 +953,72 @@ function renderizarMapaEleitoral() {
     });
   }
 
-  // 2) Atualiza pontos de calor por cidade/bairro
+  // 3) Atualiza pontos e labels de bairros (mesclando bairrosHeatmap + cargasFinalizadas)
   const pointSrc = state.map.getSource("cobertura-points");
   if (!pointSrc) return;
 
-  const bairros = getFilteredBairros();
-  const maxScore = Math.max(1, ...bairros.map((b) => Number(b.score_calor || 1)));
+  const empresasPorBairro = new Map();
+  const cargasPorBairro = new Map();
+  const bairroFallbackMap = new Map();
+
+  const searchBairro = normalizarTexto(document.getElementById("filtroBuscaBairro")?.value || "");
+  for (const c of state.cargasFinalizadas || []) {
+    if (!c.cidade) continue;
+    const bNome = String(c.bairro || "Centro").trim();
+    const cNome = String(c.cidade || "").trim();
+    const uNome = String(c.uf || state.fiscal?.uf || "").trim().toUpperCase();
+    const munSel = state.selectedMunicipio;
+    if (munSel !== "TODOS" && `${normalizarTexto(cNome)}|${uNome}` !== munSel) continue;
+    if (searchBairro && !normalizarTexto(bNome).includes(searchBairro) && !normalizarTexto(cNome).includes(searchBairro)) {
+      continue;
+    }
+
+    const k = `${normGeoSlug(bNome)}|${normGeoSlug(cNome)}|${uNome}`;
+    if (!empresasPorBairro.has(k)) empresasPorBairro.set(k, new Set());
+    if (c.cliente) empresasPorBairro.get(k).add(String(c.cliente).trim());
+    cargasPorBairro.set(k, (cargasPorBairro.get(k) || 0) + 1);
+
+    if (!bairroFallbackMap.has(k)) {
+      bairroFallbackMap.set(k, {
+        bairro: bNome,
+        cidade: cNome,
+        uf: uNome,
+        total_finalizados: 0,
+        score_calor: 0,
+        lat: c.latitude ?? null,
+        lng: c.longitude ?? null,
+      });
+    }
+    const fb = bairroFallbackMap.get(k);
+    fb.total_finalizados += 1;
+    fb.score_calor += Math.max(4, Number(c.qtd_extintores || 0));
+    if (fb.lat == null && c.latitude != null) fb.lat = c.latitude;
+    if (fb.lng == null && c.longitude != null) fb.lng = c.longitude;
+  }
+
+  const bairrosLista = [...getFilteredBairros()];
+  const seenBairroKeys = new Set(
+    bairrosLista.map((b) => `${normGeoSlug(b.bairro)}|${normGeoSlug(b.cidade)}|${String(b.uf || "").toUpperCase()}`),
+  );
+  for (const [k, fb] of bairroFallbackMap.entries()) {
+    if (!seenBairroKeys.has(k)) {
+      bairrosLista.push(fb);
+    }
+  }
+
+  const maxScore = Math.max(1, ...bairrosLista.map((b) => Number(b.score_calor || 1)));
   const pointFeatures = [];
 
-  for (const b of bairros) {
+  for (const b of bairrosLista) {
     const coords = resolveCoordsForBairro(b);
     if (!coords) continue;
 
+    const k = `${normGeoSlug(b.bairro)}|${normGeoSlug(b.cidade)}|${String(b.uf || state.fiscal?.uf || "").toUpperCase()}`;
     const score = Number(b.score_calor || 1);
     const ratio = score / maxScore;
     const color = getElectoralTierColor(ratio, score);
-    const tier =
-      ratio >= 0.75 ? "Líder Máximo" : ratio >= 0.45 ? "Forte" : ratio >= 0.2 ? "Em Crescimento" : "Inicial";
+    const finalizados = Math.max(Number(b.total_finalizados || 0), cargasPorBairro.get(k) || 0);
+    const empresasTexto = summarizeEmpresasSet(empresasPorBairro.get(k));
 
     pointFeatures.push({
       type: "Feature",
@@ -955,12 +1028,9 @@ function renderizarMapaEleitoral() {
         bairro: b.bairro,
         cidade: b.cidade,
         uf: b.uf || "",
-        clientes: b.total_clientes || 0,
-        finalizados: b.total_finalizados || 0,
-        extintores: b.total_extintores || 0,
-        score,
+        finalizados,
+        empresasTexto,
         color,
-        tier,
       },
     });
   }

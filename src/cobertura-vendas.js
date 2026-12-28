@@ -28,11 +28,11 @@ const state = {
   vendidosMes: [],
   vencendoMes: [],
   eventosRecentes: [],
+  auditLogs: [],
   selectedMunicipio: "TODOS",
   realtimeChannel: null,
   map: null,
   mapLoaded: false,
-  pitch3D: true,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
   geocodeQueueRunning: false,
   autoCnpjSyncRunning: false,
@@ -54,6 +54,15 @@ function saveJsonCache(key, value) {
   } catch {
     // ignore quota
   }
+}
+
+function generateUuidV4() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 function esc(v) {
@@ -101,7 +110,7 @@ function mostrarToast(msg, tipo = "sucesso") {
     tipo === "erro"
       ? "bg-rose-950/95 border-rose-500/40 text-rose-200"
       : tipo === "info"
-        ? "bg-indigo-950/95 border-indigo-500/40 text-indigo-200"
+        ? "bg-emerald-950/95 border-emerald-400/40 text-emerald-200"
         : "bg-emerald-950/95 border-emerald-500/40 text-emerald-200";
   el.className = `pointer-events-auto rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl transition-all duration-300 ${cls}`;
   el.textContent = msg;
@@ -142,29 +151,16 @@ function atualizarStatusRealtimeUI(connected, label = "") {
 }
 
 /* ============================================================================
- * MAPA DO BRASIL EM 3D (MapLibre GL JS WebGL + Heat Glow + Colunas 3D)
+ * MAPA DE CALOR 2D EM TONS DE VERDE (MapLibre GL JS plano 2D — ZERO barras 3D)
  * ========================================================================== */
 
-function getColorByHeatRatio(ratio) {
-  if (ratio >= 0.7) return { fill: "#ef4444", stroke: "#fca5a5", label: "Alta Demanda" };
-  if (ratio >= 0.35) return { fill: "#f59e0b", stroke: "#fde68a", label: "Em Expansão" };
-  return { fill: "#10b981", stroke: "#6ee7b7", label: "Cobertura Inicial" };
+function getGreenHeatColor(ratio) {
+  if (ratio >= 0.7) return { fill: "#a3e635", stroke: "#ecfccb", label: "Alta Concentração" };
+  if (ratio >= 0.35) return { fill: "#22c55e", stroke: "#bbf7d0", label: "Média Densidade" };
+  return { fill: "#34d399", stroke: "#a7f3d0", label: "Baixo Volume" };
 }
 
-function makeHexPolygon(lng, lat, radiusDeg = 0.008) {
-  const pts = [];
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (Math.PI / 3) * i;
-    pts.push([
-      lng + Math.cos(angle) * radiusDeg * 1.15,
-      lat + Math.sin(angle) * radiusDeg,
-    ]);
-  }
-  pts.push(pts[0]);
-  return [pts];
-}
-
-function inicializarMapa3DBrasil() {
+function inicializarMapa2DVerde() {
   const el = document.getElementById("mapaCalorBairros");
   if (!el || !window.maplibregl || state.map) return;
 
@@ -186,13 +182,15 @@ function inicializarMapa3DBrasil() {
     style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
     center: BRAZIL_CENTER,
     zoom: 3.65,
-    pitch: 52,
-    bearing: -12,
+    pitch: 0,
+    bearing: 0,
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
     antialias: true,
-    maxPitch: 75,
   });
 
-  state.map.addControl(new window.maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+  state.map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
   state.map.on("error", (ev) => {
     if (!state.mapLoaded && ev?.error) {
@@ -202,13 +200,13 @@ function inicializarMapa3DBrasil() {
 
   state.map.on("load", async () => {
     state.mapLoaded = true;
-    await adicionarContornoBrasil3D();
-    configurarCamadasCalor3D();
-    renderizarMapaCalor3D();
+    await adicionarContornoBrasil2D();
+    configurarCamadaHeatmap2DVerde();
+    renderizarMapaCalor2D();
   });
 }
 
-async function adicionarContornoBrasil3D() {
+async function adicionarContornoBrasil2D() {
   if (!state.map) return;
   let geojson = null;
 
@@ -248,8 +246,8 @@ async function adicionarContornoBrasil3D() {
       type: "fill",
       source: "brazil-states",
       paint: {
-        "fill-color": "#1e293b",
-        "fill-opacity": 0.14,
+        "fill-color": "#064e3b",
+        "fill-opacity": 0.1,
       },
     });
   }
@@ -259,15 +257,15 @@ async function adicionarContornoBrasil3D() {
       type: "line",
       source: "brazil-states",
       paint: {
-        "line-color": "#f59e0b",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 3, 1.3, 8, 0.8],
-        "line-opacity": 0.45,
+        "line-color": "#10b981",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 3, 1.1, 8, 0.7],
+        "line-opacity": 0.38,
       },
     });
   }
 }
 
-function configurarCamadasCalor3D() {
+function configurarCamadaHeatmap2DVerde() {
   if (!state.map) return;
 
   if (!state.map.getSource("cobertura-points")) {
@@ -276,89 +274,101 @@ function configurarCamadasCalor3D() {
       data: { type: "FeatureCollection", features: [] },
     });
   }
-  if (!state.map.getSource("cobertura-columns")) {
-    state.map.addSource("cobertura-columns", {
-      type: "geojson",
-      data: { type: "FeatureCollection", features: [] },
-    });
-  }
 
-  if (!state.map.getLayer("cobertura-heat-glow")) {
+  // Camada 2D pura pintando a superfície em gradiente verde (do verde claro translúcido ao verde intenso vibrante)
+  if (!state.map.getLayer("cobertura-heatmap-2d")) {
     state.map.addLayer({
-      id: "cobertura-heat-glow",
+      id: "cobertura-heatmap-2d",
       type: "heatmap",
       source: "cobertura-points",
       paint: {
         "heatmap-weight": ["get", "weight"],
-        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 1.1, 11, 2.4],
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 22, 10, 38, 14, 55],
-        "heatmap-opacity": 0.78,
+        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 1.15, 9, 2.2, 13, 3.0],
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 24, 8, 36, 12, 54, 15, 72],
+        "heatmap-opacity": 0.9,
         "heatmap-color": [
           "interpolate",
           ["linear"],
           ["heatmap-density"],
           0,
           "rgba(16, 185, 129, 0)",
-          0.25,
-          "rgba(16, 185, 129, 0.65)",
-          0.55,
-          "rgba(245, 158, 11, 0.85)",
-          0.85,
-          "rgba(239, 68, 68, 0.95)",
+          0.15,
+          "rgba(134, 239, 172, 0.32)",
+          0.38,
+          "rgba(52, 211, 153, 0.65)",
+          0.62,
+          "rgba(16, 185, 129, 0.86)",
+          0.84,
+          "rgba(34, 197, 94, 0.96)",
+          1.0,
+          "rgba(190, 242, 100, 1)",
         ],
       },
     });
   }
 
-  if (!state.map.getLayer("cobertura-3d-pillars")) {
+  // Pontos 2D discretos para permitir clique e inspeção do bairro sem alterar o visual de heatmap 2D
+  if (!state.map.getLayer("cobertura-2d-hotspots")) {
     state.map.addLayer({
-      id: "cobertura-3d-pillars",
-      type: "fill-extrusion",
-      source: "cobertura-columns",
+      id: "cobertura-2d-hotspots",
+      type: "circle",
+      source: "cobertura-points",
       paint: {
-        "fill-extrusion-color": ["get", "color"],
-        "fill-extrusion-height": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          3,
-          ["*", ["get", "heightMeters"], 85],
-          8,
-          ["*", ["get", "heightMeters"], 12],
-          12,
-          ["get", "heightMeters"],
-        ],
-        "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": 0.88,
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 4, 10, 8, 14, 13],
+        "circle-color": ["get", "color"],
+        "circle-opacity": ["interpolate", ["linear"], ["zoom"], 3, 0.25, 10, 0.45],
+        "circle-stroke-color": "#ecfccb",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 3, 0.5, 10, 1.2],
+        "circle-stroke-opacity": 0.55,
       },
     });
 
-    state.map.on("mouseenter", "cobertura-3d-pillars", () => {
+    state.map.on("mouseenter", "cobertura-2d-hotspots", () => {
       state.map.getCanvas().style.cursor = "pointer";
     });
-    state.map.on("mouseleave", "cobertura-3d-pillars", () => {
+    state.map.on("mouseleave", "cobertura-2d-hotspots", () => {
       state.map.getCanvas().style.cursor = "";
     });
-    state.map.on("click", "cobertura-3d-pillars", (e) => {
+    state.map.on("click", "cobertura-2d-hotspots", (e) => {
       const f = e.features?.[0];
       if (!f) return;
       const p = f.properties || {};
-      new window.maplibregl.Popup({ offset: 14 })
+      new window.maplibregl.Popup({ offset: 10 })
         .setLngLat(e.lngLat)
         .setHTML(`
           <div style="min-width:205px;font-family:sans-serif">
-            <p style="font-size:10px;font-weight:900;color:${esc(p.color)};margin:0 0 2px">${esc(String(p.tier || "").toUpperCase())}</p>
+            <p style="font-size:10px;font-weight:900;color:#4ade80;margin:0 0 2px">${esc(String(p.tier || "").toUpperCase())}</p>
             <p style="font-size:14px;font-weight:900;margin:0 0 2px">${esc(p.bairro)}</p>
             <p style="font-size:11px;color:#94a3b8;margin:0 0 8px">${esc(p.cidade)}${p.uf ? ` / ${esc(p.uf)}` : ""}</p>
             <div style="font-size:11px;line-height:1.65">
               <div>Cargas Finalizadas: <strong style="color:#34d399">${esc(p.finalizados)}</strong></div>
               <div>Clientes na região: <strong>${esc(p.clientes)}</strong></div>
               <div>Extintores: <strong>${esc(p.extintores)}</strong></div>
-              <div>Score 3D: <strong style="color:#fbbf24">${esc(p.score)} pts</strong></div>
+              <div>Intensidade: <strong style="color:#a3e635">${esc(p.score)} pts</strong></div>
             </div>
           </div>
         `)
         .addTo(state.map);
+    });
+  }
+
+  if (!state.map.getLayer("cobertura-2d-labels")) {
+    state.map.addLayer({
+      id: "cobertura-2d-labels",
+      type: "symbol",
+      source: "cobertura-points",
+      minzoom: 8,
+      layout: {
+        "text-field": ["get", "bairro"],
+        "text-size": 11,
+        "text-offset": [0, 1.3],
+        "text-anchor": "top",
+      },
+      paint: {
+        "text-color": "#d1fae5",
+        "text-halo-color": "#020617",
+        "text-halo-width": 1.5,
+      },
     });
   }
 }
@@ -421,17 +431,15 @@ function resolveCoordsForBairro(b) {
   return null;
 }
 
-function renderizarMapaCalor3D() {
+function renderizarMapaCalor2D() {
   if (!state.map || !state.mapLoaded) return;
 
   const pointSrc = state.map.getSource("cobertura-points");
-  const colSrc = state.map.getSource("cobertura-columns");
-  if (!pointSrc || !colSrc) return;
+  if (!pointSrc) return;
 
   const bairros = getFilteredBairros();
   const maxScore = Math.max(1, ...bairros.map((b) => Number(b.score_calor || 1)));
   const pointFeatures = [];
-  const columnFeatures = [];
 
   for (const b of bairros) {
     const coords = resolveCoordsForBairro(b);
@@ -439,19 +447,13 @@ function renderizarMapaCalor3D() {
 
     const score = Number(b.score_calor || 1);
     const ratio = score / maxScore;
-    const palette = getColorByHeatRatio(ratio);
-    const heightMeters = 600 + Math.round(ratio * 2600);
+    const palette = getGreenHeatColor(ratio);
 
     pointFeatures.push({
       type: "Feature",
       geometry: { type: "Point", coordinates: [coords.lng, coords.lat] },
-      properties: { weight: Math.max(0.2, ratio) },
-    });
-
-    columnFeatures.push({
-      type: "Feature",
-      geometry: { type: "Polygon", coordinates: makeHexPolygon(coords.lng, coords.lat, 0.006 + ratio * 0.007) },
       properties: {
+        weight: Math.max(0.25, ratio),
         bairro: b.bairro,
         cidade: b.cidade,
         uf: b.uf || "",
@@ -461,16 +463,14 @@ function renderizarMapaCalor3D() {
         score,
         color: palette.fill,
         tier: palette.label,
-        heightMeters,
       },
     });
   }
 
   pointSrc.setData({ type: "FeatureCollection", features: pointFeatures });
-  colSrc.setData({ type: "FeatureCollection", features: columnFeatures });
 }
 
-function focarRegioesNoMapa3D() {
+function focarRegioesNoMapa2D() {
   if (!state.map) return;
   const coordsList = [];
   for (const b of getFilteredBairros()) {
@@ -484,13 +484,13 @@ function focarRegioesNoMapa3D() {
   if (!coordsList.length) return;
 
   if (coordsList.length === 1) {
-    state.map.flyTo({ center: coordsList[0], zoom: 11.5, pitch: state.pitch3D ? 55 : 0, bearing: -14, duration: 1200 });
+    state.map.flyTo({ center: coordsList[0], zoom: 11.5, pitch: 0, bearing: 0, duration: 1000 });
     return;
   }
 
   const bounds = new window.maplibregl.LngLatBounds(coordsList[0], coordsList[0]);
   coordsList.forEach((c) => bounds.extend(c));
-  state.map.fitBounds(bounds, { padding: 70, maxZoom: 12, pitch: state.pitch3D ? 52 : 0, duration: 1200 });
+  state.map.fitBounds(bounds, { padding: 70, maxZoom: 12, pitch: 0, duration: 1000 });
 }
 
 async function processarFilaGeocodificacao() {
@@ -506,37 +506,36 @@ async function processarFilaGeocodificacao() {
   }
   for (const b of (state.bairrosHeatmap || []).slice(0, 25)) {
     if (!b.cidade) continue;
+    if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng)) && b.lat !== null && b.lng !== null) continue;
     const isUnknown = normalizarTexto(b.bairro).includes("nao informado");
-    const q = isUnknown
-      ? `${b.cidade}, ${b.uf}, Brasil`
-      : `${b.bairro}, ${b.cidade}, ${b.uf}, Brasil`;
+    const q = isUnknown ? `${b.cidade}, ${b.uf}, Brasil` : `${b.bairro}, ${b.cidade}, ${b.uf}, Brasil`;
     if (!state.geocodeCache[normalizarTexto(q)]) queries.push(q);
   }
 
   const uniqueQueries = Array.from(new Set(queries));
   if (uniqueQueries.length === 0) {
-    if (statusEl) statusEl.textContent = "Brasil 3D sincronizado com coordenadas locais em cache.";
+    if (statusEl) statusEl.textContent = "Heatmap 2D em verde sincronizado com coordenadas fiscais e GPS.";
     state.geocodeQueueRunning = false;
-    renderizarMapaCalor3D();
+    renderizarMapaCalor2D();
     return;
   }
 
-  if (statusEl) statusEl.textContent = `Geocodificando ${uniqueQueries.length} região(ões) no Mapa 3D...`;
+  if (statusEl) statusEl.textContent = `Geocodificando ${uniqueQueries.length} região(ões) no Heatmap 2D...`;
 
   for (let i = 0; i < uniqueQueries.length; i += 1) {
     await geocodeLocation(uniqueQueries[i]);
-    renderizarMapaCalor3D();
+    renderizarMapaCalor2D();
     if (i < uniqueQueries.length - 1) {
       await new Promise((r) => setTimeout(r, 1050));
     }
   }
 
-  if (statusEl) statusEl.textContent = "Mapa do Brasil 3D sincronizado com Cargas Finalizadas e Áreas Adicionais.";
+  if (statusEl) statusEl.textContent = "Heatmap 2D em verde sincronizado com Cargas Finalizadas e Áreas Adicionais.";
   state.geocodeQueueRunning = false;
 }
 
 /* ============================================================================
- * INTEGRAÇÃO AUTOMÁTICA: CARGAS FINALIZADAS -> BUSCA POR CNPJ -> RECEITA
+ * INTEGRAÇÃO AUTOMÁTICA: CARGAS FINALIZADAS -> CNPJ (EDGE FUNCTION + CACHE)
  * ========================================================================== */
 
 async function consultarReceitaPorCnpjDireto(cnpjDigits) {
@@ -594,18 +593,21 @@ async function consultarReceitaPorCnpjDireto(cnpjDigits) {
       const res = await fn();
       if (res && (res.cidade || res.bairro || res.razaoSocial)) return res;
     } catch {
-      // tenta próximo
+      // próximo
     }
   }
   return null;
 }
 
-async function processarCnpjParaCargaECliente(cnpjDigits, { cargaId = null, nomeFallback = "", bairroOverride = "", obsOverride = "" } = {}) {
+async function processarCnpjParaCargaECliente(
+  cnpjDigits,
+  { idempotencyKey = null, cargaId = null, nomeFallback = "", bairroOverride = "", obsOverride = "", latitude = null, longitude = null } = {},
+) {
   const token = (await state.sb.auth.getSession())?.data?.session?.access_token;
   const supabaseUrl = window.YaseSession?.SUPABASE_URL || "";
   const formattedCnpj = formatarCnpjInput(cnpjDigits);
+  const idemKeyFinal = idempotencyKey || generateUuidV4();
 
-  // 1) Tenta Edge Function processar-cnpj-mobile primeiro
   let clienteId = null;
   let infoGeo = null;
 
@@ -615,12 +617,17 @@ async function processarCnpjParaCargaECliente(cnpjDigits, { cargaId = null, nome
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        "x-idempotency-key": idemKeyFinal,
       },
       body: JSON.stringify({
+        idempotencyKey: idemKeyFinal,
+        cargaId: cargaId || undefined,
         cnpj: cnpjDigits,
+        latitude: latitude ?? undefined,
+        longitude: longitude ?? undefined,
         bairro: bairroOverride || undefined,
         observacoes: obsOverride || undefined,
-        vendedorNome: state.user?.nome_completo || "Cobertura 3D",
+        vendedorNome: state.user?.nome_completo || "Cobertura 2D",
       }),
     });
     if (edgeRes.ok) {
@@ -631,94 +638,100 @@ async function processarCnpjParaCargaECliente(cnpjDigits, { cargaId = null, nome
         cidade: data?.cliente?.cidade || data?.receita?.cidade || "",
         uf: data?.cliente?.uf || data?.receita?.uf || "",
         nomeFantasia: data?.cliente?.nome_fantasia || data?.receita?.nome_fantasia || nomeFallback,
+        latitude: data?.receita?.latitude ?? data?.cliente?.latitude ?? null,
+        longitude: data?.receita?.longitude ?? data?.cliente?.longitude ?? null,
+        idempotentReplay: Boolean(data?.idempotentReplay),
       };
+      return infoGeo;
     }
   } catch {
     // fallback direto abaixo se Edge Function não estiver publicada ainda
   }
 
-  // 2) Fallback direto via Receita + tabela clientes se Edge Function ainda não estiver implantada
-  if (!infoGeo) {
-    const receita = await consultarReceitaPorCnpjDireto(cnpjDigits);
-    if (!receita) {
-      throw new Error("Não foi possível consultar este CNPJ na Receita Federal.");
-    }
-
-    const bairroFinal = String(bairroOverride || receita.bairro || "Centro").trim();
-    const cidadeFinal = String(receita.cidade || "").trim();
-    const ufFinal = String(receita.uf || "").trim().toUpperCase();
-    const enderecoComp = [receita.logradouro, receita.numero, bairroFinal].filter(Boolean).join(", ");
-    const cidadeUfComp = [cidadeFinal, ufFinal].filter(Boolean).join("/");
-
-    const { data: existentes } = await state.sb
-      .from("clientes")
-      .select("id")
-      .eq("empresa_id", state.empresaId)
-      .or(`cpf_cnpj.eq.${cnpjDigits},cpf_cnpj.eq.${formattedCnpj}`)
-      .limit(1);
-
-    if (existentes?.[0]?.id) {
-      clienteId = existentes[0].id;
+  // Fallback direto para quando Edge Function ainda não foi implantada
+  const receita = await consultarReceitaPorCnpjDireto(cnpjDigits);
+  if (!receita) {
+    if (cargaId) {
       await state.sb
-        .from("clientes")
-        .update({
-          razao_social: receita.razaoSocial || nomeFallback || "Cliente",
-          nome_fantasia: receita.nomeFantasia || nomeFallback,
-          cpf_cnpj: formattedCnpj,
-          endereco: enderecoComp,
-          logradouro: receita.logradouro,
-          numero: receita.numero,
-          bairro: bairroFinal,
-          cidade: cidadeFinal,
-          uf: ufFinal,
-          cidade_uf: cidadeUfComp,
-          cep: receita.cep,
-          ultima_consulta_receita_em: new Date().toISOString(),
-        })
-        .eq("id", clienteId)
-        .eq("empresa_id", state.empresaId);
-    } else {
-      const { data: inserted } = await state.sb
-        .from("clientes")
-        .insert([{
-          empresa_id: state.empresaId,
-          razao_social: receita.razaoSocial || nomeFallback || "Cliente",
-          nome_fantasia: receita.nomeFantasia || nomeFallback,
-          cpf_cnpj: formattedCnpj,
-          endereco: enderecoComp,
-          logradouro: receita.logradouro,
-          numero: receita.numero,
-          bairro: bairroFinal,
-          cidade: cidadeFinal,
-          uf: ufFinal,
-          cidade_uf: cidadeUfComp,
-          cep: receita.cep,
-          origem_captura: "CARGAS_FINALIZADAS",
-          ultima_consulta_receita_em: new Date().toISOString(),
-        }])
-        .select("id")
-        .single();
-      clienteId = inserted?.id || null;
+        .from("cargas_demandas")
+        .update({ status_geo: "ERRO_CNPJ", erro_geo: "Receita Federal indisponível ou CNPJ inválido." })
+        .eq("id", cargaId)
+        .eq("empresa_id", state.empresaId)
+        .then(() => {})
+        .catch(() => {});
     }
-
-    infoGeo = {
-      bairro: bairroFinal,
-      cidade: cidadeFinal,
-      uf: ufFinal,
-      nomeFantasia: receita.nomeFantasia || nomeFallback || formattedCnpj,
-    };
+    throw new Error("Não foi possível consultar este CNPJ na Receita Federal.");
   }
 
-  // 3) Se veio vinculado a um card de carga finalizada, atualiza cliente_id/CNPJ/geo na carga também
-  if (cargaId && infoGeo) {
+  const bairroFinal = String(bairroOverride || receita.bairro || "Centro").trim();
+  const cidadeFinal = String(receita.cidade || "").trim();
+  const ufFinal = String(receita.uf || "").trim().toUpperCase();
+  const enderecoComp = [receita.logradouro, receita.numero, bairroFinal].filter(Boolean).join(", ");
+  const cidadeUfComp = [cidadeFinal, ufFinal].filter(Boolean).join("/");
+
+  const geoRes =
+    latitude !== null && longitude !== null
+      ? { lat: Number(latitude), lng: Number(longitude) }
+      : await geocodeLocation([receita.logradouro, receita.numero, bairroFinal, cidadeFinal, ufFinal, "Brasil"].filter(Boolean).join(", ")) ||
+        await geocodeLocation([bairroFinal, cidadeFinal, ufFinal, "Brasil"].filter(Boolean).join(", ")) ||
+        await geocodeLocation([cidadeFinal, ufFinal, "Brasil"].filter(Boolean).join(", "));
+
+  const latFinal = geoRes?.lat ?? null;
+  const lngFinal = geoRes?.lng ?? null;
+
+  const { data: existentes } = await state.sb
+    .from("clientes")
+    .select("id")
+    .eq("empresa_id", state.empresaId)
+    .or(`cpf_cnpj.eq.${cnpjDigits},cpf_cnpj.eq.${formattedCnpj}`)
+    .limit(1);
+
+  const clientData = {
+    razao_social: receita.razaoSocial || nomeFallback || "Cliente",
+    nome_fantasia: receita.nomeFantasia || nomeFallback,
+    cpf_cnpj: formattedCnpj,
+    endereco: enderecoComp,
+    logradouro: receita.logradouro,
+    numero: receita.numero,
+    bairro: bairroFinal,
+    cidade: cidadeFinal,
+    uf: ufFinal,
+    cidade_uf: cidadeUfComp,
+    cep: receita.cep,
+    ultima_consulta_receita_em: new Date().toISOString(),
+  };
+  if (latFinal !== null && lngFinal !== null) {
+    clientData.latitude = latFinal;
+    clientData.longitude = lngFinal;
+  }
+
+  if (existentes?.[0]?.id) {
+    clienteId = existentes[0].id;
+    await state.sb.from("clientes").update(clientData).eq("id", clienteId).eq("empresa_id", state.empresaId);
+  } else {
+    const { data: inserted } = await state.sb
+      .from("clientes")
+      .insert([{ empresa_id: state.empresaId, ...clientData, origem_captura: "CARGAS_FINALIZADAS" }])
+      .select("id")
+      .single();
+    clienteId = inserted?.id || null;
+  }
+
+  if (cargaId) {
     await state.sb
       .from("cargas_demandas")
       .update({
         cliente_id: clienteId || undefined,
         cliente_cnpj: formattedCnpj,
-        bairro: infoGeo.bairro || null,
-        cidade: infoGeo.cidade || null,
-        uf: infoGeo.uf || null,
+        endereco_fiscal: enderecoComp,
+        bairro: bairroFinal,
+        cidade: cidadeFinal,
+        uf: ufFinal,
+        cep: receita.cep || null,
+        latitude: latFinal,
+        longitude: lngFinal,
+        status_geo: latFinal !== null ? "MAPEADO" : "ERRO_GEO",
+        erro_geo: latFinal !== null ? null : "Geocodificação falhou no navegador.",
       })
       .eq("id", cargaId)
       .eq("empresa_id", state.empresaId)
@@ -726,7 +739,15 @@ async function processarCnpjParaCargaECliente(cnpjDigits, { cargaId = null, nome
       .catch(() => {});
   }
 
-  return infoGeo;
+  return {
+    bairro: bairroFinal,
+    cidade: cidadeFinal,
+    uf: ufFinal,
+    nomeFantasia: receita.nomeFantasia || nomeFallback || formattedCnpj,
+    latitude: latFinal,
+    longitude: lngFinal,
+    idempotentReplay: false,
+  };
 }
 
 async function sincronizarCargasFinalizadasPorCnpj({ manual = false } = {}) {
@@ -734,20 +755,25 @@ async function sincronizarCargasFinalizadasPorCnpj({ manual = false } = {}) {
 
   const pendentesGeo = (state.cargasFinalizadas || []).filter((c) => {
     const digits = String(c.cnpj || "").replace(/\D/g, "");
-    const faltaGeo = !c.bairro || normalizarTexto(c.bairro).includes("nao informado") || !c.cidade;
+    const faltaGeo =
+      !c.bairro ||
+      normalizarTexto(c.bairro).includes("nao informado") ||
+      !c.cidade ||
+      c.latitude == null ||
+      c.longitude == null;
     return isValidCnpj(digits) && faltaGeo && !state.cnpjsJaSincronizados.has(digits);
   });
 
   if (!pendentesGeo.length) {
     if (manual) {
-      mostrarToast("Todos os serviços finalizados com CNPJ já estão com endereço mapeado!", "info");
+      mostrarToast("Todos os serviços finalizados com CNPJ já estão mapeados!", "info");
     }
     return;
   }
 
   state.autoCnpjSyncRunning = true;
   if (manual) {
-    mostrarToast(`Consultando ${pendentesGeo.length} CNPJ(s) de cargas finalizadas na Receita...`, "info");
+    mostrarToast(`Consultando ${pendentesGeo.length} CNPJ(s) reais de cargas finalizadas...`, "info");
   }
 
   let atualizados = 0;
@@ -762,14 +788,14 @@ async function sincronizarCargasFinalizadasPorCnpj({ manual = false } = {}) {
         });
         atualizados += 1;
       } catch {
-        // segue para o próximo
+        // segue para próximo preservando carga com erro_geo
       }
       await new Promise((r) => setTimeout(r, 700));
     }
 
     if (atualizados > 0) {
       await carregarResumoCobertura({ skipAutoCnpjSync: true });
-      mostrarToast(`${atualizados} endereço(s) atualizado(s) via CNPJ no Mapa 3D!`);
+      mostrarToast(`${atualizados} endereço(s) mapeado(s) em 2D pelo CNPJ!`);
     }
   } finally {
     state.autoCnpjSyncRunning = false;
@@ -827,6 +853,7 @@ async function carregarResumoCobertura({ skipAutoCnpjSync = false } = {}) {
     state.vendidosMes = Array.isArray(data?.vendidos_mes) ? data.vendidos_mes : [];
     state.vencendoMes = Array.isArray(data?.vencendo_mes) ? data.vencendo_mes : [];
     state.eventosRecentes = Array.isArray(data?.eventos_recentes) ? data.eventos_recentes : [];
+    state.auditLogs = Array.isArray(data?.audit_logs) ? data.audit_logs : [];
     state.capturasAoVivoCount = Math.max(state.capturasAoVivoCount, state.eventosRecentes.length);
 
     renderizarTudo();
@@ -852,8 +879,9 @@ function renderizarTudo() {
   renderizarFeedEventos();
   renderizarTabelaFinalizados();
   renderizarTabelaRecorrencia();
+  renderizarAuditLogs();
   renderizarModalAreas();
-  renderizarMapaCalor3D();
+  renderizarMapaCalor2D();
 }
 
 function renderizarKpis() {
@@ -910,7 +938,7 @@ function renderizarPillsMunicipios() {
   let html = `
     <button type="button" data-mun-filter="TODOS" class="px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
       isAll
-        ? "bg-amber-400 text-slate-950"
+        ? "bg-emerald-400 text-slate-950"
         : "bg-slate-900/70 text-slate-300 border border-white/10 hover:bg-white/10"
     }">
       Todas as áreas (${muns.length || 1})
@@ -923,10 +951,10 @@ function renderizarPillsMunicipios() {
     html += `
       <button type="button" data-mun-filter="${esc(key)}" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
         active
-          ? "bg-indigo-500 text-white"
+          ? "bg-emerald-600 text-white"
           : "bg-slate-900/70 text-slate-300 border border-white/10 hover:bg-white/10"
       }">
-        <i class="fa-solid ${m.isFiscal ? "fa-building text-amber-400" : "fa-location-dot text-indigo-400"} text-[10px]"></i>
+        <i class="fa-solid ${m.isFiscal ? "fa-building text-emerald-300" : "fa-location-dot text-emerald-400"} text-[10px]"></i>
         ${esc(m.municipio)}${m.uf ? `/${esc(m.uf)}` : ""}
       </button>
     `;
@@ -954,7 +982,7 @@ function renderizarListaBairros() {
     .map((b) => {
       const score = Number(b.score_calor || 0);
       const pct = Math.max(8, Math.round((score / maxScore) * 100));
-      const palette = getColorByHeatRatio(score / maxScore);
+      const palette = getGreenHeatColor(score / maxScore);
 
       return `
         <div class="p-2.5 rounded-xl hover:bg-white/[0.03] transition-colors">
@@ -969,7 +997,7 @@ function renderizarListaBairros() {
             </div>
           </div>
           <div class="mt-1.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-            <div class="h-full rounded-full transition-all" style="width:${pct}%;background:${palette.fill}"></div>
+            <div class="h-full rounded-full transition-all" style="width:${pct}%;background:linear-gradient(90deg, #10b981, ${palette.fill})"></div>
           </div>
         </div>
       `;
@@ -997,7 +1025,7 @@ function renderizarFeedEventos() {
         <div class="p-2.5 rounded-xl hover:bg-white/[0.03] flex items-start justify-between gap-2 text-xs">
           <div class="min-w-0">
             <p class="font-bold text-white truncate">${esc(ev.nome_fantasia || ev.razao_social || "Novo Cliente")}</p>
-            <p class="text-[10px] text-amber-300 font-mono">${esc(ev.cnpj)}</p>
+            <p class="text-[10px] text-emerald-300 font-mono">${esc(ev.cnpj)}</p>
             <p class="text-[10px] text-slate-400 truncate">
               ${esc(ev.bairro || "Centro")} · ${esc(ev.cidade || "-")}${ev.uf ? `/${esc(ev.uf)}` : ""} • Por: ${esc(ev.vendedor_nome || "Mobile")}
             </p>
@@ -1032,19 +1060,22 @@ function renderizarTabelaFinalizados() {
       const dtFin = c.data_finalizacao ? new Date(c.data_finalizacao).toLocaleString("pt-BR") : "—";
       const digits = String(c.cnpj || "").replace(/\D/g, "");
       const hasValidCnpj = isValidCnpj(digits);
-      const hasGeo = Boolean(c.bairro && !normalizarTexto(c.bairro).includes("nao informado") && c.cidade);
+      const hasGeo = Boolean(c.bairro && !normalizarTexto(c.bairro).includes("nao informado") && c.cidade && c.latitude != null);
+      const hasErro = String(c.status_geo || "").startsWith("ERRO");
 
       const cnpjHtml = hasValidCnpj
-        ? `<span class="font-mono text-amber-300 font-bold">${esc(formatarCnpjInput(digits))}</span>`
+        ? `<span class="font-mono text-emerald-300 font-bold">${esc(formatarCnpjInput(digits))}</span>`
         : `<span class="text-slate-500 italic">Sem CNPJ</span>`;
 
-      const localHtml = hasGeo
-        ? `<span class="text-emerald-300 font-semibold">${esc(c.bairro)}</span><span class="block text-[10px] text-slate-400">${esc(c.cidade)}${c.uf ? ` / ${esc(c.uf)}` : ""}</span>`
-        : `<span class="text-slate-400">${esc(c.endereco || "Endereço pendente de consulta CNPJ")}</span>`;
+      const localHtml = hasErro
+        ? `<span class="text-rose-300 font-semibold">${esc(c.erro_geo || "Erro na consulta CNPJ/Geo")}</span>`
+        : c.cidade
+          ? `<span class="text-emerald-300 font-semibold">${esc(c.bairro || "Centro")}</span><span class="block text-[10px] text-slate-400">${esc(c.cidade)}${c.uf ? ` / ${esc(c.uf)}` : ""}</span>`
+          : `<span class="text-slate-400">${esc(c.endereco || "Endereço pendente de consulta CNPJ")}</span>`;
 
       const acaoHtml = hasValidCnpj
         ? `<button type="button" data-enrich-carga-id="${esc(c.id)}" data-enrich-cnpj="${esc(digits)}" data-enrich-nome="${esc(c.cliente)}" class="px-3 py-1.5 rounded-lg border ${hasGeo ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-400/40 bg-amber-400/15 text-amber-300"} font-bold text-[11px] hover:opacity-90">
-             <i class="fa-solid ${hasGeo ? "fa-check" : "fa-magnifying-glass"} mr-1"></i>${hasGeo ? "Mapeado" : "Buscar Endereço"}
+             <i class="fa-solid ${hasGeo ? "fa-check" : "fa-magnifying-glass"} mr-1"></i>${hasGeo ? "Mapeado 2D" : "Buscar Endereço"}
            </button>`
         : `<button type="button" data-bind-cnpj-carga-id="${esc(c.id)}" data-bind-cnpj-nome="${esc(c.cliente)}" class="px-3 py-1.5 rounded-lg border border-indigo-400/35 bg-indigo-500/15 text-indigo-200 font-bold text-[11px] hover:bg-indigo-500/25">
              <i class="fa-solid fa-plus mr-1"></i>Informar CNPJ
@@ -1057,7 +1088,7 @@ function renderizarTabelaFinalizados() {
           <td class="px-4 py-3 font-bold text-white">${esc(c.cliente)}</td>
           <td class="px-4 py-3 whitespace-nowrap">${cnpjHtml}</td>
           <td class="px-4 py-3">${localHtml}</td>
-          <td class="px-4 py-3 text-center font-black text-amber-300">${c.qtd_extintores || 0}x</td>
+          <td class="px-4 py-3 text-center font-black text-emerald-300">${c.qtd_extintores || 0}x</td>
           <td class="px-4 py-3 text-right whitespace-nowrap">${acaoHtml}</td>
         </tr>
       `;
@@ -1146,6 +1177,42 @@ function renderizarTabelaRecorrencia() {
     .join("");
 }
 
+function renderizarAuditLogs() {
+  const tbody = document.getElementById("tabelaAuditLogsBody");
+  const countEl = document.getElementById("contadorAuditLogs");
+  if (!tbody) return;
+
+  const logs = state.auditLogs || [];
+  if (countEl) countEl.textContent = `${logs.length} registro(s)`;
+
+  if (!logs.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-slate-500">Nenhum log de auditoria registrado ainda.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = logs
+    .map((l) => {
+      const dt = l.created_at ? new Date(l.created_at).toLocaleString("pt-BR") : "—";
+      const stCls =
+        l.status === "ERRO"
+          ? "border-rose-500/30 bg-rose-500/15 text-rose-300"
+          : l.status === "PENDENTE"
+            ? "border-amber-500/30 bg-amber-500/15 text-amber-300"
+            : "border-emerald-500/30 bg-emerald-500/15 text-emerald-300";
+
+      return `
+        <tr class="hover:bg-white/[0.02]">
+          <td class="px-4 py-2.5 whitespace-nowrap text-slate-400">${esc(dt)}</td>
+          <td class="px-4 py-2.5 font-mono font-bold text-slate-200">${esc(l.etapa)}</td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded border text-[10px] font-black ${stCls}">${esc(l.status)}</span></td>
+          <td class="px-4 py-2.5 font-mono text-emerald-300">${esc(l.cnpj ? formatarCnpjInput(l.cnpj) : "—")}</td>
+          <td class="px-4 py-2.5 text-slate-300">${esc(l.mensagem || "—")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
 function renderizarModalAreas() {
   const baseEl = document.getElementById("modalFiscalBaseText");
   if (baseEl) {
@@ -1172,7 +1239,7 @@ function renderizarModalAreas() {
       return `
         <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-950/60 px-4 py-3 text-xs">
           <div class="min-w-0">
-            <p class="font-bold text-white">${esc(a.municipio)} / <span class="text-amber-300">${esc(a.uf)}</span></p>
+            <p class="font-bold text-white">${esc(a.municipio)} / <span class="text-emerald-300">${esc(a.uf)}</span></p>
             <p class="text-[11px] text-slate-400 truncate">${esc(bairrosTxt)}</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -1239,6 +1306,10 @@ function conectarRealtimeBroadcast() {
       if (idx >= 0) {
         state.bairrosHeatmap[idx].total_clientes = Number(state.bairrosHeatmap[idx].total_clientes || 0) + 1;
         state.bairrosHeatmap[idx].score_calor = Number(state.bairrosHeatmap[idx].score_calor || 0) + 2;
+        if (payload.latitude != null && payload.longitude != null) {
+          state.bairrosHeatmap[idx].lat = payload.latitude;
+          state.bairrosHeatmap[idx].lng = payload.longitude;
+        }
       } else {
         state.bairrosHeatmap.unshift({
           bairro,
@@ -1249,19 +1320,21 @@ function conectarRealtimeBroadcast() {
           total_finalizados: 0,
           total_extintores: 0,
           score_calor: 2,
+          lat: payload.latitude ?? null,
+          lng: payload.longitude ?? null,
         });
       }
       state.bairrosHeatmap.sort((a, b) => Number(b.score_calor || 0) - Number(a.score_calor || 0));
 
       renderizarTudo();
       processarFilaGeocodificacao();
-      mostrarToast(`Novo CNPJ capturado (${payload.nome_fantasia || payload.cnpj}) em ${bairro}!`, "info");
+      mostrarToast(`CNPJ capturado (${payload.nome_fantasia || payload.cnpj}) em ${bairro}!`, "info");
     })
     .on("broadcast", { event: "carga_finalizada" }, () => {
       carregarResumoCobertura();
       mostrarToast("Nova carga finalizada detectada no Controle de Cargas!", "info");
     })
-    .on("broadcast", { event: "area_atualizada" }, () => carregarResumoCobertura())
+    .on("broadcast", { event: "area_atualizada" }, () => carregarResumoCobertura({ skipAutoCnpjSync: true }))
     .on("broadcast", { event: "demanda_mobile" }, () => carregarResumoCobertura())
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -1275,7 +1348,7 @@ function conectarRealtimeBroadcast() {
 }
 
 /* ============================================================================
- * AÇÕES: ÁREAS DE ATENDIMENTO + MODAL CNPJ
+ * AÇÕES: ÁREAS DE ATENDIMENTO + MODAL CNPJ IDEMPOTENTE
  * ========================================================================== */
 
 async function salvarNovaArea(e) {
@@ -1301,8 +1374,8 @@ async function salvarNovaArea(e) {
 
     document.getElementById("formNovaArea")?.reset();
     state.realtimeChannel?.send({ type: "broadcast", event: "area_atualizada", payload: { uf, municipio } });
-    await carregarResumoCobertura();
-    mostrarToast(`Município ${municipio}/${uf} adicionado ao Mapa 3D!`);
+    await carregarResumoCobertura({ skipAutoCnpjSync: true });
+    mostrarToast(`Município ${municipio}/${uf} adicionado ao Mapa 2D!`);
   } catch (err) {
     mostrarToast(err?.message || "Erro ao adicionar município.", "erro");
   } finally {
@@ -1316,6 +1389,14 @@ async function enviarCnpjMobileEdgeFunction(e) {
   const bairro = String(document.getElementById("inputMobileBairro")?.value || "").trim();
   const obs = String(document.getElementById("inputMobileObs")?.value || "").trim();
   const cargaId = String(document.getElementById("inputMobileCargaId")?.value || "").trim() || null;
+  const latRaw = document.getElementById("inputMobileLat")?.value;
+  const lngRaw = document.getElementById("inputMobileLng")?.value;
+  const latitude = latRaw !== "" && Number.isFinite(Number(latRaw)) ? Number(latRaw) : null;
+  const longitude = lngRaw !== "" && Number.isFinite(Number(lngRaw)) ? Number(lngRaw) : null;
+
+  const idemInput = document.getElementById("inputMobileIdempotencyKey");
+  if (!idemInput.value) idemInput.value = generateUuidV4();
+  const idempotencyKey = idemInput.value;
 
   if (!isValidCnpj(cnpj)) {
     mostrarToast("Informe um CNPJ válido com 14 dígitos.", "erro");
@@ -1327,18 +1408,22 @@ async function enviarCnpjMobileEdgeFunction(e) {
 
   try {
     const geo = await processarCnpjParaCargaECliente(cnpj, {
+      idempotencyKey,
       cargaId,
       bairroOverride: bairro,
       obsOverride: obs,
+      latitude,
+      longitude,
     });
 
     document.getElementById("formCapturaCnpjMobile")?.reset();
     document.getElementById("inputMobileCargaId").value = "";
+    idemInput.value = generateUuidV4();
     setModalOpen("modalCapturaCnpjMobile", false);
     await carregarResumoCobertura({ skipAutoCnpjSync: true });
-    mostrarToast(`CNPJ mapeado em 3D: ${geo?.nomeFantasia || cnpj} (${geo?.bairro || "Centro"} - ${geo?.cidade || ""})!`);
+    mostrarToast(`CNPJ mapeado no Heatmap 2D: ${geo?.nomeFantasia || cnpj} (${geo?.bairro || "Centro"} - ${geo?.cidade || ""})!`);
   } catch (err) {
-    mostrarToast(err?.message || "Falha ao processar CNPJ.", "erro");
+    mostrarToast(err?.message || "Falha ao processar CNPJ (a chave de idempotência foi mantida para retentativa).", "erro");
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -1391,7 +1476,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   preencherOperadorAside(auth.user);
   preencherMesAnoIniciais();
-  inicializarMapa3DBrasil();
+  inicializarMapa2DVerde();
   conectarRealtimeBroadcast();
   await carregarResumoCobertura();
 
@@ -1403,29 +1488,44 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnConfigAreas")?.addEventListener("click", () => setModalOpen("modalAreasAtendimento", true));
   document.getElementById("btnAbrirCapturaCnpj")?.addEventListener("click", () => {
     document.getElementById("inputMobileCargaId").value = "";
-    document.getElementById("tituloModalCnpj").textContent = "Processar CNPJ do App Mobile";
+    document.getElementById("inputMobileIdempotencyKey").value = generateUuidV4();
+    document.getElementById("tituloModalCnpj").textContent = "Processar CNPJ para o Mapa 2D";
     setModalOpen("modalCapturaCnpjMobile", true);
   });
 
-  document.getElementById("btnVisaoBrasil3D")?.addEventListener("click", () => {
-    state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.65, pitch: state.pitch3D ? 52 : 0, bearing: -12, duration: 1200 });
+  document.getElementById("btnPreencherGpsModal")?.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      mostrarToast("Geolocalização não suportada neste navegador.", "erro");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        document.getElementById("inputMobileLat").value = pos.coords.latitude.toFixed(6);
+        document.getElementById("inputMobileLng").value = pos.coords.longitude.toFixed(6);
+        mostrarToast("Coordenadas GPS capturadas!");
+      },
+      () => mostrarToast("Não foi possível obter o GPS.", "erro"),
+      { timeout: 6000 },
+    );
   });
-  document.getElementById("btnCentralizarMapa")?.addEventListener("click", focarRegioesNoMapa3D);
-  document.getElementById("btnAlternar3D")?.addEventListener("click", () => {
-    state.pitch3D = !state.pitch3D;
-    state.map?.easeTo({ pitch: state.pitch3D ? 52 : 0, bearing: state.pitch3D ? -12 : 0, duration: 700 });
+
+  document.getElementById("btnVisaoBrasil2D")?.addEventListener("click", () => {
+    state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.65, pitch: 0, bearing: 0, duration: 900 });
   });
+  document.getElementById("btnCentralizarMapa")?.addEventListener("click", focarRegioesNoMapa2D);
 
   document.getElementById("formNovaArea")?.addEventListener("submit", salvarNovaArea);
   document.getElementById("formCapturaCnpjMobile")?.addEventListener("submit", enviarCnpjMobileEdgeFunction);
 
   document.getElementById("inputMobileCnpj")?.addEventListener("input", (e) => {
     e.target.value = formatarCnpjInput(e.target.value);
+    const keyInput = document.getElementById("inputMobileIdempotencyKey");
+    if (keyInput && !keyInput.value) keyInput.value = generateUuidV4();
   });
 
   document.getElementById("filtroBuscaBairro")?.addEventListener("input", () => {
     renderizarListaBairros();
-    renderizarMapaCalor3D();
+    renderizarMapaCalor2D();
   });
 
   document.getElementById("selectRecorrenciaMes")?.addEventListener("change", () => carregarResumoCobertura({ skipAutoCnpjSync: true }));
@@ -1446,9 +1546,9 @@ window.addEventListener("DOMContentLoaded", async () => {
       state.selectedMunicipio = munBtn.getAttribute("data-mun-filter") || "TODOS";
       renderizarTudo();
       if (state.selectedMunicipio === "TODOS") {
-        state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.65, pitch: state.pitch3D ? 52 : 0, bearing: -12, duration: 1000 });
+        state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.65, pitch: 0, bearing: 0, duration: 900 });
       } else {
-        focarRegioesNoMapa3D();
+        focarRegioesNoMapa2D();
       }
       return;
     }
@@ -1462,7 +1562,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       try {
         const geo = await processarCnpjParaCargaECliente(cnpj, { cargaId, nomeFallback: nome });
         await carregarResumoCobertura({ skipAutoCnpjSync: true });
-        mostrarToast(`Endereço atualizado pelo CNPJ: ${geo?.bairro || "-"} (${geo?.cidade || "-"}/${geo?.uf || ""})`);
+        mostrarToast(`Endereço mapeado pelo CNPJ: ${geo?.bairro || "-"} (${geo?.cidade || "-"}/${geo?.uf || ""})`);
       } catch (err) {
         mostrarToast(err?.message || "Erro ao consultar CNPJ.", "erro");
       } finally {
@@ -1476,6 +1576,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       const cargaId = bindBtn.getAttribute("data-bind-cnpj-carga-id");
       const nome = bindBtn.getAttribute("data-bind-cnpj-nome") || "";
       document.getElementById("inputMobileCargaId").value = cargaId;
+      document.getElementById("inputMobileIdempotencyKey").value = generateUuidV4();
       document.getElementById("inputMobileCnpj").value = "";
       document.getElementById("inputMobileObs").value = `Serviço finalizado: ${nome}`;
       document.getElementById("tituloModalCnpj").textContent = `Vincular CNPJ — ${nome}`;

@@ -53,15 +53,85 @@ WHERE (
     )
     AND cidade_uf IS NOT NULL
     AND btrim(cidade_uf) <> '';
--- 2) Enriquecimento geográfico em public.cargas_demandas (demandas de vendedores/mobile)
+-- 2) Enriquecimento geográfico, idempotência e status de erro/geo em public.cargas_demandas
 DO $$ BEGIN IF to_regclass('public.cargas_demandas') IS NOT NULL THEN
 ALTER TABLE public.cargas_demandas
-ADD COLUMN IF NOT EXISTS cliente_cnpj text,
+    ADD COLUMN IF NOT EXISTS idempotency_key uuid,
+    ADD COLUMN IF NOT EXISTS cliente_cnpj text,
+    ADD COLUMN IF NOT EXISTS endereco_fiscal text,
     ADD COLUMN IF NOT EXISTS bairro text,
     ADD COLUMN IF NOT EXISTS cidade text,
-    ADD COLUMN IF NOT EXISTS uf text;
+    ADD COLUMN IF NOT EXISTS uf text,
+    ADD COLUMN IF NOT EXISTS cep text,
+    ADD COLUMN IF NOT EXISTS latitude double precision,
+    ADD COLUMN IF NOT EXISTS longitude double precision,
+    ADD COLUMN IF NOT EXISTS status_geo text NOT NULL DEFAULT 'PENDENTE',
+    ADD COLUMN IF NOT EXISTS erro_geo text;
+CREATE UNIQUE INDEX IF NOT EXISTS cargas_demandas_empresa_idem_uidx ON public.cargas_demandas (empresa_id, idempotency_key)
+WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS cargas_demandas_empresa_cnpj_idx ON public.cargas_demandas (empresa_id, cliente_cnpj)
+WHERE cliente_cnpj IS NOT NULL;
 END IF;
 END $$;
+-- 2.1) Cache global de consultas CNPJ na Receita Federal + coordenadas geocodificadas (evita chamadas redundantes)
+CREATE TABLE IF NOT EXISTS public.cnpj_receita_cache (
+    cnpj text PRIMARY KEY,
+    razao_social text,
+    nome_fantasia text,
+    logradouro text,
+    numero text,
+    bairro text,
+    cidade text,
+    uf text,
+    cep text,
+    telefone text,
+    email text,
+    situacao_cadastral text,
+    latitude double precision,
+    longitude double precision,
+    fonte text,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.cnpj_receita_cache ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.cnpj_receita_cache
+FROM PUBLIC,
+    anon,
+    authenticated;
+GRANT SELECT,
+    INSERT,
+    UPDATE ON TABLE public.cnpj_receita_cache TO service_role;
+GRANT SELECT ON TABLE public.cnpj_receita_cache TO authenticated;
+DROP POLICY IF EXISTS cnpj_receita_cache_read_auth ON public.cnpj_receita_cache;
+CREATE POLICY cnpj_receita_cache_read_auth ON public.cnpj_receita_cache FOR
+SELECT TO authenticated USING (true);
+-- 2.2) Logs de auditoria por etapa (Cargas -> Receita -> Geocodificação -> Mapa 2D)
+CREATE TABLE IF NOT EXISTS public.cobertura_audit_logs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    empresa_id uuid NOT NULL REFERENCES public.empresas(id) ON DELETE CASCADE,
+    carga_id uuid,
+    idempotency_key uuid,
+    cnpj text,
+    etapa text NOT NULL,
+    status text NOT NULL,
+    mensagem text,
+    detalhes jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cobertura_audit_empresa_created_idx ON public.cobertura_audit_logs (empresa_id, created_at DESC);
+ALTER TABLE public.cobertura_audit_logs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.cobertura_audit_logs
+FROM PUBLIC,
+    anon,
+    authenticated;
+GRANT SELECT,
+    INSERT ON TABLE public.cobertura_audit_logs TO authenticated,
+    service_role;
+DROP POLICY IF EXISTS cobertura_audit_tenant_access ON public.cobertura_audit_logs;
+CREATE POLICY cobertura_audit_tenant_access ON public.cobertura_audit_logs FOR ALL TO authenticated USING (
+    empresa_id::text = (auth.jwt()->'app_metadata'->>'empresa_id')
+) WITH CHECK (
+    empresa_id::text = (auth.jwt()->'app_metadata'->>'empresa_id')
+);
 -- 3) Áreas de atendimento adicionais além do município fiscal
 CREATE TABLE IF NOT EXISTS public.areas_atendimento (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -130,6 +200,10 @@ CREATE INDEX IF NOT EXISTS clientes_empresa_geo_idx ON public.clientes (
     lower(coalesce(cidade, '')),
     lower(coalesce(bairro, ''))
 );
+CREATE INDEX IF NOT EXISTS clientes_empresa_cpfcnpj_digits_idx ON public.clientes (
+    empresa_id,
+    regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g')
+);
 DO $$ BEGIN IF to_regclass('public.itens_os') IS NOT NULL THEN CREATE INDEX IF NOT EXISTS itens_os_empresa_created_idx ON public.itens_os (empresa_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS itens_os_empresa_os_idx ON public.itens_os (empresa_id, os_number);
 CREATE INDEX IF NOT EXISTS itens_os_empresa_avulsos_idx ON public.itens_os (empresa_id, created_at DESC)
@@ -137,6 +211,12 @@ WHERE carga_id IS NULL;
 END IF;
 IF to_regclass('public.cargas_demandas') IS NOT NULL THEN CREATE INDEX IF NOT EXISTS cargas_demandas_empresa_criacao_idx ON public.cargas_demandas (empresa_id, data_criacao DESC);
 CREATE INDEX IF NOT EXISTS cargas_demandas_empresa_vendedor_idx ON public.cargas_demandas (empresa_id, vendedor_id, data_criacao DESC);
+CREATE INDEX IF NOT EXISTS cargas_demandas_empresa_geo_idx ON public.cargas_demandas (
+    empresa_id,
+    lower(coalesce(cidade, '')),
+    lower(coalesce(bairro, ''))
+);
+CREATE INDEX IF NOT EXISTS cargas_demandas_empresa_status_idx ON public.cargas_demandas (empresa_id, lower(coalesce(status, '')));
 END IF;
 END $$;
 -- 6) RPC agregada para Cobertura de Vendas + Mapa de Calor por Bairro + Recorrência Anual (1 chamada indexada em vez de varredura total no navegador)
@@ -180,6 +260,7 @@ v_cargas_finalizadas jsonb := '[]'::jsonb;
 v_vendidos_mes jsonb := '[]'::jsonb;
 v_vencendo_mes jsonb := '[]'::jsonb;
 v_eventos jsonb := '[]'::jsonb;
+v_audit_logs jsonb := '[]'::jsonb;
 BEGIN v_empresa_id := nullif(
     btrim(auth.jwt()->'app_metadata'->>'empresa_id'),
     ''
@@ -239,6 +320,27 @@ FROM (
         ORDER BY created_at DESC
         LIMIT 30
     ) AS ev;
+SELECT coalesce(
+        jsonb_agg(
+            to_jsonb(al)
+            ORDER BY al.created_at DESC
+        ),
+        '[]'::jsonb
+    ) INTO v_audit_logs
+FROM (
+        SELECT id,
+            carga_id,
+            idempotency_key,
+            cnpj,
+            etapa,
+            status,
+            mensagem,
+            created_at
+        FROM public.cobertura_audit_logs
+        WHERE empresa_id = v_empresa_id
+        ORDER BY created_at DESC
+        LIMIT 40
+    ) AS al;
 -- Agregação de calor por bairro/município (clientes + demandas + cargas finalizadas + itens vinculados)
 WITH cli_geo AS (
     SELECT c.id,
@@ -294,7 +396,9 @@ dem_resolvidas AS (
             SELECT coalesce(sum(greatest(1, coalesce(nullif(it->>'qtd', '')::integer, 1))), 0)::integer
             FROM jsonb_array_elements(coalesce(d.itens, '[]'::jsonb)) AS it
         ) AS qtd_extintores_carga,
-        (lower(coalesce(d.status, '')) IN ('concluido', 'concluído')) AS eh_finalizada
+        (lower(coalesce(d.status, '')) IN ('concluido', 'concluído')) AS eh_finalizada,
+        coalesce(d.latitude, c_id.latitude, c_nome.latitude, c_os.latitude) AS lat_resolvida,
+        coalesce(d.longitude, c_id.longitude, c_nome.longitude, c_os.longitude) AS lng_resolvida
     FROM public.cargas_demandas AS d
         LEFT JOIN cli_geo AS c_id ON c_id.id = d.cliente_id
         LEFT JOIN LATERAL (
@@ -333,7 +437,9 @@ dem_geo AS (
         count(*)::integer AS qtd_demandas,
         count(*) FILTER (WHERE dr.eh_finalizada)::integer AS qtd_finalizadas,
         coalesce(sum(dr.qtd_extintores_carga) FILTER (WHERE dr.eh_finalizada), 0)::integer AS qtd_ext_finalizados,
-        max(coalesce(dr.data_conclusao_oficina, dr.data_criacao)) AS ultima_demanda
+        max(coalesce(dr.data_conclusao_oficina, dr.data_criacao)) AS ultima_demanda,
+        avg(dr.lat_resolvida) AS lat,
+        avg(dr.lng_resolvida) AS lng
     FROM dem_resolvidas AS dr
     GROUP BY 1,
         2,
@@ -369,6 +475,8 @@ merged AS (
         greatest(coalesce(ca.qtd_extintores, 0), coalesce(dg.qtd_ext_finalizados, 0)) AS total_extintores,
         ca.lat,
         ca.lng,
+        dg.lat AS dg_lat,
+        dg.lng AS dg_lng,
         greatest(ca.ultima_cli, dg.ultima_demanda) AS ultimo_registro
     FROM cli_agg AS ca
         FULL OUTER JOIN dem_geo AS dg ON lower(ca.bairro) = lower(dg.bairro)
@@ -395,9 +503,9 @@ SELECT coalesce(
                 'score_calor',
                 (m.total_clientes * 2) + (m.total_demandas * 2) + (m.total_finalizados * 4) + m.total_extintores,
                 'lat',
-                m.lat,
+                coalesce(m.lat, m.dg_lat),
                 'lng',
-                m.lng,
+                coalesce(m.lng, m.dg_lng),
                 'ultimo_registro',
                 m.ultimo_registro
             )
@@ -428,6 +536,10 @@ FROM (
                 'bairro', coalesce(nullif(btrim(d.bairro), ''), nullif(btrim(c_id.bairro), ''), nullif(btrim(c_nome.bairro), ''), nullif(btrim(c_os.bairro), ''), ''),
                 'cidade', coalesce(nullif(btrim(d.cidade), ''), nullif(btrim(c_id.cidade), ''), nullif(btrim(c_nome.cidade), ''), nullif(btrim(c_os.cidade), ''), ''),
                 'uf', upper(coalesce(nullif(btrim(d.uf), ''), nullif(btrim(c_id.uf), ''), nullif(btrim(c_nome.uf), ''), nullif(btrim(c_os.uf), ''), '')),
+                'latitude', coalesce(d.latitude, c_id.latitude, c_nome.latitude, c_os.latitude),
+                'longitude', coalesce(d.longitude, c_id.longitude, c_nome.longitude, c_os.longitude),
+                'status_geo', coalesce(d.status_geo, 'PENDENTE'),
+                'erro_geo', coalesce(d.erro_geo, ''),
                 'itens', coalesce(d.itens, '[]'::jsonb),
                 'qtd_extintores', (
                     SELECT coalesce(sum(greatest(1, coalesce(nullif(it->>'qtd', '')::integer, 1))), 0)::integer
@@ -664,7 +776,9 @@ RETURN jsonb_build_object(
     'vencendo_mes',
     v_vencendo_mes,
     'eventos_recentes',
-    v_eventos
+    v_eventos,
+    'audit_logs',
+    v_audit_logs
 );
 END;
 $rpc$;

@@ -779,6 +779,19 @@
               <datalist id="listaClientesCadastrados"></datalist>
             </div>
           </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 uppercase mb-1">
+              CNPJ do Cliente (Opcional — Receita + Mapa 2D)
+            </label>
+            <input
+              type="text"
+              id="inputCnpjModal"
+              maxlength="18"
+              inputmode="numeric"
+              placeholder="00.000.000/0000-00"
+              class="input-yase w-full h-11 px-3 rounded-xl text-xs font-mono"
+            />
+          </div>
 
           <div
             class="p-4 bg-slate-950/40 border border-white/5 rounded-2xl space-y-3"
@@ -1346,9 +1359,20 @@
                 <!-- Informações Principais (NF e Cliente) -->
                 <div class="space-y-1">
                   <div class="text-lg font-black text-white tracking-wide">NF: ${d.nota_fiscal || "S/N"}</div>
-                  <div class="text-sm font-bold text-amber-200/90 flex items-center gap-1.5">
+                  <div class="text-sm font-bold text-amber-200/90 flex items-center gap-1.5 flex-wrap">
                     <i class="fa-solid fa-building text-amber-400 text-xs"></i> ${d.cliente || "Cliente não informado"}
+                    ${
+                      d.status_geo === "MAPEADO"
+                        ? `<span class="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-black">Mapa 2D OK</span>`
+                        : String(d.status_geo || "").startsWith("ERRO")
+                          ? `<span title="${String(d.erro_geo || "").replace(/"/g, "&quot;")}" class="text-[9px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-black">${d.status_geo}</span>`
+                          : d.cliente_cnpj
+                            ? `<span class="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-black">Pend. Geo</span>`
+                            : ""
+                    }
                   </div>
+                  ${d.cliente_cnpj ? `<div class="text-[11px] font-mono text-emerald-300/90">CNPJ: ${d.cliente_cnpj}${d.bairro ? ` • ${d.bairro}/${d.uf || ""}` : ""}</div>` : ""}
+                  ${String(d.status_geo || "").startsWith("ERRO") && d.erro_geo ? `<div class="text-[10px] text-rose-300/90 leading-snug">${d.erro_geo}</div>` : ""}
                 </div>
 
                 <!-- Lista de Extintores -->
@@ -1379,6 +1403,13 @@
 
                 <!-- Botões de Ação -->
                 <div class="space-y-2 pt-1">
+                  ${
+                    d.cliente_cnpj && d.status_geo !== "MAPEADO"
+                      ? `<button onclick="reprocessarGeoCarga('${d.id}', '${d.cliente_cnpj}')" class="w-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-black py-2 rounded-xl transition-all uppercase tracking-wider flex items-center justify-center gap-2">
+                           <i class="fa-solid fa-location-dot"></i> Reprocessar CNPJ / Mapa 2D
+                         </button>`
+                      : ""
+                  }
                   ${
                     status !== "concluido" && status !== "concluído"
                       ? `
@@ -2117,6 +2148,7 @@
         let cliente = document
           .getElementById("inputLocalDestinoModal")
           .value.trim();
+        const cnpjModalDigits = String(document.getElementById("inputCnpjModal")?.value || "").replace(/\D/g, "");
         let itensParaSalvar = [...itensModalTemp];
 
         if (ehAvulso) {
@@ -2149,21 +2181,37 @@
           );
         }
 
-        try {
-          const { error } = await sb.from("cargas_demandas").insert([
-            {
-              empresa_id: empresaIdLogada,
-              vendedor_id: vendedorId,
-              vendedor_nome: vendedorNome,
-              nota_fiscal: nf,
-              cliente: cliente,
-              itens: itensParaSalvar,
-              status: "pendente",
-              data_criacao: new Date().toISOString(),
-            },
-          ]);
+        const idemKey = window.crypto?.randomUUID
+          ? window.crypto.randomUUID()
+          : `${Date.now()}-0000-4000-8000-000000000000`;
 
-          if (error) throw error;
+        try {
+          const payloadNova = {
+            empresa_id: empresaIdLogada,
+            vendedor_id: vendedorId,
+            vendedor_nome: vendedorNome,
+            nota_fiscal: nf,
+            cliente: cliente,
+            cliente_cnpj: cnpjModalDigits.length === 14 ? cnpjModalDigits : null,
+            idempotency_key: idemKey,
+            status_geo: cnpjModalDigits.length === 14 ? "PENDENTE" : "SEM_CNPJ",
+            itens: itensParaSalvar,
+            status: "pendente",
+            data_criacao: new Date().toISOString(),
+          };
+
+          let resInsert = await sb.from("cargas_demandas").insert([payloadNova]).select("id").single();
+          if (resInsert.error && String(resInsert.error.message || "").toLowerCase().includes("column")) {
+            const { cliente_cnpj, idempotency_key, status_geo, ...payloadLegado } = payloadNova;
+            resInsert = await sb.from("cargas_demandas").insert([payloadLegado]).select("id").single();
+          }
+          if (resInsert.error) throw resInsert.error;
+
+          if (cnpjModalDigits.length === 14 && resInsert.data?.id) {
+            reprocessarGeoCarga(resInsert.data.id, cnpjModalDigits, idemKey, { silentOk: true });
+          }
+
+          if (document.getElementById("inputCnpjModal")) document.getElementById("inputCnpjModal").value = "";
           mostrarToast(
             ehAvulso
               ? "Demanda avulsa criada com sucesso!"
@@ -2174,6 +2222,44 @@
         } catch (err) {
           console.error(err);
           mostrarToast("Erro ao criar carga.", "erro");
+        }
+      }
+
+      async function reprocessarGeoCarga(cargaId, cnpjRaw, idemOverride = null, { silentOk = false } = {}) {
+        const cnpjDigits = String(cnpjRaw || "").replace(/\D/g, "");
+        if (cnpjDigits.length !== 14) {
+          if (!silentOk) mostrarToast("CNPJ inválido para consulta.", "erro");
+          return;
+        }
+        try {
+          const { data: sessData } = await sb.auth.getSession();
+          const token = sessData?.session?.access_token;
+          const baseUrl = window.YaseSession?.SUPABASE_URL || "";
+          const idemKey = idemOverride || (window.crypto?.randomUUID ? window.crypto.randomUUID() : `${Date.now()}-0000-4000-8000-000000000000`);
+          const res = await fetch(`${baseUrl}/functions/v1/processar-cnpj-mobile`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+              "x-idempotency-key": idemKey,
+            },
+            body: JSON.stringify({
+              idempotencyKey: idemKey,
+              cargaId,
+              cnpj: cnpjDigits,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+          if (!silentOk) {
+            mostrarToast(`CNPJ processado e mapeado em 2D (${data?.receita?.cidade || ""}/${data?.receita?.uf || ""})!`);
+          }
+          await carregarDemandasDoSupabase();
+        } catch (err) {
+          if (!silentOk) {
+            mostrarToast(err?.message || "Erro ao reprocessar CNPJ.", "erro");
+            await carregarDemandasDoSupabase();
+          }
         }
       }
 

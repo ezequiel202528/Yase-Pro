@@ -324,7 +324,7 @@
                   <th class="py-4 px-4">Cliente (Razão / Fantasia)</th>
                   <th class="py-4 px-4">CPF / CNPJ</th>
                   <th class="py-4 px-4">Cidade / UF</th>
-                  <th class="py-4 px-4">Telefone</th>
+                  <th class="py-4 px-4">Telefone / WhatsApp</th>
                   <th class="py-4 px-4">Responsável</th>
                   <th class="py-4 px-4 text-center">OS Vinculadas</th>
                   <th class="py-4 px-4 text-center">Status</th>
@@ -482,16 +482,31 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 mb-1 block">
-                Telefone / WhatsApp
+                Telefone Fixo / Contato
               </label>
               <input
                 type="text"
                 id="cliente_telefone"
-                placeholder="(45) 99999-9999"
+                oninput="mascaraTelefone(this)"
+                maxlength="15"
+                placeholder="(45) 3333-3333"
                 class="login-input w-full h-11 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label class="text-[10px] font-black text-emerald-400 uppercase tracking-widest ml-1 mb-1 block">
+                <i class="fa-brands fa-whatsapp mr-1"></i>WhatsApp (Agendamento)
+              </label>
+              <input
+                type="text"
+                id="cliente_whatsapp"
+                oninput="mascaraTelefone(this)"
+                maxlength="15"
+                placeholder="(45) 99999-9999"
+                class="login-input w-full h-11 px-4 rounded-xl text-sm border-emerald-500/30 focus:border-emerald-400"
               />
             </div>
             <div>
@@ -700,6 +715,10 @@
         setVal("cliente_cidade", String(dados.cidadeUf || "").trim().toUpperCase());
         setVal("cliente_cep", formatarCepTexto(dados.cep));
         setVal("cliente_telefone", formatarTelefoneSimples(dados.telefone));
+        const telDigitos = String(dados.telefone || "").replace(/\D/g, "");
+        if (telDigitos.length >= 11 || (telDigitos.length >= 10 && /^9/.test(telDigitos.slice(2)))) {
+          setVal("cliente_whatsapp", formatarTelefoneSimples(dados.telefone));
+        }
         setVal("cliente_email", String(dados.email || "").trim().toLowerCase());
         if (dados.ie) {
           setVal("cliente_ie", String(dados.ie).trim());
@@ -903,6 +922,18 @@
         } else {
           definirStatusCnpj("");
         }
+      }
+
+      function mascaraTelefone(input) {
+        let d = String(input.value || "").replace(/\D/g, "").slice(0, 11);
+        if (d.length > 10) {
+          d = d.replace(/^(\d{2})(\d{5})(\d{0,4})$/, "($1) $2-$3");
+        } else if (d.length > 6) {
+          d = d.replace(/^(\d{2})(\d{4})(\d{0,4})$/, "($1) $2-$3");
+        } else if (d.length > 2) {
+          d = d.replace(/^(\d{2})(\d{0,5})$/, "($1) $2");
+        }
+        input.value = d;
       }
 
       function mascaraCep(input) {
@@ -1180,6 +1211,7 @@
             c.cpf_cnpj,
             c.cidade_uf,
             c.telefone,
+            c.whatsapp,
             c.responsavel,
           ]
             .filter(Boolean)
@@ -1238,13 +1270,19 @@
                   0 OS
                 </button>`;
 
+            const contatoTel = c.telefone ? `<div>${escaparHtml(c.telefone)}</div>` : "";
+            const contatoWpp = c.whatsapp
+              ? `<div class="text-emerald-400 font-bold text-[11px] flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i>${escaparHtml(c.whatsapp)}</div>`
+              : "";
+            const contatoHtml = contatoTel || contatoWpp ? `${contatoWpp}${contatoTel}` : "-";
+
             return `
               <tr class="hover:bg-slate-800/40 transition-colors">
                 <td class="py-3.5 px-4 font-black text-amber-400">${escaparHtml(c.codigo_cliente ?? "-")}</td>
                 <td class="py-3.5 px-4">${nomeExibicao}</td>
                 <td class="py-3.5 px-4 font-mono text-slate-300">${escaparHtml(c.cpf_cnpj || "-")}</td>
                 <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.cidade_uf || "-")}</td>
-                <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.telefone || "-")}</td>
+                <td class="py-3.5 px-4 text-slate-300">${contatoHtml}</td>
                 <td class="py-3.5 px-4 text-slate-300">${escaparHtml(c.responsavel || "-")}</td>
                 <td class="py-3.5 px-4 text-center">${badgeOs}</td>
                 <td class="py-3.5 px-4 text-center">${badgeStatus}</td>
@@ -1312,6 +1350,7 @@
         document.getElementById("cliente_cidade").value = cliente?.cidade_uf || "";
         document.getElementById("cliente_cep").value = cliente?.cep || "";
         document.getElementById("cliente_telefone").value = cliente?.telefone || "";
+        document.getElementById("cliente_whatsapp").value = cliente?.whatsapp || "";
         document.getElementById("cliente_email").value = cliente?.email || "";
         document.getElementById("cliente_responsavel").value = cliente?.responsavel || "";
         document.getElementById("cliente_obs").value = cliente?.observacoes || "";
@@ -1396,6 +1435,7 @@
             cidade_uf: document.getElementById("cliente_cidade").value.trim().toUpperCase() || null,
             cep: document.getElementById("cliente_cep").value.trim() || null,
             telefone: document.getElementById("cliente_telefone").value.trim() || null,
+            whatsapp: document.getElementById("cliente_whatsapp").value.trim() || null,
             email: document.getElementById("cliente_email").value.trim().toLowerCase() || null,
             responsavel: document.getElementById("cliente_responsavel").value.trim() || null,
             observacoes: document.getElementById("cliente_obs").value.trim() || null,
@@ -1409,8 +1449,32 @@
               .update(payload)
               .eq("id", id)
               .eq("empresa_id", empresaId);
+            if (
+              res.error &&
+              (res.error.code === "42703" ||
+                res.error.code === "PGRST204" ||
+                String(res.error.message || "").toLowerCase().includes("whatsapp"))
+            ) {
+              const payloadSemWpp = { ...payload };
+              delete payloadSemWpp.whatsapp;
+              res = await sb
+                .from("clientes")
+                .update(payloadSemWpp)
+                .eq("id", id)
+                .eq("empresa_id", empresaId);
+            }
           } else {
             res = await sb.from("clientes").insert([payload]);
+            if (
+              res.error &&
+              (res.error.code === "42703" ||
+                res.error.code === "PGRST204" ||
+                String(res.error.message || "").toLowerCase().includes("whatsapp"))
+            ) {
+              const payloadSemWpp = { ...payload };
+              delete payloadSemWpp.whatsapp;
+              res = await sb.from("clientes").insert([payloadSemWpp]);
+            }
 
             // Fallback resiliente caso a tabela legada exija id_cliente ou nome sem default
             if (res.error && res.error.code === "23502") {

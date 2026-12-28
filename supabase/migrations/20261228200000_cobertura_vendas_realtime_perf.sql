@@ -17,6 +17,7 @@ ADD COLUMN IF NOT EXISTS logradouro text,
     ADD COLUMN IF NOT EXISTS origem_captura text NOT NULL DEFAULT 'WEB',
     ADD COLUMN IF NOT EXISTS vendedor_id uuid,
     ADD COLUMN IF NOT EXISTS vendedor_nome text,
+    ADD COLUMN IF NOT EXISTS whatsapp text,
     ADD COLUMN IF NOT EXISTS ultima_consulta_receita_em timestamptz;
 -- Backfill seguro de cidade/uf a partir de cidade_uf legado quando vazio
 UPDATE public.clientes
@@ -637,6 +638,8 @@ FROM (
                 ),
                 'cliente_telefone',
                 coalesce(c.telefone, ''),
+                'cliente_whatsapp',
+                coalesce(nullif(btrim(c.whatsapp), ''), nullif(btrim(c.telefone), ''), ''),
                 'bairro',
                 coalesce(nullif(c.bairro, ''), 'Não informado'),
                 'cidade',
@@ -721,6 +724,8 @@ FROM (
                 ),
                 'cliente_telefone',
                 coalesce(c.telefone, ''),
+                'cliente_whatsapp',
+                coalesce(nullif(btrim(c.whatsapp), ''), nullif(btrim(c.telefone), ''), ''),
                 'bairro',
                 coalesce(nullif(c.bairro, ''), 'Não informado'),
                 'cidade',

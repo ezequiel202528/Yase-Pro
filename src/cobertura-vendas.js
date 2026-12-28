@@ -58,6 +58,9 @@ const state = {
   cargasFinalizadas: [],
   vendidosMes: [],
   vencendoMes: [],
+  recorrenciaClientes: [],
+  modalRecorrenciaClienteIdx: null,
+  modalRecorrenciaOsFilter: "TODAS",
   selectedMunicipio: "TODOS",
   realtimeChannel: null,
   map: null,
@@ -1121,17 +1124,18 @@ function renderizarKpis() {
   }
 
   const modo = document.getElementById("selectRecorrenciaModo")?.value || "vendidos_mes";
-  const listaRec = modo === "vencendo_mes" ? state.vencendoMes : state.vendidosMes;
+  const clientesAgrupados = getFilteredRecorrenciaClientes();
+  const totalExtintores = clientesAgrupados.reduce((acc, c) => acc + c.itens.length, 0);
   const kpiRec = document.getElementById("kpiRecorrenciaMes");
   const kpiRecSub = document.getElementById("kpiRecorrenciaSub");
   const mes = Number(document.getElementById("selectRecorrenciaMes")?.value || new Date().getMonth() + 1);
   const ano = Number(document.getElementById("inputRecorrenciaAno")?.value || new Date().getFullYear());
-  if (kpiRec) kpiRec.textContent = String(listaRec.length);
+  if (kpiRec) kpiRec.textContent = String(clientesAgrupados.length);
   if (kpiRecSub) {
     kpiRecSub.textContent =
       modo === "vencendo_mes"
-        ? `Vencimentos em ${MESES_PT[mes - 1]}/${ano}`
-        : `Agendar p/ ${MESES_PT[mes - 1]}/${ano + 1}`;
+        ? `${totalExtintores} extintor(es) • Vence ${MESES_PT[mes - 1]}/${ano}`
+        : `${totalExtintores} extintor(es) • Agendar p/ ${MESES_PT[mes - 1]}/${ano + 1}`;
   }
 }
 
@@ -1228,10 +1232,33 @@ function renderizarTabelaFinalizados() {
     .join("");
 }
 
-function renderizarTabelaRecorrencia() {
-  const tbody = document.getElementById("tabelaRecorrenciaBody");
-  if (!tbody) return;
+function formatarWhatsAppContato(rawPhone, message) {
+  let digits = String(rawPhone || "").replace(/\D/g, "");
+  if (digits.startsWith("0")) digits = digits.replace(/^0+/, "");
+  const encodedMsg = encodeURIComponent(message || "");
+  if (digits.length >= 10) {
+    const e164 = digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
+    const local = e164.slice(2);
+    const display =
+      local.length === 11
+        ? local.replace(/^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3")
+        : local.length === 10
+          ? local.replace(/^(\d{2})(\d{4})(\d{4})$/, "($1) $2-$3")
+          : local;
+    return {
+      hasPhone: true,
+      display,
+      href: `https://wa.me/${e164}?text=${encodedMsg}`,
+    };
+  }
+  return {
+    hasPhone: false,
+    display: "",
+    href: `https://wa.me/?text=${encodedMsg}`,
+  };
+}
 
+function getFilteredRecorrenciaClientes() {
   const modo = document.getElementById("selectRecorrenciaModo")?.value || "vendidos_mes";
   const tipoFiltro = document.getElementById("selectRecorrenciaTipoFiltro")?.value || "TODOS";
   const busca = normalizarTexto(document.getElementById("inputRecorrenciaBusca")?.value || "");
@@ -1245,62 +1272,247 @@ function renderizarTabelaRecorrencia() {
     if (tipoFiltro === "NOVO" && it.status_servico !== "NOVO") return false;
     if (tipoFiltro === "APROVADO" && !["APROVADO", "APR"].includes(it.status_servico)) return false;
     if (busca) {
-      const hay = normalizarTexto(`${it.cliente_nome} ${it.selo} ${it.bairro} ${it.cidade} ${it.os_number} ${it.tipo_carga}`);
+      const hay = normalizarTexto(`${it.cliente_nome} ${it.bairro} ${it.cidade} ${it.uf} ${it.vendedor} ${it.os_number}`);
       if (!hay.includes(busca)) return false;
     }
     return true;
   });
 
+  const gruposMap = new Map();
+  for (const it of filtrada) {
+    const nomeCli = String(it.cliente_nome || "Cliente não vinculado").trim();
+    const key = it.cliente_id ? `id:${it.cliente_id}` : `nome:${normalizarTexto(nomeCli)}`;
+
+    if (!gruposMap.has(key)) {
+      gruposMap.set(key, {
+        key,
+        cliente_id: it.cliente_id || null,
+        cliente_nome: nomeCli,
+        bairro: String(it.bairro || "Não informado").trim(),
+        cidade: String(it.cidade || "").trim(),
+        uf: String(it.uf || "").trim().toUpperCase(),
+        vendedores: new Set(),
+        whatsappRaw: String(it.cliente_whatsapp || it.cliente_telefone || "").trim(),
+        osMap: new Map(),
+        itens: [],
+        agendarPara:
+          modo === "vencendo_mes"
+            ? `${MESES_PT[mes - 1]}/${ano}`
+            : `${MESES_PT[mes - 1]}/${ano + 1}`,
+      });
+    }
+
+    const g = gruposMap.get(key);
+    if (it.vendedor) g.vendedores.add(String(it.vendedor).trim());
+    if (!g.whatsappRaw) {
+      g.whatsappRaw = String(it.cliente_whatsapp || it.cliente_telefone || "").trim();
+    }
+    if ((g.bairro === "Não informado" || !g.bairro) && it.bairro && it.bairro !== "Não informado") {
+      g.bairro = String(it.bairro).trim();
+    }
+    if (!g.cidade && it.cidade) {
+      g.cidade = String(it.cidade).trim();
+      g.uf = String(it.uf || "").trim().toUpperCase();
+    }
+
+    const osNum = String(it.os_number || "-").trim();
+    if (!g.osMap.has(osNum)) {
+      g.osMap.set(osNum, {
+        os_number: osNum,
+        data_venda: it.data_venda || null,
+        qtd: 0,
+      });
+    }
+    const osEntry = g.osMap.get(osNum);
+    osEntry.qtd += 1;
+    if (!osEntry.data_venda && it.data_venda) osEntry.data_venda = it.data_venda;
+
+    g.itens.push(it);
+  }
+
+  return Array.from(gruposMap.values())
+    .map((g) => ({
+      ...g,
+      vendedor: Array.from(g.vendedores).filter(Boolean).join(", ") || "Equipe",
+      osList: Array.from(g.osMap.values()).sort((a, b) => Number(b.os_number || 0) - Number(a.os_number || 0)),
+    }))
+    .sort((a, b) => a.cliente_nome.localeCompare(b.cliente_nome, "pt-BR"));
+}
+
+function buildRecorrenciaWhatsappCliente(cli) {
+  const mes = Number(document.getElementById("selectRecorrenciaMes")?.value || new Date().getMonth() + 1);
+  const ano = Number(document.getElementById("inputRecorrenciaAno")?.value || new Date().getFullYear());
+  const osTexto = cli.osList.map((o) => `#${o.os_number}`).join(", ");
+  const msg = `Olá ${cli.cliente_nome}! Referente ao atendimento realizado em ${MESES_PT[mes - 1]}/${ano} (OS ${osTexto}, ${cli.itens.length} extintor(es)), lembramos que a próxima manutenção anual está prevista para ${cli.agendarPara}. Podemos deixar agendado?`;
+  return formatarWhatsAppContato(cli.whatsappRaw, msg);
+}
+
+function renderizarModalDetalhesClienteRecorrencia() {
+  const idx = state.modalRecorrenciaClienteIdx;
+  const cli = idx != null ? state.recorrenciaClientes[idx] : null;
+  if (!cli) return;
+
+  const mes = Number(document.getElementById("selectRecorrenciaMes")?.value || new Date().getMonth() + 1);
+  const ano = Number(document.getElementById("inputRecorrenciaAno")?.value || new Date().getFullYear());
+
+  const nomeEl = document.getElementById("modalRecClienteNome");
+  const subEl = document.getElementById("modalRecClienteSub");
+  const btnWpp = document.getElementById("modalRecClienteBtnWhatsapp");
+  const btnWppTxt = document.getElementById("modalRecClienteBtnWppTexto");
+  const avisoSemWpp = document.getElementById("modalRecAvisoSemWpp");
+  const osContainer = document.getElementById("modalRecClienteOsList");
+  const qtdExtEl = document.getElementById("modalRecClienteQtdExtintores");
+  const filtroAtivoEl = document.getElementById("modalRecFiltroOsAtivo");
+  const extBody = document.getElementById("modalRecClienteExtintoresBody");
+
+  const wa = buildRecorrenciaWhatsappCliente(cli);
+
+  if (nomeEl) nomeEl.textContent = cli.cliente_nome;
+  if (subEl) {
+    const localTxt = `${cli.bairro}${cli.cidade ? ` • ${cli.cidade}/${cli.uf}` : ""}`;
+    subEl.textContent = `${localTxt} • Vendedor: ${cli.vendedor} • Referência: ${MESES_PT[mes - 1]}/${ano}`;
+  }
+  if (btnWpp) btnWpp.href = wa.href;
+  if (btnWppTxt) {
+    btnWppTxt.textContent = wa.hasPhone ? `Agendar (${wa.display})` : "Agendar no WhatsApp";
+  }
+  if (avisoSemWpp) avisoSemWpp.classList.toggle("hidden", wa.hasPhone);
+
+  if (osContainer) {
+    const allActive = state.modalRecorrenciaOsFilter === "TODAS";
+    const pills = [
+      `<button type="button" data-modal-os-filter="TODAS" class="px-3 py-2 rounded-xl text-xs font-black transition-all border ${
+        allActive
+          ? "bg-amber-400 text-slate-950 border-amber-400"
+          : "bg-slate-900/80 text-slate-300 border-white/10 hover:bg-white/10"
+      }">Todas as OS (${cli.osList.length})</button>`,
+      ...cli.osList.map((o) => {
+        const active = state.modalRecorrenciaOsFilter === o.os_number;
+        const dtStr = o.data_venda ? new Date(o.data_venda).toLocaleDateString("pt-BR") : "—";
+        return `
+          <div class="inline-flex items-center rounded-xl border ${
+            active ? "border-amber-400 bg-amber-400/15" : "border-white/10 bg-slate-900/80"
+          } overflow-hidden">
+            <button type="button" data-modal-os-filter="${esc(o.os_number)}" class="px-3 py-2 text-left text-xs transition-all hover:bg-white/5">
+              <span class="font-mono font-black ${active ? "text-amber-300" : "text-white"}">OS #${esc(o.os_number)}</span>
+              <span class="text-[11px] text-slate-400 ml-1.5">${esc(dtStr)} • ${o.qtd}x</span>
+            </button>
+            <a href="Rastreio_Full.html?os=${encodeURIComponent(o.os_number)}" title="Abrir OS no Rastreio Full" class="px-2.5 py-2 border-l border-white/10 text-slate-400 hover:text-amber-300 hover:bg-white/5 text-xs">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i>
+            </a>
+          </div>
+        `;
+      }),
+    ];
+    osContainer.innerHTML = pills.join("");
+  }
+
+  const itensFiltrados =
+    state.modalRecorrenciaOsFilter === "TODAS"
+      ? cli.itens
+      : cli.itens.filter((it) => String(it.os_number || "-") === state.modalRecorrenciaOsFilter);
+
+  if (qtdExtEl) qtdExtEl.textContent = String(itensFiltrados.length);
+  if (filtroAtivoEl) {
+    filtroAtivoEl.textContent =
+      state.modalRecorrenciaOsFilter === "TODAS" ? "" : `Filtrando OS #${state.modalRecorrenciaOsFilter}`;
+  }
+
+  if (extBody) {
+    extBody.innerHTML = itensFiltrados
+      .map((it) => {
+        const dtVenda = it.data_venda ? new Date(it.data_venda).toLocaleDateString("pt-BR") : "—";
+        const badgeCls =
+          it.status_servico === "NOVO"
+            ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+            : it.status_servico === "REPROVADO" || it.status_servico === "INUTILIZADO"
+              ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+              : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+
+        return `
+          <tr class="hover:bg-white/[0.02]">
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="font-bold text-white">${esc(dtVenda)}</span>
+              <span class="block text-[10px] text-amber-300 font-mono">OS #${esc(it.os_number)}</span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="font-mono font-black text-amber-400">${esc(it.selo)}</span>
+              <span class="block text-[10px] text-slate-400">Cil: ${esc(it.nr_cilindro)}</span>
+            </td>
+            <td class="px-4 py-3 text-indigo-300 font-bold whitespace-nowrap">${esc(it.tipo_carga)} / ${esc(it.capacidade)}</td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-black ${badgeCls}">${esc(it.status_servico)}</span></td>
+            <td class="px-4 py-3 text-emerald-300 font-bold whitespace-nowrap">${esc(it.prox_recarga || cli.agendarPara)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+}
+
+function abrirModalDetalhesClienteRecorrencia(idx) {
+  state.modalRecorrenciaClienteIdx = idx;
+  state.modalRecorrenciaOsFilter = "TODAS";
+  renderizarModalDetalhesClienteRecorrencia();
+  setModalOpen("modalDetalhesClienteRecorrencia", true);
+}
+
+function renderizarTabelaRecorrencia() {
+  const tbody = document.getElementById("tabelaRecorrenciaBody");
+  if (!tbody) return;
+
+  const mes = Number(document.getElementById("selectRecorrenciaMes")?.value || new Date().getMonth() + 1);
+  const ano = Number(document.getElementById("inputRecorrenciaAno")?.value || new Date().getFullYear());
+
+  const clientes = getFilteredRecorrenciaClientes();
+  state.recorrenciaClientes = clientes;
+
   renderizarKpis();
 
-  if (!filtrada.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="px-5 py-8 text-center text-slate-400">Nenhum extintor encontrado para ${MESES_PT[mes - 1]}/${ano}.</td></tr>`;
+  if (!clientes.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">Nenhum cliente encontrado para ${MESES_PT[mes - 1]}/${ano}.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtrada
-    .map((it) => {
-      const dtVenda = it.data_venda ? new Date(it.data_venda).toLocaleDateString("pt-BR") : "—";
-      const agendarPara = modo === "vencendo_mes" ? `Vence em ${it.prox_recarga || "-"}` : `${MESES_PT[mes - 1]}/${ano + 1}`;
-      const badgeCls =
-        it.status_servico === "NOVO"
-          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-          : it.status_servico === "REPROVADO" || it.status_servico === "INUTILIZADO"
-            ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-            : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-
-      const telLimpo = String(it.cliente_telefone || "").replace(/\D/g, "");
-      const msgZap = encodeURIComponent(
-        `Olá ${it.cliente_nome || ""}! Referente ao extintor ${it.tipo_carga} ${it.capacidade} (Selo ${it.selo}, OS #${it.os_number}), lembramos que a próxima manutenção anual está prevista para ${agendarPara}. Podemos deixar pré-agendado?`,
-      );
-      const waHref = telLimpo.length >= 10
-        ? `https://wa.me/55${telLimpo}?text=${msgZap}`
-        : `https://wa.me/?text=${msgZap}`;
+  tbody.innerHTML = clientes
+    .map((cli, idx) => {
+      const wa = buildRecorrenciaWhatsappCliente(cli);
+      const osResume =
+        cli.osList.length === 1
+          ? `1 OS (#${cli.osList[0].os_number})`
+          : `${cli.osList.length} OS`;
 
       return `
-        <tr class="hover:bg-white/[0.02] transition-colors">
-          <td class="px-4 py-3 whitespace-nowrap">
-            <span class="font-bold text-white">${esc(dtVenda)}</span>
-            <span class="block text-[10px] text-amber-300 font-mono">OS #${esc(it.os_number)}</span>
+        <tr
+          data-recorrencia-cliente-idx="${idx}"
+          class="group cursor-pointer hover:bg-white/[0.04] transition-colors"
+          title="Clique para visualizar as OS e os extintores atendidos"
+        >
+          <td class="px-5 py-3.5">
+            <div class="font-bold text-white group-hover:text-amber-300 transition-colors flex items-center gap-2">
+              <span>${esc(cli.cliente_nome)}</span>
+              <i class="fa-solid fa-chevron-right text-[10px] text-slate-500 group-hover:text-amber-300"></i>
+            </div>
+            <span class="block text-[10px] text-slate-400 mt-0.5">
+              ${esc(osResume)} • ${cli.itens.length} extintor(es) atendido(s) — clique para abrir
+            </span>
           </td>
-          <td class="px-4 py-3 whitespace-nowrap">
-            <span class="font-mono font-black text-amber-400">${esc(it.selo)}</span>
-            <span class="block text-[10px] text-slate-400">Cil: ${esc(it.nr_cilindro)}</span>
-          </td>
-          <td class="px-4 py-3 text-indigo-300 font-bold whitespace-nowrap">${esc(it.tipo_carga)} / ${esc(it.capacidade)}</td>
-          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-black ${badgeCls}">${esc(it.status_servico)}</span></td>
-          <td class="px-4 py-3 font-semibold text-white">${esc(it.cliente_nome)}</td>
-          <td class="px-4 py-3 text-slate-300">${esc(it.bairro)}${it.cidade ? ` • ${esc(it.cidade)}/${esc(it.uf)}` : ""}</td>
-          <td class="px-4 py-3 font-black text-emerald-300 whitespace-nowrap">${esc(agendarPara)}</td>
-          <td class="px-4 py-3 text-slate-300">${esc(it.vendedor)}</td>
-          <td class="px-4 py-3 text-right whitespace-nowrap">
+          <td class="px-4 py-3.5 text-slate-300">${esc(cli.bairro)}${cli.cidade ? ` • ${esc(cli.cidade)}/${esc(cli.uf)}` : ""}</td>
+          <td class="px-4 py-3.5 font-black text-emerald-300 whitespace-nowrap">${esc(cli.agendarPara)}</td>
+          <td class="px-4 py-3.5 text-slate-300">${esc(cli.vendedor)}</td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
             <a
-              href="${waHref}"
+              href="${wa.href}"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-black text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 transition-all"
+              data-stop-row-click="1"
+              title="${wa.hasPhone ? `WhatsApp: ${esc(wa.display)}` : "Sem WhatsApp cadastrado — clique para abrir WhatsApp Web"}"
+              class="inline-flex items-center gap-1.5 rounded-lg border ${
+                wa.hasPhone
+                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500 hover:text-slate-950"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-400 hover:text-slate-950"
+              } px-3 py-1.5 text-[11px] font-black transition-all"
             >
-              <i class="fa-brands fa-whatsapp"></i>Agendar
+              <i class="fa-brands fa-whatsapp"></i>${wa.hasPhone ? "Agendar" : "Agendar (s/ nº)"}
             </a>
           </td>
         </tr>
@@ -1630,6 +1842,26 @@ window.addEventListener("DOMContentLoaded", async () => {
     const closeBtn = e.target.closest("[data-close-modal]");
     if (closeBtn) {
       setModalOpen(closeBtn.getAttribute("data-close-modal"), false);
+      return;
+    }
+
+    if (e.target.closest("[data-stop-row-click]")) {
+      return;
+    }
+
+    const modalOsBtn = e.target.closest("[data-modal-os-filter]");
+    if (modalOsBtn) {
+      state.modalRecorrenciaOsFilter = modalOsBtn.getAttribute("data-modal-os-filter") || "TODAS";
+      renderizarModalDetalhesClienteRecorrencia();
+      return;
+    }
+
+    const recRow = e.target.closest("tr[data-recorrencia-cliente-idx]");
+    if (recRow) {
+      const idx = Number(recRow.getAttribute("data-recorrencia-cliente-idx"));
+      if (Number.isFinite(idx)) {
+        abrirModalDetalhesClienteRecorrencia(idx);
+      }
       return;
     }
 

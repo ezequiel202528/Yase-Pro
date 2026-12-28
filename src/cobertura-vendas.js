@@ -77,7 +77,10 @@ const state = {
   munGeoJson: null,
   hoveredStateId: null,
   hoveredMunId: null,
+  hoveredSectorId: null,
   mapClickBound: false,
+  rotas: [],
+  selectedRotaId: null,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
   geocodeQueueRunning: false,
   autoCnpjSyncRunning: false,
@@ -197,7 +200,7 @@ function switchCoberturaTab(tab) {
 }
 
 /* ============================================================================
- * MAPA ESTILO ELEIÇÕES POR MUNICÍPIO (AMARELO = NÃO ATENDIDA / VERDE = ATENDIDA)
+ * MAPA ESTILO ELEIÇÕES EM ESCALA AZUL POR REGIÃO DA CIDADE + ROTAS CIRCULADAS
  * ========================================================================== */
 
 function normGeoSlug(v) {
@@ -205,11 +208,274 @@ function normGeoSlug(v) {
 }
 
 function getElectoralTierColor(ratio, score) {
-  if (!score || score <= 0) return "#eab308"; // Amarelo: região ainda não atendida
-  if (ratio >= 0.75) return "#15803d";         // Verde intenso: líder
-  if (ratio >= 0.45) return "#16a34a";         // Verde forte
-  if (ratio >= 0.2) return "#22c55e";          // Verde médio
-  return "#4ade80";                            // Verde claro: cobertura inicial
+  if (!score || score <= 0) return null; // Sem preenchimento quando não vendido
+  if (ratio >= 0.75) return "#1e3a8a";   // Azul eleitoral intenso (mais vendido / líder)
+  if (ratio >= 0.45) return "#1d4ed8";   // Azul forte
+  if (ratio >= 0.22) return "#3b82f6";   // Azul médio
+  return "#93c5fd";                      // Azul claro (menos vendido)
+}
+
+function getRotasStorageKey() {
+  return `yase_cobertura_rotas_v1_${state.empresaId || "default"}`;
+}
+
+function salvarRotasLocal() {
+  saveJsonCache(getRotasStorageKey(), state.rotas || []);
+}
+
+function carregarRotasLocal() {
+  const saved = loadJsonCache(getRotasStorageKey());
+  if (Array.isArray(saved) && saved.length) {
+    state.rotas = saved;
+  } else {
+    state.rotas = [];
+  }
+  if (!state.selectedRotaId && state.rotas.length) {
+    state.selectedRotaId = null; // Mostra todas as rotas ou a selecionada
+  }
+}
+
+function lookupUfFromMunGeoJson(cidadeNome) {
+  const slug = normGeoSlug(cidadeNome);
+  if (!slug || !state.munGeoJson?.features?.length) return "";
+  const hit = state.munGeoJson.features.find((f) => f.properties?.munSlug === slug && f.properties?.uf);
+  return hit?.properties?.uf || "";
+}
+
+function parseRotaInput(rawText) {
+  const raw = String(rawText || "").trim();
+  if (!raw) return [];
+
+  const parts = raw
+    .split(/\s+x\s+|->|→|[|;,]|\s+-\s+/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const stops = [];
+  let lastUf = "";
+
+  for (const seg of parts) {
+    let municipio = seg;
+    let uf = "";
+
+    const slashMatch = seg.match(/^(.+?)\s*[/\-]\s*([A-Za-z]{2})$/);
+    const spaceMatch = seg.match(/^(.+?)\s+([A-Za-z]{2})$/);
+
+    if (slashMatch) {
+      municipio = slashMatch[1].trim();
+      uf = slashMatch[2].toUpperCase();
+    } else if (spaceMatch) {
+      municipio = spaceMatch[1].trim();
+      uf = spaceMatch[2].toUpperCase();
+    }
+
+    if (uf) lastUf = uf;
+    stops.push({ municipio, uf });
+  }
+
+  const defaultUf = lastUf || String(state.fiscal?.uf || "").trim().toUpperCase();
+  return stops
+    .filter((s) => s.municipio.length >= 2)
+    .map((s) => {
+      const ufResolved = s.uf || lookupUfFromMunGeoJson(s.municipio) || defaultUf;
+      return {
+        municipio: s.municipio,
+        uf: ufResolved,
+        slug: normGeoSlug(s.municipio),
+      };
+    });
+}
+
+function resolveMunicipalityFeature(cidade, uf) {
+  if (!state.munGeoJson?.features?.length) return null;
+  const slug = normGeoSlug(cidade);
+  const ufNorm = String(uf || "").trim().toUpperCase();
+  if (!slug) return null;
+
+  if (/^[A-Z]{2}$/.test(ufNorm)) {
+    const exact = state.munGeoJson.features.find(
+      (f) => f.properties?.munSlug === slug && f.properties?.uf === ufNorm,
+    );
+    if (exact) return exact;
+  }
+  return state.munGeoJson.features.find((f) => f.properties?.munSlug === slug) || null;
+}
+
+function getGeometryBbox(geometry) {
+  if (!geometry?.coordinates) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  const visitRing = (ring) => {
+    for (const pt of ring || []) {
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  };
+
+  if (geometry.type === "Polygon") {
+    visitRing(geometry.coordinates[0]);
+  } else if (geometry.type === "MultiPolygon") {
+    for (const poly of geometry.coordinates) visitRing(poly[0]);
+  }
+
+  if (!Number.isFinite(minX)) return null;
+  const w = Math.max(0.02, maxX - minX);
+  const h = Math.max(0.02, maxY - minY);
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+    rx: w * 0.19,
+    ry: h * 0.19,
+    radiusKm: Math.max(10, Math.hypot(w * 111 * Math.cos((((minY + maxY) / 2) * Math.PI) / 180), h * 111) * 0.56),
+  };
+}
+
+function clipRingHalfPlane(ring, edge, val) {
+  if (!Array.isArray(ring) || ring.length < 3) return [];
+  const inside = (pt) => {
+    if (edge === "minX") return pt[0] >= val;
+    if (edge === "maxX") return pt[0] <= val;
+    if (edge === "minY") return pt[1] >= val;
+    return pt[1] <= val;
+  };
+  const intersect = (a, b) => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    if (edge === "minX" || edge === "maxX") {
+      if (Math.abs(dx) < 1e-12) return [val, a[1]];
+      const t = (val - a[0]) / dx;
+      return [val, a[1] + t * dy];
+    }
+    if (Math.abs(dy) < 1e-12) return [a[0], val];
+    const t = (val - a[1]) / dy;
+    return [a[0] + t * dx, val];
+  };
+
+  const openPts =
+    ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+      ? ring.slice(0, -1)
+      : ring.slice();
+
+  let output = openPts;
+  const edges = [[edge, val]];
+  for (const [e, v] of edges) {
+    if (!output.length) break;
+    const input = output;
+    output = [];
+    let prev = input[input.length - 1];
+    let prevIn = inside(prev);
+    for (const curr of input) {
+      const currIn = inside(curr);
+      if (currIn) {
+        if (!prevIn) output.push(intersect(prev, curr));
+        output.push(curr);
+      } else if (prevIn) {
+        output.push(intersect(prev, curr));
+      }
+      prev = curr;
+      prevIn = currIn;
+    }
+  }
+  if (output.length < 3) return [];
+  output.push([output[0][0], output[0][1]]);
+  return output;
+}
+
+function clipGeometryToRect(geometry, rect) {
+  if (!geometry?.coordinates) return null;
+  const polys =
+    geometry.type === "Polygon"
+      ? [geometry.coordinates]
+      : geometry.type === "MultiPolygon"
+        ? geometry.coordinates
+        : [];
+
+  const clippedPolys = [];
+  for (const poly of polys) {
+    let ring = poly[0];
+    if (!ring || ring.length < 4) continue;
+    if (rect.minX != null) ring = clipRingHalfPlane(ring, "minX", rect.minX);
+    if (rect.maxX != null && ring.length >= 4) ring = clipRingHalfPlane(ring, "maxX", rect.maxX);
+    if (rect.minY != null && ring.length >= 4) ring = clipRingHalfPlane(ring, "minY", rect.minY);
+    if (rect.maxY != null && ring.length >= 4) ring = clipRingHalfPlane(ring, "maxY", rect.maxY);
+    if (ring.length >= 4) clippedPolys.push([ring]);
+  }
+
+  if (!clippedPolys.length) return null;
+  if (clippedPolys.length === 1) {
+    return { type: "Polygon", coordinates: clippedPolys[0] };
+  }
+  return { type: "MultiPolygon", coordinates: clippedPolys };
+}
+
+function createCircleRing(lng, lat, radiusKm, steps = 56) {
+  const latDeg = radiusKm / 111.32;
+  const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const lngDeg = radiusKm / (111.32 * cosLat);
+  const pts = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    pts.push([lng + Math.cos(a) * lngDeg, lat + Math.sin(a) * latDeg]);
+  }
+  return pts;
+}
+
+function createCirclePolygonGeometry(lng, lat, radiusKm) {
+  return { type: "Polygon", coordinates: [createCircleRing(lng, lat, radiusKm)] };
+}
+
+function partitionCityToSectorGeometries(geometry, bbox) {
+  if (!geometry || !bbox) return {};
+  const { cx, cy, rx, ry } = bbox;
+  const specs = {
+    Centro: { minX: cx - rx, maxX: cx + rx, minY: cy - ry, maxY: cy + ry },
+    Norte: { minX: null, maxX: null, minY: cy + ry, maxY: null },
+    Sul: { minX: null, maxX: null, minY: null, maxY: cy - ry },
+    Leste: { minX: cx + rx, maxX: null, minY: cy - ry, maxY: cy + ry },
+    Oeste: { minX: null, maxX: cx - rx, minY: cy - ry, maxY: cy + ry },
+  };
+  const out = {};
+  for (const [sector, rect] of Object.entries(specs)) {
+    const g = clipGeometryToRect(geometry, rect);
+    if (g) out[sector] = g;
+  }
+  return out;
+}
+
+function classifyPointToCitySector(lat, lng, bbox, bairroNome) {
+  const bNorm = normalizarTexto(bairroNome);
+  const nearCityCenter =
+    !Number.isFinite(Number(lat)) ||
+    !Number.isFinite(Number(lng)) ||
+    (Math.abs(Number(lat) - bbox.cy) < 0.002 && Math.abs(Number(lng) - bbox.cx) < 0.002);
+
+  if (nearCityCenter) {
+    if (bNorm.includes("norte")) return "Norte";
+    if (bNorm.includes("sul")) return "Sul";
+    if (bNorm.includes("leste")) return "Leste";
+    if (bNorm.includes("oeste")) return "Oeste";
+    return "Centro";
+  }
+
+  const pLat = Number(lat);
+  const pLng = Number(lng);
+  if (pLat >= bbox.cy + bbox.ry) return "Norte";
+  if (pLat <= bbox.cy - bbox.ry) return "Sul";
+  if (pLng >= bbox.cx + bbox.rx) return "Leste";
+  if (pLng <= bbox.cx - bbox.rx) return "Oeste";
+  return "Centro";
 }
 
 function openGeoIdb() {
@@ -584,6 +850,36 @@ function configurarCamadasMapaEleitoral() {
       data: { type: "FeatureCollection", features: [] },
     });
   }
+  if (!state.map.getSource("cobertura-city-sectors")) {
+    state.map.addSource("cobertura-city-sectors", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!state.map.getSource("cobertura-sector-labels")) {
+    state.map.addSource("cobertura-sector-labels", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!state.map.getSource("rota-circles")) {
+    state.map.addSource("rota-circles", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!state.map.getSource("rota-corridor")) {
+    state.map.addSource("rota-corridor", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!state.map.getSource("rota-stops")) {
+    state.map.addSource("rota-stops", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
   if (!state.map.getSource("cobertura-points")) {
     state.map.addSource("cobertura-points", {
       type: "geojson",
@@ -591,30 +887,70 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 1) Fundo coroplético por Estado (amarelo = sem atendimento, verde = atendido; suaviza ao dar zoom p/ ver bairros)
-  if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-fill")) {
+  // 1) Setores internos das cidades (Norte/Sul/Leste/Oeste/Centro) em escala azul eleitoral
+  if (!state.map.getLayer("cobertura-city-sectors-fill")) {
     state.map.addLayer({
-      id: "brazil-states-fill",
+      id: "cobertura-city-sectors-fill",
       type: "fill",
-      source: "brazil-states",
+      source: "cobertura-city-sectors",
       paint: {
-        "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
+        "fill-color": ["coalesce", ["get", "fillColor"], "#93c5fd"],
         "fill-opacity": [
           "interpolate",
           ["linear"],
           ["zoom"],
           5.5,
-          0.84,
-          8.5,
-          0.35,
-          11.5,
-          0.12,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.85, 0.72],
+          10,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.65, 0.5],
+          13,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.45, 0.3],
         ],
       },
     });
+
+    state.map.addLayer({
+      id: "cobertura-city-sectors-line",
+      type: "line",
+      source: "cobertura-city-sectors",
+      paint: {
+        "line-color": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          "#ffffff",
+          "#60a5fa",
+        ],
+        "line-width": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          1.8,
+          0.9,
+        ],
+        "line-opacity": 0.75,
+      },
+    });
+
+    state.map.on("mousemove", "cobertura-city-sectors-fill", (e) => {
+      if (!e.features?.length) return;
+      state.map.getCanvas().style.cursor = "pointer";
+      const fid = e.features[0].id;
+      if (state.hoveredSectorId !== null && state.hoveredSectorId !== fid) {
+        state.map.setFeatureState({ source: "cobertura-city-sectors", id: state.hoveredSectorId }, { hover: false });
+      }
+      state.hoveredSectorId = fid;
+      state.map.setFeatureState({ source: "cobertura-city-sectors", id: fid }, { hover: true });
+    });
+
+    state.map.on("mouseleave", "cobertura-city-sectors-fill", () => {
+      state.map.getCanvas().style.cursor = "";
+      if (state.hoveredSectorId !== null) {
+        state.map.setFeatureState({ source: "cobertura-city-sectors", id: state.hoveredSectorId }, { hover: false });
+        state.hoveredSectorId = null;
+      }
+    });
   }
 
-  // 2) Polígonos individuais dos municípios (amarelo = não atendido / verde = atendido; revela bairros no zoom)
+  // 2) Municípios transparentes (sem amarelo e sem verde; só contorno sutil e realce no hover)
   if (state.map.getSource("brazil-municipalities") && !state.map.getLayer("brazil-municipalities-fill")) {
     const beforeStateBorder = state.map.getLayer("brazil-states-line") ? "brazil-states-line" : undefined;
 
@@ -624,17 +960,12 @@ function configurarCamadasMapaEleitoral() {
         type: "fill",
         source: "brazil-municipalities",
         paint: {
-          "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
+          "fill-color": "#38bdf8",
           "fill-opacity": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            6,
-            ["case", ["boolean", ["feature-state", "hover"], false], 0.96, 0.86],
-            9,
-            ["case", ["boolean", ["feature-state", "hover"], false], 0.65, 0.45],
-            12,
-            ["case", ["boolean", ["feature-state", "hover"], false], 0.4, 0.2],
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            0.12,
+            0.0,
           ],
         },
       },
@@ -651,15 +982,15 @@ function configurarCamadasMapaEleitoral() {
             "case",
             ["boolean", ["feature-state", "hover"], false],
             "#ffffff",
-            "#0f172a",
+            "#334155",
           ],
           "line-width": [
             "case",
             ["boolean", ["feature-state", "hover"], false],
-            1.6,
+            1.4,
             0.45,
           ],
-          "line-opacity": 0.72,
+          "line-opacity": 0.52,
         },
       },
       beforeStateBorder,
@@ -685,21 +1016,33 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 3) Divisas brancas nítidas entre Estados por cima dos municípios
+  // 3) Divisas entre Estados (transparente sem fundo amarelo/verde)
+  if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-fill")) {
+    state.map.addLayer({
+      id: "brazil-states-fill",
+      type: "fill",
+      source: "brazil-states",
+      paint: {
+        "fill-color": "#38bdf8",
+        "fill-opacity": 0,
+      },
+    });
+  }
+
   if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-line")) {
     state.map.addLayer({
       id: "brazil-states-line",
       type: "line",
       source: "brazil-states",
       paint: {
-        "line-color": "#f8fafc",
-        "line-width": 1.35,
-        "line-opacity": 0.92,
+        "line-color": "#cbd5e1",
+        "line-width": 1.15,
+        "line-opacity": 0.72,
       },
     });
   }
 
-  // 4) Siglas dos estados centralizadas (igual mapa eleitoral)
+  // 4) Siglas dos estados centralizadas
   if (!state.map.getLayer("brazil-state-labels-layer")) {
     state.map.addLayer({
       id: "brazil-state-labels-layer",
@@ -719,7 +1062,88 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 5) Camada térmica 2D verde nos bairros
+  // 5) Círculos das cidades da Rota + corredor conectando cidades
+  if (!state.map.getLayer("rota-circles-fill")) {
+    state.map.addLayer({
+      id: "rota-circles-fill",
+      type: "fill",
+      source: "rota-circles",
+      paint: {
+        "fill-color": "#38bdf8",
+        "fill-opacity": 0.07,
+      },
+    });
+  }
+
+  if (!state.map.getLayer("rota-circles-line")) {
+    state.map.addLayer({
+      id: "rota-circles-line",
+      type: "line",
+      source: "rota-circles",
+      paint: {
+        "line-color": "#38bdf8",
+        "line-width": 2.4,
+        "line-dasharray": [3, 2],
+        "line-opacity": 0.95,
+      },
+    });
+  }
+
+  if (!state.map.getLayer("rota-corridor-line")) {
+    state.map.addLayer({
+      id: "rota-corridor-line",
+      type: "line",
+      source: "rota-corridor",
+      paint: {
+        "line-color": "#7dd3fc",
+        "line-width": 2.2,
+        "line-dasharray": [2, 2],
+        "line-opacity": 0.9,
+      },
+    });
+  }
+
+  if (!state.map.getLayer("rota-stops-labels")) {
+    state.map.addLayer({
+      id: "rota-stops-labels",
+      type: "symbol",
+      source: "rota-stops",
+      layout: {
+        "text-field": ["get", "label"],
+        "text-size": 12,
+        "text-offset": [0, -1.2],
+        "text-anchor": "bottom",
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": "#7dd3fc",
+        "text-halo-color": "#020617",
+        "text-halo-width": 2.0,
+      },
+    });
+  }
+
+  // 6) Rótulos dos setores internos da cidade (Norte, Sul, Leste, Oeste, Centro)
+  if (!state.map.getLayer("cobertura-sector-labels-layer")) {
+    state.map.addLayer({
+      id: "cobertura-sector-labels-layer",
+      type: "symbol",
+      source: "cobertura-sector-labels",
+      minzoom: 8,
+      layout: {
+        "text-field": ["get", "sector"],
+        "text-size": 11,
+        "text-allow-overlap": false,
+      },
+      paint: {
+        "text-color": "#dbeafe",
+        "text-halo-color": "#0f172a",
+        "text-halo-width": 1.8,
+      },
+    });
+  }
+
+  // 7) Camada térmica 2D em escala azul nos bairros
   if (!state.map.getLayer("cobertura-heatmap-2d")) {
     state.map.addLayer({
       id: "cobertura-heatmap-2d",
@@ -727,27 +1151,27 @@ function configurarCamadasMapaEleitoral() {
       source: "cobertura-points",
       paint: {
         "heatmap-weight": ["get", "weight"],
-        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.85, 9, 1.8, 13, 2.6],
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 14, 8, 28, 12, 44, 15, 60],
-        "heatmap-opacity": 0.72,
+        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.75, 9, 1.6, 13, 2.3],
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 12, 8, 24, 12, 40, 15, 56],
+        "heatmap-opacity": 0.68,
         "heatmap-color": [
           "interpolate",
           ["linear"],
           ["heatmap-density"],
           0,
-          "rgba(74, 222, 128, 0)",
+          "rgba(147, 197, 253, 0)",
           0.25,
-          "rgba(74, 222, 128, 0.55)",
+          "rgba(147, 197, 253, 0.55)",
           0.55,
-          "rgba(34, 197, 94, 0.82)",
+          "rgba(59, 130, 246, 0.8)",
           0.85,
-          "rgba(21, 128, 61, 0.96)",
+          "rgba(30, 58, 138, 0.96)",
         ],
       },
     });
   }
 
-  // 6) Pontos 2D clicáveis por bairro/cidade + nomes dos bairros no zoom
+  // 8) Pontos 2D clicáveis por bairro + nomes dos bairros no zoom
   if (!state.map.getLayer("cobertura-2d-hotspots")) {
     state.map.addLayer({
       id: "cobertura-2d-hotspots",
@@ -755,7 +1179,7 @@ function configurarCamadasMapaEleitoral() {
       source: "cobertura-points",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 4.5, 10, 8.5, 14, 12.5],
-        "circle-color": ["get", "color"],
+        "circle-color": ["coalesce", ["get", "color"], "#3b82f6"],
         "circle-opacity": 0.95,
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 1.5,
@@ -775,7 +1199,7 @@ function configurarCamadasMapaEleitoral() {
       id: "cobertura-bairro-labels",
       type: "symbol",
       source: "cobertura-points",
-      minzoom: 8,
+      minzoom: 8.5,
       layout: {
         "text-field": ["get", "bairro"],
         "text-size": 11,
@@ -784,20 +1208,24 @@ function configurarCamadasMapaEleitoral() {
         "text-allow-overlap": false,
       },
       paint: {
-        "text-color": "#ecfdf5",
+        "text-color": "#eff6ff",
         "text-halo-color": "#020617",
         "text-halo-width": 1.8,
       },
     });
   }
 
-  // Handler único de clique no mapa (garante 1 único card com Nome da Empresa + Cargas Finalizadas)
+  // Handler único de clique (card preto com SOMENTE Nome da Empresa + Cargas Finalizadas)
   if (!state.mapClickBound) {
     state.mapClickBound = true;
     state.map.on("click", (e) => {
-      const candidateLayers = ["cobertura-2d-hotspots", "brazil-municipalities-fill", "brazil-states-fill"].filter(
-        (id) => Boolean(state.map.getLayer(id)),
-      );
+      const candidateLayers = [
+        "cobertura-2d-hotspots",
+        "cobertura-city-sectors-fill",
+        "rota-circles-fill",
+        "brazil-municipalities-fill",
+        "brazil-states-fill",
+      ].filter((id) => Boolean(state.map.getLayer(id)));
       if (!candidateLayers.length) return;
       const hits = state.map.queryRenderedFeatures(e.point, { layers: candidateLayers });
       if (!hits.length) return;
@@ -878,17 +1306,15 @@ function resolveCoordsForBairro(b) {
 function renderizarMapaEleitoral() {
   if (!state.map || !state.mapLoaded) return;
 
-  // 1) Atualiza fundo por estado (amarelo = não atendido, verde = atendido)
+  const { byFullKey, byCityOnly } = buildMunicipalityStatsMap();
   const stateStats = buildStateStatsMap();
-  const maxStateScore = Math.max(1, ...Array.from(stateStats.values()).map((s) => s.score));
 
+  // 1) Atualiza rótulos dos Estados e dados p/ clique sem cor amarela/verde
   if (state.statesGeoJson && state.map.getSource("brazil-states")) {
     const labelFeatures = [];
     const enrichedFeatures = state.statesGeoJson.features.map((f) => {
       const uf = f.properties?.uf || getEstadoUF(f);
       const st = stateStats.get(uf);
-      const score = st?.score || 0;
-      const fillColor = getElectoralTierColor(score / maxStateScore, score);
       const center = getPolygonCenter(f.geometry);
       if (center && uf) {
         labelFeatures.push({
@@ -902,8 +1328,6 @@ function renderizarMapaEleitoral() {
         properties: {
           ...f.properties,
           uf,
-          fillColor,
-          score,
           finalizados: st?.finalizados || 0,
           empresasTexto: summarizeEmpresasSet(st?.empresas),
         },
@@ -920,27 +1344,16 @@ function renderizarMapaEleitoral() {
     });
   }
 
-  // 2) Atualiza polígonos de todos os municípios do Brasil (amarelo = não atendido, verde = atendido)
+  // 2) Atualiza metadados dos municípios (transparente sem amarelo/verde)
   if (state.munGeoJson && state.map.getSource("brazil-municipalities")) {
-    const { byFullKey, byCityOnly } = buildMunicipalityStatsMap();
-    const maxMunScore = Math.max(
-      1,
-      ...Array.from(byFullKey.values()).map((m) => m.score),
-      ...Array.from(byCityOnly.values()).map((m) => m.score),
-    );
-
     const enrichedMun = state.munGeoJson.features.map((f) => {
       const p = f.properties || {};
       const fullKey = p.uf ? `${p.munSlug}|${p.uf}` : "";
       const st = (fullKey && byFullKey.get(fullKey)) || (!p.uf ? byCityOnly.get(p.munSlug) : null) || null;
-      const score = st?.score || 0;
-      const fillColor = getElectoralTierColor(score / maxMunScore, score);
       return {
         ...f,
         properties: {
           ...p,
-          fillColor,
-          score,
           finalizados: st?.finalizados || 0,
           empresasTexto: summarizeEmpresasSet(st?.empresas),
         },
@@ -953,10 +1366,7 @@ function renderizarMapaEleitoral() {
     });
   }
 
-  // 3) Atualiza pontos e labels de bairros (mesclando bairrosHeatmap + cargasFinalizadas)
-  const pointSrc = state.map.getSource("cobertura-points");
-  if (!pointSrc) return;
-
+  // 3) Monta lista unificada de ocorrências por bairro (bairrosHeatmap + cargasFinalizadas)
   const empresasPorBairro = new Map();
   const cargasPorBairro = new Map();
   const bairroFallbackMap = new Map();
@@ -1006,6 +1416,202 @@ function renderizarMapaEleitoral() {
     }
   }
 
+  // 4) Inteligência Regional por Cidade (Norte, Sul, Leste, Oeste, Centro em escala azul eleitoral)
+  const sectorBucketMap = new Map();
+  const cityMetaCache = new Map();
+
+  const resolveCityShape = (cidadeNome, ufNome) => {
+    const slug = normGeoSlug(cidadeNome);
+    const uf = String(ufNome || state.fiscal?.uf || "").trim().toUpperCase();
+    const key = `${slug}|${uf}`;
+    if (cityMetaCache.has(key)) return cityMetaCache.get(key);
+
+    const munFeat = resolveMunicipalityFeature(cidadeNome, uf);
+    let geom = munFeat?.geometry || null;
+    let bbox = geom ? getGeometryBbox(geom) : null;
+
+    if (!geom || !bbox) {
+      const cityCoords =
+        state.geocodeCache[normalizarTexto(`${cidadeNome}, ${uf}, Brasil`)] ||
+        state.geocodeCache[normalizarTexto(`${cidadeNome}, Brasil`)];
+      if (cityCoords) {
+        geom = createCirclePolygonGeometry(cityCoords.lng, cityCoords.lat, 11);
+        bbox = getGeometryBbox(geom);
+      }
+    }
+
+    const meta = geom && bbox ? { key, cidade: munFeat?.properties?.munNome || cidadeNome, uf: munFeat?.properties?.uf || uf, geom, bbox, sectors: null } : null;
+    cityMetaCache.set(key, meta);
+    return meta;
+  };
+
+  for (const b of bairrosLista) {
+    if (!b.cidade) continue;
+    const meta = resolveCityShape(b.cidade, b.uf);
+    if (!meta) continue;
+
+    const coords = resolveCoordsForBairro(b);
+    const sectorName = classifyPointToCitySector(coords?.lat, coords?.lng, meta.bbox, b.bairro);
+    const bucketKey = `${meta.key}|${sectorName}`;
+    const kBairro = `${normGeoSlug(b.bairro)}|${normGeoSlug(b.cidade)}|${String(b.uf || state.fiscal?.uf || "").toUpperCase()}`;
+
+    if (!sectorBucketMap.has(bucketKey)) {
+      sectorBucketMap.set(bucketKey, {
+        meta,
+        sectorName,
+        score: 0,
+        finalizados: 0,
+        empresas: new Set(),
+      });
+    }
+    const bucket = sectorBucketMap.get(bucketKey);
+    const fin = Math.max(Number(b.total_finalizados || 0), cargasPorBairro.get(kBairro) || 0);
+    const pts = Number(b.score_calor || 0) || Math.max(1, fin * 4);
+    bucket.score += pts;
+    bucket.finalizados += fin;
+    const empSet = empresasPorBairro.get(kBairro);
+    if (empSet) empSet.forEach((n) => bucket.empresas.add(n));
+  }
+
+  // Garante empresas/cargas também quando carga finalizada aponta só para cidade sem bairro geocodificado
+  for (const c of state.cargasFinalizadas || []) {
+    if (!c.cidade) continue;
+    const uNome = String(c.uf || state.fiscal?.uf || "").trim().toUpperCase();
+    const munSel = state.selectedMunicipio;
+    if (munSel !== "TODOS" && `${normalizarTexto(c.cidade)}|${uNome}` !== munSel) continue;
+
+    const meta = resolveCityShape(c.cidade, uNome);
+    if (!meta) continue;
+    const sectorName = classifyPointToCitySector(c.latitude, c.longitude, meta.bbox, c.bairro);
+    const bucketKey = `${meta.key}|${sectorName}`;
+    if (!sectorBucketMap.has(bucketKey)) {
+      sectorBucketMap.set(bucketKey, {
+        meta,
+        sectorName,
+        score: Math.max(4, Number(c.qtd_extintores || 0)),
+        finalizados: 1,
+        empresas: new Set(c.cliente ? [String(c.cliente).trim()] : []),
+      });
+    } else {
+      const bkt = sectorBucketMap.get(bucketKey);
+      if (c.cliente) bkt.empresas.add(String(c.cliente).trim());
+      if (bkt.finalizados === 0) bkt.finalizados += 1;
+    }
+  }
+
+  const maxSectorScore = Math.max(1, ...Array.from(sectorBucketMap.values()).map((s) => s.score));
+  const sectorFeatures = [];
+  const sectorLabelFeatures = [];
+  let sectorFid = 1;
+
+  for (const bkt of sectorBucketMap.values()) {
+    if (!bkt.meta.sectors) {
+      bkt.meta.sectors = partitionCityToSectorGeometries(bkt.meta.geom, bkt.meta.bbox);
+    }
+    const secGeom = bkt.meta.sectors[bkt.sectorName] || bkt.meta.geom;
+    if (!secGeom) continue;
+
+    const fillColor = getElectoralTierColor(bkt.score / maxSectorScore, bkt.score);
+    if (!fillColor) continue;
+
+    sectorFeatures.push({
+      type: "Feature",
+      id: sectorFid++,
+      geometry: secGeom,
+      properties: {
+        cidade: bkt.meta.cidade,
+        uf: bkt.meta.uf,
+        sector: bkt.sectorName,
+        fillColor,
+        score: bkt.score,
+        finalizados: bkt.finalizados,
+        empresasTexto: summarizeEmpresasSet(bkt.empresas),
+      },
+    });
+
+    const sCenter = getPolygonCenter(secGeom);
+    if (sCenter) {
+      sectorLabelFeatures.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: sCenter },
+        properties: { sector: `${bkt.sectorName}` },
+      });
+    }
+  }
+
+  state.map.getSource("cobertura-city-sectors")?.setData({
+    type: "FeatureCollection",
+    features: sectorFeatures,
+  });
+  state.map.getSource("cobertura-sector-labels")?.setData({
+    type: "FeatureCollection",
+    features: sectorLabelFeatures,
+  });
+
+  // 5) Círculos e corredores das Rotas Criadas (ex: Cascavel PR x Toledo)
+  const rotasVisiveis = state.selectedRotaId
+    ? (state.rotas || []).filter((r) => r.id === state.selectedRotaId)
+    : state.rotas || [];
+
+  const circleFeatures = [];
+  const corridorFeatures = [];
+  const stopFeatures = [];
+
+  for (const rota of rotasVisiveis) {
+    const lineCoords = [];
+    (rota.stops || []).forEach((stop, idx) => {
+      const meta = resolveCityShape(stop.municipio, stop.uf);
+      const geocodeFallback =
+        state.geocodeCache[normalizarTexto(`${stop.municipio}, ${stop.uf}, Brasil`)] ||
+        state.geocodeCache[normalizarTexto(`${stop.municipio}, Brasil`)];
+
+      const cx = meta?.bbox?.cx ?? geocodeFallback?.lng ?? null;
+      const cy = meta?.bbox?.cy ?? geocodeFallback?.lat ?? null;
+      if (cx == null || cy == null) return;
+
+      const radiusKm = Math.max(12, Math.min(36, meta?.bbox?.radiusKm || 16));
+      const fullKey = `${stop.slug || normGeoSlug(stop.municipio)}|${String(stop.uf || "").toUpperCase()}`;
+      const st = byFullKey.get(fullKey) || byCityOnly.get(stop.slug || normGeoSlug(stop.municipio)) || null;
+
+      circleFeatures.push({
+        type: "Feature",
+        geometry: createCirclePolygonGeometry(cx, cy, radiusKm),
+        properties: {
+          rotaNome: rota.nome,
+          municipio: stop.municipio,
+          uf: stop.uf || "",
+          finalizados: st?.finalizados || 0,
+          empresasTexto: summarizeEmpresasSet(st?.empresas),
+        },
+      });
+
+      lineCoords.push([cx, cy]);
+      stopFeatures.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [cx, cy] },
+        properties: {
+          label: `${idx + 1} • ${stop.municipio}${stop.uf ? `/${stop.uf}` : ""}`,
+        },
+      });
+    });
+
+    if (lineCoords.length >= 2) {
+      corridorFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: lineCoords },
+        properties: { rotaNome: rota.nome },
+      });
+    }
+  }
+
+  state.map.getSource("rota-circles")?.setData({ type: "FeatureCollection", features: circleFeatures });
+  state.map.getSource("rota-corridor")?.setData({ type: "FeatureCollection", features: corridorFeatures });
+  state.map.getSource("rota-stops")?.setData({ type: "FeatureCollection", features: stopFeatures });
+
+  // 6) Pontos e rótulos de bairros em escala azul
+  const pointSrc = state.map.getSource("cobertura-points");
+  if (!pointSrc) return;
+
   const maxScore = Math.max(1, ...bairrosLista.map((b) => Number(b.score_calor || 1)));
   const pointFeatures = [];
 
@@ -1016,7 +1622,7 @@ function renderizarMapaEleitoral() {
     const k = `${normGeoSlug(b.bairro)}|${normGeoSlug(b.cidade)}|${String(b.uf || state.fiscal?.uf || "").toUpperCase()}`;
     const score = Number(b.score_calor || 1);
     const ratio = score / maxScore;
-    const color = getElectoralTierColor(ratio, score);
+    const color = getElectoralTierColor(ratio, score) || "#93c5fd";
     const finalizados = Math.max(Number(b.total_finalizados || 0), cargasPorBairro.get(k) || 0);
     const empresasTexto = summarizeEmpresasSet(empresasPorBairro.get(k));
 
@@ -1038,9 +1644,50 @@ function renderizarMapaEleitoral() {
   pointSrc.setData({ type: "FeatureCollection", features: pointFeatures });
 }
 
+function getCoordsParaFocoRota(rota) {
+  const coordsList = [];
+  for (const stop of rota?.stops || []) {
+    const munFeat = resolveMunicipalityFeature(stop.municipio, stop.uf);
+    const bbox = munFeat ? getGeometryBbox(munFeat.geometry) : null;
+    if (bbox) {
+      coordsList.push([bbox.minX, bbox.minY], [bbox.maxX, bbox.maxY]);
+      continue;
+    }
+    const c =
+      state.geocodeCache[normalizarTexto(`${stop.municipio}, ${stop.uf}, Brasil`)] ||
+      state.geocodeCache[normalizarTexto(`${stop.municipio}, Brasil`)];
+    if (c) coordsList.push([c.lng, c.lat]);
+  }
+  return coordsList;
+}
+
+function focarRotaNoMapa(rota) {
+  if (!state.map || !rota) return;
+  const coordsList = getCoordsParaFocoRota(rota);
+  if (!coordsList.length) return;
+  if (coordsList.length === 1) {
+    state.map.flyTo({ center: coordsList[0], zoom: 10.5, pitch: 0, bearing: 0, duration: 950 });
+    return;
+  }
+  const bounds = new window.maplibregl.LngLatBounds(coordsList[0], coordsList[0]);
+  coordsList.forEach((c) => bounds.extend(c));
+  state.map.fitBounds(bounds, { padding: 80, maxZoom: 11, pitch: 0, duration: 950 });
+}
+
 function focarRegioesNoMapa2D() {
   if (!state.map) return;
+  if (state.selectedRotaId) {
+    const rota = (state.rotas || []).find((r) => r.id === state.selectedRotaId);
+    if (rota) {
+      focarRotaNoMapa(rota);
+      return;
+    }
+  }
+
   const coordsList = [];
+  for (const r of state.rotas || []) {
+    coordsList.push(...getCoordsParaFocoRota(r));
+  }
   for (const b of getFilteredBairros()) {
     const c = resolveCoordsForBairro(b);
     if (c) coordsList.push([c.lng, c.lat]);
@@ -1068,6 +1715,12 @@ async function processarFilaGeocodificacao() {
   const statusEl = document.getElementById("statusGeocodificacao");
   const queries = [];
 
+  for (const r of state.rotas || []) {
+    for (const stop of r.stops || []) {
+      const q = stop.uf ? `${stop.municipio}, ${stop.uf}, Brasil` : `${stop.municipio}, Brasil`;
+      if (!state.geocodeCache[normalizarTexto(q)]) queries.push(q);
+    }
+  }
   for (const m of getAllConfiguredMunicipalities()) {
     const q = `${m.municipio}, ${m.uf}, Brasil`;
     if (!state.geocodeCache[normalizarTexto(q)]) queries.push(q);
@@ -1082,7 +1735,7 @@ async function processarFilaGeocodificacao() {
 
   const uniqueQueries = Array.from(new Set(queries));
   if (uniqueQueries.length === 0) {
-    if (statusEl) statusEl.textContent = "Mapa eleitoral do Brasil sincronizado com endereços e coordenadas.";
+    if (statusEl) statusEl.textContent = "Mapa de rotas e cobertura regional em azul sincronizado.";
     state.geocodeQueueRunning = false;
     renderizarMapaEleitoral();
     return;
@@ -1098,7 +1751,7 @@ async function processarFilaGeocodificacao() {
     }
   }
 
-  if (statusEl) statusEl.textContent = "Mapa eleitoral sincronizado com Cargas Finalizadas e Áreas Adicionais.";
+  if (statusEl) statusEl.textContent = "Mapa sincronizado com rotas circuladas e vendas regionais em azul.";
   state.geocodeQueueRunning = false;
 }
 
@@ -1439,9 +2092,94 @@ async function carregarResumoCobertura({ skipAutoCnpjSync = false } = {}) {
   }
 }
 
+function renderizarRotasPills() {
+  const container = document.getElementById("listaRotasSalvas");
+  if (!container) return;
+
+  const rotas = state.rotas || [];
+  if (!rotas.length) {
+    container.innerHTML = `<span class="text-[11px] text-slate-400 italic">Nenhuma rota circulada ainda.</span>`;
+    return;
+  }
+
+  const allActive = !state.selectedRotaId;
+  const pillsHtml = [
+    `<button type="button" data-select-rota-id="TODAS" class="px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-all ${
+      allActive
+        ? "bg-sky-500 text-slate-950 border-sky-400"
+        : "bg-slate-900/70 text-slate-300 border-white/10 hover:bg-white/10"
+    }">Todas as rotas (${rotas.length})</button>`,
+    ...rotas.map((r) => {
+      const active = state.selectedRotaId === r.id;
+      return `
+        <div class="inline-flex items-center rounded-xl border ${
+          active
+            ? "border-sky-400 bg-sky-500/20 text-sky-200"
+            : "border-white/10 bg-slate-900/70 text-slate-300"
+        } overflow-hidden">
+          <button type="button" data-select-rota-id="${esc(r.id)}" class="px-3 py-1.5 text-[11px] font-bold hover:bg-white/5 flex items-center gap-1.5">
+            <i class="fa-solid fa-route text-[10px] text-sky-400"></i>
+            <span>${esc(r.nome)}</span>
+          </button>
+          <button type="button" data-delete-rota-id="${esc(r.id)}" title="Remover rota" class="px-2 py-1.5 border-l border-white/10 text-slate-400 hover:text-rose-400 hover:bg-white/5 text-[10px]">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      `;
+    }),
+  ];
+
+  container.innerHTML = pillsHtml.join("");
+}
+
+async function criarNovaRota(e) {
+  e.preventDefault();
+  const input = document.getElementById("inputCriarRota");
+  const texto = String(input?.value || "").trim();
+  const stops = parseRotaInput(texto);
+
+  if (!stops.length) {
+    mostrarToast("Informe as cidades da rota. Ex: Cascavel PR x Toledo", "erro");
+    return;
+  }
+
+  const nome = stops
+    .map((s) => `${s.municipio}${s.uf ? `/${s.uf}` : ""}`)
+    .join(" x ");
+
+  const novaRota = {
+    id: generateUuidV4(),
+    nome,
+    stops,
+    createdAt: new Date().toISOString(),
+  };
+
+  state.rotas = [novaRota, ...(state.rotas || [])];
+  state.selectedRotaId = novaRota.id;
+  salvarRotasLocal();
+
+  if (input) input.value = "";
+  renderizarRotasPills();
+  renderizarMapaEleitoral();
+
+  // Garante coordenadas das cidades da rota para circular no mapa imediatamente
+  for (const stop of stops) {
+    const hasMunFeat = Boolean(resolveMunicipalityFeature(stop.municipio, stop.uf));
+    const q = stop.uf ? `${stop.municipio}, ${stop.uf}, Brasil` : `${stop.municipio}, Brasil`;
+    if (!hasMunFeat && !state.geocodeCache[normalizarTexto(q)]) {
+      await geocodeLocation(q);
+    }
+  }
+
+  renderizarMapaEleitoral();
+  focarRotaNoMapa(novaRota);
+  mostrarToast(`Rota circulada no mapa: ${nome}`);
+}
+
 function renderizarTudo() {
   renderizarKpis();
   renderizarPillsMunicipios();
+  renderizarRotasPills();
   renderizarTabelaFinalizados();
   renderizarTabelaRecorrencia();
   renderizarModalAreas();
@@ -2124,6 +2862,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   state.empresaId = auth.empresaId;
   state.user = auth.user;
 
+  carregarRotasLocal();
   preencherOperadorAside(auth.user);
   preencherMesAnoIniciais();
   if (window.location.hash === "#recorrencia") {
@@ -2132,6 +2871,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   inicializarMapaEleicoes2D();
   conectarRealtimeBroadcast();
   await carregarResumoCobertura();
+
+  document.getElementById("formCriarRota")?.addEventListener("submit", criarNovaRota);
 
   document.getElementById("btnAtualizarCobertura")?.addEventListener("click", () => carregarResumoCobertura());
   document.getElementById("btnAtualizarRecorrencia")?.addEventListener("click", () => carregarResumoCobertura({ skipAutoCnpjSync: true }));
@@ -2191,6 +2932,33 @@ window.addEventListener("DOMContentLoaded", async () => {
     const tabBtn = e.target.closest("[data-cobertura-tab]");
     if (tabBtn) {
       switchCoberturaTab(tabBtn.getAttribute("data-cobertura-tab"));
+      return;
+    }
+
+    const selectRotaBtn = e.target.closest("[data-select-rota-id]");
+    if (selectRotaBtn) {
+      const rid = selectRotaBtn.getAttribute("data-select-rota-id");
+      state.selectedRotaId = rid === "TODAS" ? null : rid;
+      renderizarRotasPills();
+      renderizarMapaEleitoral();
+      if (state.selectedRotaId) {
+        const rObj = (state.rotas || []).find((r) => r.id === state.selectedRotaId);
+        if (rObj) focarRotaNoMapa(rObj);
+      } else {
+        focarRegioesNoMapa2D();
+      }
+      return;
+    }
+
+    const delRotaBtn = e.target.closest("[data-delete-rota-id]");
+    if (delRotaBtn) {
+      const rid = delRotaBtn.getAttribute("data-delete-rota-id");
+      state.rotas = (state.rotas || []).filter((r) => r.id !== rid);
+      if (state.selectedRotaId === rid) state.selectedRotaId = null;
+      salvarRotasLocal();
+      renderizarRotasPills();
+      renderizarMapaEleitoral();
+      mostrarToast("Rota removida do mapa.");
       return;
     }
 

@@ -17,6 +17,14 @@ const GEOCODE_CACHE_KEY = "yase_cobertura_geocode_v2";
 const BRAZIL_STATES_CACHE_KEY = "yase_brazil_states_geojson_v1";
 const BRAZIL_CENTER = [-51.9253, -14.235];
 
+const IBGE_UF_CODE_TO_SIGLA = {
+  11: "RO", 12: "AC", 13: "AM", 14: "RR", 15: "PA", 16: "AP", 17: "TO",
+  21: "MA", 22: "PI", 23: "CE", 24: "RN", 25: "PB", 26: "PE", 27: "AL", 28: "SE", 29: "BA",
+  31: "MG", 32: "ES", 33: "RJ", 35: "SP",
+  41: "PR", 42: "SC", 43: "RS",
+  50: "MS", 51: "MT", 52: "GO", 53: "DF",
+};
+
 const BRAZIL_STATE_NAME_TO_UF = {
   acre: "AC",
   alagoas: "AL",
@@ -66,7 +74,9 @@ const state = {
   map: null,
   mapLoaded: false,
   statesGeoJson: null,
+  munGeoJson: null,
   hoveredStateId: null,
+  hoveredMunId: null,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
   geocodeQueueRunning: false,
   autoCnpjSyncRunning: false,
@@ -186,15 +196,63 @@ function switchCoberturaTab(tab) {
 }
 
 /* ============================================================================
- * MAPA ESTILO ELEIÇÕES PRESIDENCIAIS (COROPLÉTICO POR ESTADO + PONTOS DE CALOR)
+ * MAPA ESTILO ELEIÇÕES POR MUNICÍPIO (AMARELO = NÃO ATENDIDA / VERDE = ATENDIDA)
  * ========================================================================== */
 
+function normGeoSlug(v) {
+  return normalizarTexto(v).replace(/[^a-z0-9]/g, "");
+}
+
 function getElectoralTierColor(ratio, score) {
-  if (!score || score <= 0) return "#1e293b";
-  if (ratio >= 0.75) return "#ef4444"; // Líder máximo (vermelho intenso)
-  if (ratio >= 0.45) return "#f59e0b"; // Forte (âmbar eleitoral)
-  if (ratio >= 0.2) return "#10b981";  // Em crescimento (esmeralda)
-  return "#0ea5e9";                    // Cobertura inicial (azul)
+  if (!score || score <= 0) return "#eab308"; // Amarelo: região ainda não atendida
+  if (ratio >= 0.75) return "#15803d";         // Verde intenso: líder
+  if (ratio >= 0.45) return "#16a34a";         // Verde forte
+  if (ratio >= 0.2) return "#22c55e";          // Verde médio
+  return "#4ade80";                            // Verde claro: cobertura inicial
+}
+
+function openGeoIdb() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) return resolve(null);
+    try {
+      const req = window.indexedDB.open("yase_cobertura_geo_db", 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("geojson")) {
+          req.result.createObjectStore("geojson");
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readGeoIdb(key) {
+  const db = await openGeoIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction("geojson", "readonly");
+      const req = tx.objectStore("geojson").get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeGeoIdb(key, value) {
+  const db = await openGeoIdb();
+  if (!db) return;
+  try {
+    const tx = db.transaction("geojson", "readwrite");
+    tx.objectStore("geojson").put(value, key);
+  } catch {
+    // ignore quota
+  }
 }
 
 function getEstadoUF(feature) {
@@ -226,14 +284,87 @@ function buildStateStatsMap() {
     if (b.cidade) s.cidades.add(b.cidade);
   }
 
+  for (const c of state.cargasFinalizadas || []) {
+    if (!c.cidade) continue;
+    const s = ensure(c.uf || state.fiscal?.uf);
+    if (!s) continue;
+    if (s.score === 0) s.score = 1;
+    s.cidades.add(c.cidade);
+  }
+
   for (const m of getAllConfiguredMunicipalities()) {
     const s = ensure(m.uf);
     if (!s) continue;
     if (m.municipio) s.cidades.add(m.municipio);
-    if (s.score === 0) s.score = 1; // marca município coberto como inicial
+    if (s.score === 0) s.score = 1;
   }
 
   return stats;
+}
+
+function buildMunicipalityStatsMap() {
+  const byFullKey = new Map();
+  const byCityOnly = new Map();
+
+  const addRecord = (cidade, uf, data) => {
+    const slug = normGeoSlug(cidade);
+    if (!slug || slug.includes("naoinformado")) return;
+    const ufNorm = String(uf || "").trim().toUpperCase();
+    const key = `${slug}|${ufNorm}`;
+
+    const apply = (map, mapKey) => {
+      if (!map.has(mapKey)) {
+        map.set(mapKey, { cidade, uf: ufNorm, clientes: 0, finalizados: 0, extintores: 0, score: 0 });
+      }
+      const entry = map.get(mapKey);
+      entry.clientes += Number(data.clientes || 0);
+      entry.finalizados += Number(data.finalizados || 0);
+      entry.extintores += Number(data.extintores || 0);
+      entry.score += Number(data.score || 0);
+    };
+
+    if (/^[A-Z]{2}$/.test(ufNorm)) {
+      apply(byFullKey, key);
+    }
+    apply(byCityOnly, slug);
+  };
+
+  for (const b of getFilteredBairros()) {
+    addRecord(b.cidade, b.uf || state.fiscal?.uf, {
+      clientes: b.total_clientes || 0,
+      finalizados: b.total_finalizados || 0,
+      extintores: b.total_extintores || 0,
+      score: b.score_calor || 1,
+    });
+  }
+
+  for (const c of state.cargasFinalizadas || []) {
+    if (!c.cidade) continue;
+    const slug = normGeoSlug(c.cidade);
+    const ufNorm = String(c.uf || state.fiscal?.uf || "").trim().toUpperCase();
+    const munSel = state.selectedMunicipio;
+    if (munSel !== "TODOS" && `${normalizarTexto(c.cidade)}|${ufNorm}` !== munSel) continue;
+    if (!byFullKey.has(`${slug}|${ufNorm}`) && !byCityOnly.has(slug)) {
+      addRecord(c.cidade, ufNorm, {
+        clientes: 1,
+        finalizados: 1,
+        extintores: Number(c.qtd_extintores || 0),
+        score: Math.max(4, Number(c.qtd_extintores || 0)),
+      });
+    }
+  }
+
+  for (const m of getAllConfiguredMunicipalities()) {
+    const slug = normGeoSlug(m.municipio);
+    const ufNorm = String(m.uf || "").trim().toUpperCase();
+    const munSel = state.selectedMunicipio;
+    if (munSel !== "TODOS" && `${normalizarTexto(m.municipio)}|${ufNorm}` !== munSel) continue;
+    if (!byFullKey.has(`${slug}|${ufNorm}`)) {
+      addRecord(m.municipio, ufNorm, { clientes: 0, finalizados: 0, extintores: 0, score: 1 });
+    }
+  }
+
+  return { byFullKey, byCityOnly };
 }
 
 function inicializarMapaEleicoes2D() {
@@ -255,7 +386,7 @@ function inicializarMapaEleicoes2D() {
         id: "dark-base-layer",
         type: "raster",
         source: "dark-base",
-        paint: { "raster-opacity": 0.55, "raster-saturation": -0.8 },
+        paint: { "raster-opacity": 0.45, "raster-saturation": -0.9 },
       },
     ],
   };
@@ -280,7 +411,56 @@ function inicializarMapaEleicoes2D() {
     await carregarEstadosBrasilGeoJson();
     configurarCamadasMapaEleitoral();
     renderizarMapaEleitoral();
+
+    // Carrega os 5.570 municípios do Brasil em paralelo sem travar o mapa inicial
+    carregarMunicipiosBrasilGeoJson().then((munGeo) => {
+      if (munGeo && state.map && state.mapLoaded) {
+        configurarCamadasMapaEleitoral();
+        renderizarMapaEleitoral();
+      }
+    });
   });
+}
+
+async function carregarMunicipiosBrasilGeoJson() {
+  if (state.munGeoJson) return state.munGeoJson;
+  let geojson = await readGeoIdb("brazil_mun_v1");
+
+  if (!geojson) {
+    try {
+      const res = await fetch(
+        "https://raw.githubusercontent.com/tbrugz/geodata-br/master/geojson/geojs-100-mun.json",
+      );
+      if (res.ok) {
+        geojson = await res.json();
+        writeGeoIdb("brazil_mun_v1", geojson);
+      }
+    } catch {
+      geojson = null;
+    }
+  }
+
+  if (geojson?.features) {
+    geojson.features = geojson.features.map((f, idx) => {
+      const p = f.properties || {};
+      const ibgeCode = String(p.id || p.codarea || f.id || "");
+      const uf = p.uf || IBGE_UF_CODE_TO_SIGLA[ibgeCode.slice(0, 2)] || "";
+      const nome = String(p.name || p.nome || p.description || "").trim();
+      return {
+        ...f,
+        id: idx + 1,
+        properties: {
+          ...p,
+          uf,
+          munNome: nome,
+          munSlug: normGeoSlug(nome),
+        },
+      };
+    });
+  }
+
+  state.munGeoJson = geojson;
+  return geojson;
 }
 
 async function carregarEstadosBrasilGeoJson() {
@@ -355,6 +535,9 @@ function configurarCamadasMapaEleitoral() {
   if (state.statesGeoJson && !state.map.getSource("brazil-states")) {
     state.map.addSource("brazil-states", { type: "geojson", data: state.statesGeoJson });
   }
+  if (state.munGeoJson && !state.map.getSource("brazil-municipalities")) {
+    state.map.addSource("brazil-municipalities", { type: "geojson", data: state.munGeoJson });
+  }
   if (!state.map.getSource("brazil-state-labels")) {
     state.map.addSource("brazil-state-labels", {
       type: "geojson",
@@ -368,64 +551,25 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // Preenchimento coroplético sólido por Estado (estilo mapa das eleições presidenciais)
+  // 1) Fundo coroplético por Estado (amarelo = sem atendimento, verde = atendido)
   if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-fill")) {
     state.map.addLayer({
       id: "brazil-states-fill",
       type: "fill",
       source: "brazil-states",
       paint: {
-        "fill-color": ["coalesce", ["get", "fillColor"], "#1e293b"],
+        "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
         "fill-opacity": [
           "case",
           ["boolean", ["feature-state", "hover"], false],
           0.95,
-          0.82,
+          0.86,
         ],
       },
-    });
-
-    state.map.addLayer({
-      id: "brazil-states-line",
-      type: "line",
-      source: "brazil-states",
-      paint: {
-        "line-color": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          "#ffffff",
-          "#cbd5e1",
-        ],
-        "line-width": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          2.2,
-          1.0,
-        ],
-        "line-opacity": 0.85,
-      },
-    });
-
-    state.map.on("mousemove", "brazil-states-fill", (e) => {
-      if (!e.features?.length) return;
-      state.map.getCanvas().style.cursor = "pointer";
-      const fid = e.features[0].id;
-      if (state.hoveredStateId !== null && state.hoveredStateId !== fid) {
-        state.map.setFeatureState({ source: "brazil-states", id: state.hoveredStateId }, { hover: false });
-      }
-      state.hoveredStateId = fid;
-      state.map.setFeatureState({ source: "brazil-states", id: fid }, { hover: true });
-    });
-
-    state.map.on("mouseleave", "brazil-states-fill", () => {
-      state.map.getCanvas().style.cursor = "";
-      if (state.hoveredStateId !== null) {
-        state.map.setFeatureState({ source: "brazil-states", id: state.hoveredStateId }, { hover: false });
-        state.hoveredStateId = null;
-      }
     });
 
     state.map.on("click", "brazil-states-fill", (e) => {
+      if (e.originalEvent?._munHandled) return;
       const f = e.features?.[0];
       if (!f) return;
       const p = f.properties || {};
@@ -433,13 +577,13 @@ function configurarCamadasMapaEleitoral() {
         .setLngLat(e.lngLat)
         .setHTML(`
           <div style="min-width:200px;font-family:sans-serif">
-            <p style="font-size:11px;font-weight:900;color:${esc(p.fillColor || "#fbbf24")};margin:0 0 2px">ESTADO • ${esc(p.uf || "")}</p>
+            <p style="font-size:11px;font-weight:900;color:${esc(p.fillColor || "#eab308")};margin:0 0 2px">ESTADO • ${esc(p.uf || "")}</p>
             <p style="font-size:14px;font-weight:900;margin:0 0 6px">${esc(p.name || p.uf || "Estado")}</p>
             <div style="font-size:11px;line-height:1.6">
-              <div>Cargas Finalizadas: <strong style="color:#34d399">${esc(p.finalizados || 0)}</strong></div>
+              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados || 0)}</strong></div>
               <div>Clientes na base: <strong>${esc(p.clientes || 0)}</strong></div>
               <div>Extintores: <strong>${esc(p.extintores || 0)}</strong></div>
-              <div>Índice Territorial: <strong style="color:#fbbf24">${esc(p.score || 0)} pts</strong></div>
+              <div>Índice Territorial: <strong style="color:#facc15">${esc(p.score || 0)} pts</strong></div>
             </div>
           </div>
         `)
@@ -447,27 +591,133 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // Sigla dos estados centralizada (igual mapa eleitoral)
+  // 2) Polígonos individuais dos municípios (amarelo = não atendido / verde = atendido)
+  if (state.map.getSource("brazil-municipalities") && !state.map.getLayer("brazil-municipalities-fill")) {
+    const beforeStateBorder = state.map.getLayer("brazil-states-line") ? "brazil-states-line" : undefined;
+
+    state.map.addLayer(
+      {
+        id: "brazil-municipalities-fill",
+        type: "fill",
+        source: "brazil-municipalities",
+        paint: {
+          "fill-color": ["coalesce", ["get", "fillColor"], "#eab308"],
+          "fill-opacity": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            0.98,
+            0.9,
+          ],
+        },
+      },
+      beforeStateBorder,
+    );
+
+    state.map.addLayer(
+      {
+        id: "brazil-municipalities-line",
+        type: "line",
+        source: "brazil-municipalities",
+        paint: {
+          "line-color": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            "#ffffff",
+            "#0f172a",
+          ],
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            1.6,
+            0.45,
+          ],
+          "line-opacity": 0.72,
+        },
+      },
+      beforeStateBorder,
+    );
+
+    state.map.on("mousemove", "brazil-municipalities-fill", (e) => {
+      if (!e.features?.length) return;
+      state.map.getCanvas().style.cursor = "pointer";
+      const fid = e.features[0].id;
+      if (state.hoveredMunId !== null && state.hoveredMunId !== fid) {
+        state.map.setFeatureState({ source: "brazil-municipalities", id: state.hoveredMunId }, { hover: false });
+      }
+      state.hoveredMunId = fid;
+      state.map.setFeatureState({ source: "brazil-municipalities", id: fid }, { hover: true });
+    });
+
+    state.map.on("mouseleave", "brazil-municipalities-fill", () => {
+      state.map.getCanvas().style.cursor = "";
+      if (state.hoveredMunId !== null) {
+        state.map.setFeatureState({ source: "brazil-municipalities", id: state.hoveredMunId }, { hover: false });
+        state.hoveredMunId = null;
+      }
+    });
+
+    state.map.on("click", "brazil-municipalities-fill", (e) => {
+      if (e.originalEvent) e.originalEvent._munHandled = true;
+      const f = e.features?.[0];
+      if (!f) return;
+      const p = f.properties || {};
+      const atendida = Number(p.score || 0) > 0;
+      const badgeColor = atendida ? "#4ade80" : "#facc15";
+      const badgeLabel = atendida ? "REGIÃO ATENDIDA" : "NÃO ATENDIDA";
+
+      new window.maplibregl.Popup({ offset: 10 })
+        .setLngLat(e.lngLat)
+        .setHTML(`
+          <div style="min-width:210px;font-family:sans-serif">
+            <p style="font-size:10px;font-weight:900;color:${badgeColor};margin:0 0 2px">${badgeLabel}</p>
+            <p style="font-size:14px;font-weight:900;margin:0 0 4px">${esc(p.munNome || p.name || "Município")} ${p.uf ? `/ ${esc(p.uf)}` : ""}</p>
+            <div style="font-size:11px;line-height:1.6">
+              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados || 0)}</strong></div>
+              <div>Clientes: <strong>${esc(p.clientes || 0)}</strong></div>
+              <div>Extintores: <strong>${esc(p.extintores || 0)}</strong></div>
+              <div>Índice Territorial: <strong style="color:${badgeColor}">${esc(p.score || 0)} pts</strong></div>
+            </div>
+          </div>
+        `)
+        .addTo(state.map);
+    });
+  }
+
+  // 3) Divisas brancas nítidas entre Estados por cima dos municípios
+  if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-line")) {
+    state.map.addLayer({
+      id: "brazil-states-line",
+      type: "line",
+      source: "brazil-states",
+      paint: {
+        "line-color": "#f8fafc",
+        "line-width": 1.35,
+        "line-opacity": 0.92,
+      },
+    });
+  }
+
+  // 4) Siglas dos estados centralizadas (igual mapa eleitoral)
   if (!state.map.getLayer("brazil-state-labels-layer")) {
     state.map.addLayer({
       id: "brazil-state-labels-layer",
       type: "symbol",
       source: "brazil-state-labels",
-      maxzoom: 7.5,
+      maxzoom: 8,
       layout: {
         "text-field": ["get", "uf"],
-        "text-size": 11,
+        "text-size": 12,
         "text-allow-overlap": true,
       },
       paint: {
-        "text-color": "#f8fafc",
+        "text-color": "#ffffff",
         "text-halo-color": "#020617",
-        "text-halo-width": 1.6,
+        "text-halo-width": 2.2,
       },
     });
   }
 
-  // Camada térmica 2D nas cidades/bairros quando há ocorrências geolocalizadas
+  // 5) Camada térmica 2D verde ao dar zoom em cidades/bairros
   if (!state.map.getLayer("cobertura-heatmap-2d")) {
     state.map.addLayer({
       id: "cobertura-heatmap-2d",
@@ -475,38 +725,38 @@ function configurarCamadasMapaEleitoral() {
       source: "cobertura-points",
       paint: {
         "heatmap-weight": ["get", "weight"],
-        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.9, 9, 1.9, 13, 2.8],
-        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 18, 8, 30, 12, 46, 15, 62],
-        "heatmap-opacity": 0.78,
+        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.85, 9, 1.8, 13, 2.6],
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 14, 8, 28, 12, 44, 15, 60],
+        "heatmap-opacity": 0.72,
         "heatmap-color": [
           "interpolate",
           ["linear"],
           ["heatmap-density"],
           0,
-          "rgba(14, 165, 233, 0)",
+          "rgba(74, 222, 128, 0)",
           0.25,
-          "rgba(16, 185, 129, 0.55)",
+          "rgba(74, 222, 128, 0.55)",
           0.55,
-          "rgba(245, 158, 11, 0.85)",
+          "rgba(34, 197, 94, 0.82)",
           0.85,
-          "rgba(239, 68, 68, 0.96)",
+          "rgba(21, 128, 61, 0.96)",
         ],
       },
     });
   }
 
-  // Pontos 2D clicáveis por bairro/cidade
+  // 6) Pontos 2D clicáveis por bairro/cidade
   if (!state.map.getLayer("cobertura-2d-hotspots")) {
     state.map.addLayer({
       id: "cobertura-2d-hotspots",
       type: "circle",
       source: "cobertura-points",
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 5, 10, 9, 14, 13],
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 4.5, 10, 8.5, 14, 12.5],
         "circle-color": ["get", "color"],
-        "circle-opacity": 0.9,
+        "circle-opacity": 0.95,
         "circle-stroke-color": "#ffffff",
-        "circle-stroke-width": 1.4,
+        "circle-stroke-width": 1.5,
       },
     });
 
@@ -517,6 +767,7 @@ function configurarCamadasMapaEleitoral() {
       state.map.getCanvas().style.cursor = "";
     });
     state.map.on("click", "cobertura-2d-hotspots", (e) => {
+      if (e.originalEvent) e.originalEvent._munHandled = true;
       const f = e.features?.[0];
       if (!f) return;
       const p = f.properties || {};
@@ -528,10 +779,10 @@ function configurarCamadasMapaEleitoral() {
             <p style="font-size:14px;font-weight:900;margin:0 0 2px">${esc(p.bairro)}</p>
             <p style="font-size:11px;color:#94a3b8;margin:0 0 8px">${esc(p.cidade)}${p.uf ? ` / ${esc(p.uf)}` : ""}</p>
             <div style="font-size:11px;line-height:1.6">
-              <div>Cargas Finalizadas: <strong style="color:#34d399">${esc(p.finalizados)}</strong></div>
+              <div>Cargas Finalizadas: <strong style="color:#4ade80">${esc(p.finalizados)}</strong></div>
               <div>Clientes: <strong>${esc(p.clientes)}</strong></div>
               <div>Extintores: <strong>${esc(p.extintores)}</strong></div>
-              <div>Score: <strong style="color:#fbbf24">${esc(p.score)} pts</strong></div>
+              <div>Score: <strong style="color:#4ade80">${esc(p.score)} pts</strong></div>
             </div>
           </div>
         `)
@@ -601,7 +852,7 @@ function resolveCoordsForBairro(b) {
 function renderizarMapaEleitoral() {
   if (!state.map || !state.mapLoaded) return;
 
-  // 1) Atualiza cores eleitorais por estado
+  // 1) Atualiza fundo por estado (amarelo = não atendido, verde = atendido)
   const stateStats = buildStateStatsMap();
   const maxStateScore = Math.max(1, ...Array.from(stateStats.values()).map((s) => s.score));
 
@@ -641,6 +892,40 @@ function renderizarMapaEleitoral() {
     state.map.getSource("brazil-state-labels")?.setData({
       type: "FeatureCollection",
       features: labelFeatures,
+    });
+  }
+
+  // 2) Atualiza polígonos de todos os municípios do Brasil (amarelo = não atendido, verde = atendido)
+  if (state.munGeoJson && state.map.getSource("brazil-municipalities")) {
+    const { byFullKey, byCityOnly } = buildMunicipalityStatsMap();
+    const maxMunScore = Math.max(
+      1,
+      ...Array.from(byFullKey.values()).map((m) => m.score),
+      ...Array.from(byCityOnly.values()).map((m) => m.score),
+    );
+
+    const enrichedMun = state.munGeoJson.features.map((f) => {
+      const p = f.properties || {};
+      const fullKey = p.uf ? `${p.munSlug}|${p.uf}` : "";
+      const st = (fullKey && byFullKey.get(fullKey)) || (!p.uf ? byCityOnly.get(p.munSlug) : null) || null;
+      const score = st?.score || 0;
+      const fillColor = getElectoralTierColor(score / maxMunScore, score);
+      return {
+        ...f,
+        properties: {
+          ...p,
+          fillColor,
+          score,
+          clientes: st?.clientes || 0,
+          finalizados: st?.finalizados || 0,
+          extintores: st?.extintores || 0,
+        },
+      };
+    });
+
+    state.map.getSource("brazil-municipalities").setData({
+      type: "FeatureCollection",
+      features: enrichedMun,
     });
   }
 

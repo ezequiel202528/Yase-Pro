@@ -1790,12 +1790,26 @@
             throw new Error("Não foi possível identificar a unidade autenticada.");
           }
 
+          const updateData = { status: novoStatus };
+          if (novoStatus === "concluido" || novoStatus === "concluído") {
+            updateData.data_conclusao_oficina = new Date().toISOString();
+          }
+
           const { error } = await sb
             .from("cargas_demandas")
-            .update({ status: novoStatus })
+            .update(updateData)
             .eq("id", id)
             .eq("empresa_id", empresaIdLogada);
           if (error) throw error;
+
+          if ((novoStatus === "concluido" || novoStatus === "concluído") && _canalBroadcastCobertura) {
+            _canalBroadcastCobertura.send({
+              type: "broadcast",
+              event: "carga_finalizada",
+              payload: { cargaId: id, timestamp: new Date().toISOString() },
+            });
+          }
+
           mostrarToast("Status atualizado com sucesso!");
           await carregarDemandasDoSupabase();
         } catch (err) {
@@ -2681,6 +2695,10 @@
               nota_fiscal: nfInput,
               cliente: clienteNome,
               cliente_id: clienteIdMatch || null,
+              cliente_cnpj: clienteMatch?.cpf_cnpj || null,
+              bairro: clienteMatch?.bairro || null,
+              cidade: clienteMatch?.cidade || null,
+              uf: clienteMatch?.uf || null,
               itens: itensResumo,
               status: statusInicial,
               data_criacao: new Date().toISOString(),
@@ -2695,11 +2713,11 @@
               .select()
               .single();
 
-            if (resNovaCarga.error && String(resNovaCarga.error.message || "").toLowerCase().includes("cliente_id")) {
-              const { cliente_id, ...payloadSemClienteId } = payloadNovaCarga;
+            if (resNovaCarga.error && String(resNovaCarga.error.message || "").toLowerCase().includes("column")) {
+              const { cliente_cnpj, bairro, cidade, uf, cliente_id, ...payloadMinimoCarga } = payloadNovaCarga;
               resNovaCarga = await sb
                 .from("cargas_demandas")
-                .insert([payloadSemClienteId])
+                .insert([payloadMinimoCarga])
                 .select()
                 .single();
             }
@@ -2707,6 +2725,14 @@
             if (resNovaCarga.error) throw resNovaCarga.error;
             cargaIdDestino = resNovaCarga.data.id;
             notaFiscalDestino = resNovaCarga.data.nota_fiscal || nfInput;
+
+            if (statusInicial === "concluido" && _canalBroadcastCobertura) {
+              _canalBroadcastCobertura.send({
+                type: "broadcast",
+                event: "carga_finalizada",
+                payload: { cargaId: cargaIdDestino, cliente: clienteNome, cnpj: clienteMatch?.cpf_cnpj || "" },
+              });
+            }
           }
 
           const clienteIdParaItens = clienteMatch?.id || clienteMatch?.id_cliente || null;

@@ -176,6 +176,7 @@ v_ano integer := coalesce(
 v_fiscal jsonb := '{}'::jsonb;
 v_areas jsonb := '[]'::jsonb;
 v_bairros jsonb := '[]'::jsonb;
+v_cargas_finalizadas jsonb := '[]'::jsonb;
 v_vendidos_mes jsonb := '[]'::jsonb;
 v_vencendo_mes jsonb := '[]'::jsonb;
 v_eventos jsonb := '[]'::jsonb;
@@ -238,9 +239,14 @@ FROM (
         ORDER BY created_at DESC
         LIMIT 30
     ) AS ev;
--- Agregação de calor por bairro/município (clientes + demandas + itens vinculados)
+-- Agregação de calor por bairro/município (clientes + demandas + cargas finalizadas + itens vinculados)
 WITH cli_geo AS (
     SELECT c.id,
+        c.razao_social,
+        c.nome_fantasia,
+        c.cpf_cnpj,
+        c.telefone,
+        c.endereco,
         coalesce(
             nullif(btrim(c.bairro), ''),
             'Centro / Não informado'
@@ -262,8 +268,7 @@ WITH cli_geo AS (
         c.created_at
     FROM public.clientes AS c
     WHERE c.empresa_id = v_empresa_id
-        AND c.ativo IS DISTINCT
-    FROM false
+        AND c.ativo IS DISTINCT FROM false
 ),
 itens_por_cli AS (
     SELECT i.cliente_id,
@@ -274,31 +279,62 @@ itens_por_cli AS (
         AND i.cliente_id IS NOT NULL
     GROUP BY i.cliente_id
 ),
-dem_geo AS (
-    SELECT coalesce(
-            nullif(btrim(d.bairro), ''),
-            c.bairro,
-            'Centro / Não informado'
-        ) AS bairro,
-        coalesce(
-            nullif(btrim(d.cidade), ''),
-            c.cidade,
-            nullif(btrim(v_fiscal->>'cidade'), ''),
-            'Município Fiscal'
-        ) AS cidade,
-        upper(
-            coalesce(
-                nullif(btrim(d.uf), ''),
-                c.uf,
-                nullif(btrim(v_fiscal->>'uf'), ''),
-                ''
-            )
-        ) AS uf,
-        count(*)::integer AS qtd_demandas,
-        max(d.data_criacao) AS ultima_demanda
+dem_resolvidas AS (
+    SELECT d.id,
+        d.nota_fiscal,
+        d.cliente,
+        d.status,
+        d.data_criacao,
+        d.data_conclusao_oficina,
+        d.itens,
+        coalesce(nullif(btrim(d.bairro), ''), nullif(btrim(c_id.bairro), ''), nullif(btrim(c_nome.bairro), ''), nullif(btrim(c_os.bairro), ''), 'Não informado') AS bairro_resolvido,
+        coalesce(nullif(btrim(d.cidade), ''), nullif(btrim(c_id.cidade), ''), nullif(btrim(c_nome.cidade), ''), nullif(btrim(c_os.cidade), ''), nullif(btrim(v_fiscal->>'cidade'), ''), 'Município Fiscal') AS cidade_resolvida,
+        upper(coalesce(nullif(btrim(d.uf), ''), nullif(btrim(c_id.uf), ''), nullif(btrim(c_nome.uf), ''), nullif(btrim(c_os.uf), ''), nullif(btrim(v_fiscal->>'uf'), ''), '')) AS uf_resolvida,
+        (
+            SELECT coalesce(sum(greatest(1, coalesce(nullif(it->>'qtd', '')::integer, 1))), 0)::integer
+            FROM jsonb_array_elements(coalesce(d.itens, '[]'::jsonb)) AS it
+        ) AS qtd_extintores_carga,
+        (lower(coalesce(d.status, '')) IN ('concluido', 'concluído')) AS eh_finalizada
     FROM public.cargas_demandas AS d
-        LEFT JOIN cli_geo AS c ON c.id = d.cliente_id
+        LEFT JOIN cli_geo AS c_id ON c_id.id = d.cliente_id
+        LEFT JOIN LATERAL (
+            SELECT cg.*
+            FROM cli_geo AS cg
+            WHERE d.cliente_id IS NULL
+                AND (
+                    lower(btrim(coalesce(cg.nome_fantasia, ''))) = lower(btrim(coalesce(d.cliente, '')))
+                    OR lower(btrim(coalesce(cg.razao_social, ''))) = lower(btrim(coalesce(d.cliente, '')))
+                )
+            LIMIT 1
+        ) AS c_nome ON true
+        LEFT JOIN LATERAL (
+            SELECT os.cliente_id
+            FROM public.ordens_servico AS os
+            WHERE os.empresa_id = v_empresa_id
+                AND (
+                    os.numero_os::text = regexp_replace(coalesce(d.nota_fiscal, ''), '^OS-', '', 'i')
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.itens_os AS ix
+                        WHERE ix.empresa_id = v_empresa_id
+                            AND ix.carga_id = d.id
+                            AND ix.os_number::text = os.numero_os::text
+                    )
+                )
+            LIMIT 1
+        ) AS os_ref ON true
+        LEFT JOIN cli_geo AS c_os ON c_os.id = os_ref.cliente_id
     WHERE d.empresa_id = v_empresa_id
+),
+dem_geo AS (
+    SELECT dr.bairro_resolvido AS bairro,
+        dr.cidade_resolvida AS cidade,
+        dr.uf_resolvida AS uf,
+        count(*)::integer AS qtd_demandas,
+        count(*) FILTER (WHERE dr.eh_finalizada)::integer AS qtd_finalizadas,
+        coalesce(sum(dr.qtd_extintores_carga) FILTER (WHERE dr.eh_finalizada), 0)::integer AS qtd_ext_finalizados,
+        max(coalesce(dr.data_conclusao_oficina, dr.data_criacao)) AS ultima_demanda
+    FROM dem_resolvidas AS dr
     GROUP BY 1,
         2,
         3
@@ -329,7 +365,8 @@ merged AS (
         coalesce(ca.uf, dg.uf) AS uf,
         coalesce(ca.qtd_clientes, 0) AS total_clientes,
         coalesce(dg.qtd_demandas, 0) AS total_demandas,
-        coalesce(ca.qtd_extintores, 0) AS total_extintores,
+        coalesce(dg.qtd_finalizadas, 0) AS total_finalizados,
+        greatest(coalesce(ca.qtd_extintores, 0), coalesce(dg.qtd_ext_finalizados, 0)) AS total_extintores,
         ca.lat,
         ca.lng,
         greatest(ca.ultima_cli, dg.ultima_demanda) AS ultimo_registro
@@ -351,10 +388,12 @@ SELECT coalesce(
                 m.total_clientes,
                 'total_demandas',
                 m.total_demandas,
+                'total_finalizados',
+                m.total_finalizados,
                 'total_extintores',
                 m.total_extintores,
                 'score_calor',
-                (m.total_clientes * 2) + (m.total_demandas * 3) + m.total_extintores,
+                (m.total_clientes * 2) + (m.total_demandas * 2) + (m.total_finalizados * 4) + m.total_extintores,
                 'lat',
                 m.lat,
                 'lng',
@@ -363,13 +402,75 @@ SELECT coalesce(
                 m.ultimo_registro
             )
             ORDER BY (
-                    (m.total_clientes * 2) + (m.total_demandas * 3) + m.total_extintores
+                    (m.total_clientes * 2) + (m.total_demandas * 2) + (m.total_finalizados * 4) + m.total_extintores
                 ) DESC,
                 m.bairro ASC
         ),
         '[]'::jsonb
     ) INTO v_bairros
 FROM merged AS m;
+-- Cargas FINALIZADAS (Controle de Cargas -> Cobertura de Vendas) com CNPJ e endereço
+SELECT coalesce(
+        jsonb_agg(
+            row_fin
+            ORDER BY row_fin->>'data_finalizacao' DESC
+        ),
+        '[]'::jsonb
+    ) INTO v_cargas_finalizadas
+FROM (
+        SELECT jsonb_build_object(
+                'id', d.id,
+                'nota_fiscal', coalesce(d.nota_fiscal, '-'),
+                'cliente', coalesce(d.cliente, 'Cliente'),
+                'cliente_id', coalesce(d.cliente_id, c_nome.id, c_os.id),
+                'cnpj', coalesce(nullif(btrim(d.cliente_cnpj), ''), nullif(btrim(c_id.cpf_cnpj), ''), nullif(btrim(c_nome.cpf_cnpj), ''), nullif(btrim(c_os.cpf_cnpj), ''), nullif(btrim(os_ref.cliente_cnpj), ''), ''),
+                'endereco', coalesce(c_id.endereco, c_nome.endereco, c_os.endereco, os_ref.cliente_endereco, ''),
+                'bairro', coalesce(nullif(btrim(d.bairro), ''), nullif(btrim(c_id.bairro), ''), nullif(btrim(c_nome.bairro), ''), nullif(btrim(c_os.bairro), ''), ''),
+                'cidade', coalesce(nullif(btrim(d.cidade), ''), nullif(btrim(c_id.cidade), ''), nullif(btrim(c_nome.cidade), ''), nullif(btrim(c_os.cidade), ''), ''),
+                'uf', upper(coalesce(nullif(btrim(d.uf), ''), nullif(btrim(c_id.uf), ''), nullif(btrim(c_nome.uf), ''), nullif(btrim(c_os.uf), ''), '')),
+                'itens', coalesce(d.itens, '[]'::jsonb),
+                'qtd_extintores', (
+                    SELECT coalesce(sum(greatest(1, coalesce(nullif(it->>'qtd', '')::integer, 1))), 0)::integer
+                    FROM jsonb_array_elements(coalesce(d.itens, '[]'::jsonb)) AS it
+                ),
+                'vendedor_nome', coalesce(d.vendedor_nome, 'Oficina'),
+                'data_finalizacao', coalesce(d.data_conclusao_oficina, d.data_criacao)
+            ) AS row_fin
+        FROM public.cargas_demandas AS d
+            LEFT JOIN public.clientes AS c_id ON c_id.id = d.cliente_id AND c_id.empresa_id = v_empresa_id
+            LEFT JOIN LATERAL (
+                SELECT cg.id, cg.cpf_cnpj, cg.endereco, cg.bairro, cg.cidade, cg.uf
+                FROM public.clientes AS cg
+                WHERE cg.empresa_id = v_empresa_id
+                    AND d.cliente_id IS NULL
+                    AND (
+                        lower(btrim(coalesce(cg.nome_fantasia, ''))) = lower(btrim(coalesce(d.cliente, '')))
+                        OR lower(btrim(coalesce(cg.razao_social, ''))) = lower(btrim(coalesce(d.cliente, '')))
+                    )
+                LIMIT 1
+            ) AS c_nome ON true
+            LEFT JOIN LATERAL (
+                SELECT os.cliente_id, os.cliente_cnpj, os.cliente_endereco
+                FROM public.ordens_servico AS os
+                WHERE os.empresa_id = v_empresa_id
+                    AND (
+                        os.numero_os::text = regexp_replace(coalesce(d.nota_fiscal, ''), '^OS-', '', 'i')
+                        OR EXISTS (
+                            SELECT 1
+                            FROM public.itens_os AS ix
+                            WHERE ix.empresa_id = v_empresa_id
+                                AND ix.carga_id = d.id
+                                AND ix.os_number::text = os.numero_os::text
+                        )
+                    )
+                LIMIT 1
+            ) AS os_ref ON true
+            LEFT JOIN public.clientes AS c_os ON c_os.id = os_ref.cliente_id AND c_os.empresa_id = v_empresa_id
+        WHERE d.empresa_id = v_empresa_id
+            AND lower(coalesce(d.status, '')) IN ('concluido', 'concluído')
+        ORDER BY coalesce(d.data_conclusao_oficina, d.data_criacao) DESC NULLS LAST
+        LIMIT 200
+    ) AS fin_sub;
 -- Recorrência Anual (1): extintores lançados/vendidos em (p_mes, p_ano) -> agendar ano seguinte
 IF to_regclass('public.itens_os') IS NOT NULL THEN
 SELECT coalesce(
@@ -556,6 +657,8 @@ RETURN jsonb_build_object(
     v_areas,
     'bairros_heatmap',
     v_bairros,
+    'cargas_finalizadas',
+    v_cargas_finalizadas,
     'vendidos_mes',
     v_vendidos_mes,
     'vencendo_mes',

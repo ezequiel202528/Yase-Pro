@@ -1464,7 +1464,7 @@
           // Tenta buscar com relacionamento de fabricante
           let { data, error } = await sb
             .from("itens_os")
-            .select("id, prefixo_selo, selo_inmetro, nr_cilindro, tipo_carga, capacidade, ano_fab, ult_reteste, prox_reteste, usuario_lancamento, status_servico, status, fabricante_id, fabricantes:fabricante_id ( nome )")
+            .select("id, prefixo_selo, selo_inmetro, nr_cilindro, tipo_carga, capacidade, ano_fab, ult_reteste, prox_reteste, usuario_lancamento, status_servico, fabricante_id, fabricantes:fabricante_id ( nome )")
             .eq("empresa_id", empresaIdLogada)
             .eq("carga_id", idCarga)
             .order("created_at", { ascending: true });
@@ -1473,7 +1473,7 @@
             console.warn("⚠️ Relacionamento indisponível, usando busca simples:", error.message);
             const simples = await sb
               .from("itens_os")
-              .select("id, prefixo_selo, selo_inmetro, nr_cilindro, tipo_carga, capacidade, ano_fab, ult_reteste, prox_reteste, usuario_lancamento, status_servico, status")
+              .select("*")
               .eq("empresa_id", empresaIdLogada)
               .eq("carga_id", idCarga)
               .order("created_at", { ascending: true });

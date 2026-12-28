@@ -1327,8 +1327,10 @@
                     ),
                     paginarTabela(
                         "ordens_servico",
-                        "numero_os, cliente, cliente_id, cliente_cnpj, cod_cliente, mes_referencia, ano_referencia, data_abertura, status",
+                        "numero_os, cliente, cliente_id, cliente_cnpj, cod_cliente, mes_referencia, data_abertura, status",
                         "numero_os",
+                    ).catch(() =>
+                        paginarTabela("ordens_servico", "*", "numero_os"),
                     ),
                     sb.from("clientes").select("id, codigo_cliente, razao_social, nome_fantasia, cpf_cnpj").eq("empresa_id", empresaIdSessao).order("razao_social", { ascending: true }),
                 ]);

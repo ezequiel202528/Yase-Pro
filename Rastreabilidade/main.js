@@ -50,60 +50,44 @@ async function inicializarSupabase() {
   }
 }
 
-// Função para escutar mudanças no banco em tempo real de forma segura e isolada por empresa
+// Escuta mudanças apenas de itens_os da empresa ativa, com debounce para evitar sobrecarga de consultas
+let _timerReloadItens = null;
 function inicializarRealtime(empresaId) {
-  if (window._supabase && empresaId) {
-    window._supabase
-      .channel(`db-changes:${empresaId}`)
-      // Monitora itens da OS apenas da empresa ativa
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "itens_os",
-          filter: `empresa_id=eq.${empresaId}`,
-        },
-        (payload) => {
-          console.log("🔔 Mudança em itens_os detectada");
+  if (!window._supabase || !empresaId) return;
+
+  if (window._yaseRealtimeChannel) {
+    window._supabase.removeChannel(window._yaseRealtimeChannel);
+    window._yaseRealtimeChannel = null;
+  }
+
+  window._yaseRealtimeChannel = window._supabase
+    .channel(`db-changes:${empresaId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "itens_os",
+        filter: `empresa_id=eq.${empresaId}`,
+      },
+      () => {
+        if (_timerReloadItens) clearTimeout(_timerReloadItens);
+        _timerReloadItens = setTimeout(() => {
           const fn = window.carregarItens || window.loadItens;
           if (typeof fn === "function") fn();
-        },
-      )
-      // Monitora novas Normas NBR
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "nbr" },
-        () => {
-          console.log("🔔 Nova NBR detectada");
-          if (typeof window.carregarNBRs === "function") window.carregarNBRs();
-        },
-      )
-      // Monitora novos Tipos de Carga
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "tipos_carga" },
-        () => {
-          console.log("🔔 Novo Tipo de Carga detectado");
-          if (typeof window.carregarTipos === "function")
-            window.carregarTipos();
-        },
-      )
-      // Monitora novas Capacidades
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "capacidades" },
-        () => {
-          console.log("🔔 Nova Capacidade detectada");
-          if (typeof window.carregarCapacidades === "function")
-            window.carregarCapacidades();
-        },
-      )
-      .subscribe();
-
-    console.log("✅ Realtime listener ativado para múltiplas tabelas");
-  }
+          window.dispatchEvent(new CustomEvent("yase:itens-os-updated"));
+        }, 450);
+      },
+    )
+    .subscribe();
 }
+
+window.addEventListener("pagehide", () => {
+  if (window._supabase && window._yaseRealtimeChannel) {
+    window._supabase.removeChannel(window._yaseRealtimeChannel);
+    window._yaseRealtimeChannel = null;
+  }
+});
 
 // Captura imediata da OS ativa para evitar atrasos na renderização
 const urlParams = new URLSearchParams(window.location.search);

@@ -310,6 +310,10 @@
             <i class="fa-solid fa-headset text-slate-400 w-4 text-center"></i>
             <span>Vendedores</span>
           </a>
+          <a href="CoberturaVendas.html" class="nav-link-item">
+            <i class="fa-solid fa-map-location-dot text-slate-400 w-4 text-center"></i>
+            <span>Cobertura de Vendas</span>
+          </a>
           <a href="configuracoes.html" class="nav-link-item">
             <i class="fa-solid fa-building text-slate-400 w-4 text-center"></i>
             <span>Minha Empresa</span>
@@ -1460,7 +1464,8 @@
           // Tenta buscar com relacionamento de fabricante
           let { data, error } = await sb
             .from("itens_os")
-            .select("*, fabricantes:fabricante_id ( nome )")
+            .select("id, prefixo_selo, selo_inmetro, nr_cilindro, tipo_carga, capacidade, ano_fab, ult_reteste, prox_reteste, usuario_lancamento, status_servico, status, fabricante_id, fabricantes:fabricante_id ( nome )")
+            .eq("empresa_id", empresaIdLogada)
             .eq("carga_id", idCarga)
             .order("created_at", { ascending: true });
 
@@ -1468,7 +1473,8 @@
             console.warn("⚠️ Relacionamento indisponível, usando busca simples:", error.message);
             const simples = await sb
               .from("itens_os")
-              .select("*")
+              .select("id, prefixo_selo, selo_inmetro, nr_cilindro, tipo_carga, capacidade, ano_fab, ult_reteste, prox_reteste, usuario_lancamento, status_servico, status")
+              .eq("empresa_id", empresaIdLogada)
               .eq("carga_id", idCarga)
               .order("created_at", { ascending: true });
 
@@ -1986,11 +1992,12 @@
             console.warn("Tabela vendedores não consultada:", e);
           }
 
-          // 2) Busca na tabela "usu_arios"
+          // 2) Busca na tabela "usu_arios" filtrada no banco por empresa_id
           try {
             const { data: userData, error: userErr } = await sb
               .from("usu_arios")
-              .select("id, empresa_id, nome_completo, status");
+              .select("id, empresa_id, nome_completo, status")
+              .eq("empresa_id", empresaIdLogada);
 
             if (!userErr && Array.isArray(userData)) {
               userData
@@ -2756,10 +2763,39 @@
         }
       }
 
-      // ESCUTA ALTERAÇÕES EM TEMPO REAL NO KANBAN E NOS AVULSOS
+      // ESCUTA ALTERAÇÕES EM TEMPO REAL COM DEBOUNCE + BROADCAST (EVITA SOBRECARGA DB)
+      let _canalCargasRealtime = null;
+      let _canalBroadcastCobertura = null;
+      let _timerDebounceDemandas = null;
+      let _timerDebounceAvulsos = null;
+
+      function agendarRecarregarDemandas() {
+        if (_timerDebounceDemandas) clearTimeout(_timerDebounceDemandas);
+        _timerDebounceDemandas = setTimeout(() => {
+          carregarDemandasDoSupabase();
+        }, 450);
+      }
+
+      function agendarAtualizarAvulsos() {
+        if (_timerDebounceAvulsos) clearTimeout(_timerDebounceAvulsos);
+        _timerDebounceAvulsos = setTimeout(() => {
+          atualizarContadorAvulsosHeader();
+        }, 450);
+      }
+
       function configurarRealtimeCargas() {
         if (!empresaIdLogada) return;
-        sb.channel(`public:cargas_demandas:${empresaIdLogada}`)
+        if (_canalCargasRealtime) {
+          sb.removeChannel(_canalCargasRealtime);
+          _canalCargasRealtime = null;
+        }
+        if (_canalBroadcastCobertura) {
+          sb.removeChannel(_canalBroadcastCobertura);
+          _canalBroadcastCobertura = null;
+        }
+
+        _canalCargasRealtime = sb
+          .channel(`public:cargas_demandas:${empresaIdLogada}`)
           .on(
             "postgres_changes",
             {
@@ -2768,13 +2804,7 @@
               table: "cargas_demandas",
               filter: `empresa_id=eq.${empresaIdLogada}`,
             },
-            (payload) => {
-              console.log(
-                "⚡ Mudança detectada nas cargas em tempo real:",
-                payload,
-              );
-              carregarDemandasDoSupabase();
-            },
+            agendarRecarregarDemandas,
           )
           .on(
             "postgres_changes",
@@ -2784,12 +2814,26 @@
               table: "itens_os",
               filter: `empresa_id=eq.${empresaIdLogada}`,
             },
-            () => {
-              atualizarContadorAvulsosHeader();
-            },
+            agendarAtualizarAvulsos,
           )
           .subscribe();
+
+        _canalBroadcastCobertura = sb
+          .channel(`cobertura:${empresaIdLogada}`)
+          .on("broadcast", { event: "demanda_mobile" }, agendarRecarregarDemandas)
+          .subscribe();
       }
+
+      window.addEventListener("pagehide", () => {
+        if (_canalCargasRealtime) {
+          sb.removeChannel(_canalCargasRealtime);
+          _canalCargasRealtime = null;
+        }
+        if (_canalBroadcastCobertura) {
+          sb.removeChannel(_canalBroadcastCobertura);
+          _canalBroadcastCobertura = null;
+        }
+      });
     </script>
   </body>
 </html>

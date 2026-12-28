@@ -129,6 +129,23 @@
           <textarea id="inputObs" rows="2" placeholder="Ex: Cliente pediu urgência na recarga..." class="input-yase w-full p-3 rounded-xl text-sm resize-none"></textarea>
         </div>
 
+        <!-- Captura Rápida de CNPJ em Campo (Edge Function -> Painel Cobertura) -->
+        <div class="p-4 bg-indigo-950/30 border border-indigo-500/25 rounded-2xl space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-[11px] font-bold text-indigo-300 uppercase flex items-center gap-2">
+              <i class="fa-solid fa-satellite-dish text-amber-400"></i> Capturar CNPJ em Campo (Ao Vivo)
+            </label>
+            <span class="text-[10px] text-slate-400">Receita + Mapa de Calor</span>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" id="inputCnpjMobile" maxlength="18" inputmode="numeric" placeholder="00.000.000/0000-00" class="input-yase flex-1 h-10 px-3 rounded-xl text-xs font-mono">
+            <button type="button" id="btnEnviarCnpjCampo" onclick="enviarCnpjCampoMobile()" class="px-3.5 h-10 bg-indigo-500 hover:bg-indigo-400 text-white font-black text-[11px] rounded-xl transition-all shrink-0">
+              Enviar CNPJ
+            </button>
+          </div>
+          <p id="statusCnpjCampo" class="hidden text-[11px] text-emerald-300 font-semibold"></p>
+        </div>
+
         <!-- Assinatura Digital -->
         <div class="p-4 bg-slate-950/40 border border-white/5 rounded-2xl space-y-2">
           <div class="flex items-center justify-between">
@@ -389,6 +406,21 @@
         if (error) throw error;
 
         mostrarToast("✅ Demanda criada e assinada com sucesso!");
+
+        // Notifica painel via Broadcast leve sem sobrecarregar Postgres
+        try {
+          const ch = sb.channel(`cobertura:${empresaId}`);
+          ch.subscribe((status) => {
+            if (status === "SUBSCRIBED") {
+              ch.send({
+                type: "broadcast",
+                event: "demanda_mobile",
+                payload: { cliente, nf, vendedor: vendedorLogado.nome_completo },
+              });
+              setTimeout(() => sb.removeChannel(ch), 600);
+            }
+          });
+        } catch (_) {}
         
         document.getElementById("formDemanda").reset();
         limparAssinatura();
@@ -475,6 +507,60 @@
         toast.classList.add("translate-x-10", "opacity-0");
         setTimeout(() => toast.remove(), 300);
       }, 3500);
+    }
+
+    async function enviarCnpjCampoMobile() {
+      const input = document.getElementById("inputCnpjMobile");
+      const btn = document.getElementById("btnEnviarCnpjCampo");
+      const statusEl = document.getElementById("statusCnpjCampo");
+      const cnpj = String(input?.value || "").replace(/\D/g, "");
+
+      if (cnpj.length !== 14) {
+        return mostrarToast("Informe os 14 dígitos do CNPJ para capturar.", "erro");
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Enviando...";
+      }
+
+      try {
+        const { data: sessData } = await sb.auth.getSession();
+        const token = sessData?.session?.access_token;
+        const baseUrl = window.YaseSession?.SUPABASE_URL || "";
+
+        const res = await fetch(`${baseUrl}/functions/v1/processar-cnpj-mobile`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            cnpj,
+            vendedorNome: vendedorLogado?.nome_completo || "Mobile",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+
+        if (input) input.value = "";
+        const cliInput = document.getElementById("inputCliente");
+        if (cliInput && !cliInput.value && data?.cliente) {
+          cliInput.value = data.cliente.nome_fantasia || data.cliente.razao_social || "";
+        }
+        if (statusEl) {
+          statusEl.textContent = `Capturado: ${data?.cliente?.nome_fantasia || cnpj} (${data?.receita?.bairro || "Centro"})`;
+          statusEl.classList.remove("hidden");
+        }
+        mostrarToast("CNPJ processado e enviado ao Mapa de Calor em tempo real!");
+      } catch (err) {
+        mostrarToast(`Erro ao processar CNPJ: ${err?.message || "verifique a Edge Function"}`, "erro");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Enviar CNPJ";
+        }
+      }
     }
   </script>
 </body>

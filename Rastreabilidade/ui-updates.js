@@ -1,28 +1,27 @@
 // ui-updates.js - FUNÇÃO COMPLETA
 
-// Inicia e escuta mudanças
+// Inicia sincronização sem abrir canal Realtime redundante sem filtro de empresa
+let timerSyncSelos = null;
+function agendarSyncPainelSelos() {
+  if (timerSyncSelos) clearTimeout(timerSyncSelos);
+  timerSyncSelos = setTimeout(() => {
+    sincronizarPainelSelos();
+  }, 400);
+}
+
 window.addEventListener("load", () => {
-  // Espera o Supabase estar disponível
   const iniciarSincronizacao = () => {
     if (window._supabase) {
       sincronizarPainelSelos();
-
-      window._supabase
-        .channel("mudanca_selos")
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "itens_os" },
-          () => {
-            setTimeout(sincronizarPainelSelos, 500);
-          },
-        )
-        .subscribe();
     } else {
       setTimeout(iniciarSincronizacao, 500);
     }
   };
   iniciarSincronizacao();
 });
+
+// Reaproveita o canal único filtrado por empresa_id de Rastreabilidade/main.js
+window.addEventListener("yase:itens-os-updated", agendarSyncSelos);
 
 const listaCompGlobal = [
   "pistola",

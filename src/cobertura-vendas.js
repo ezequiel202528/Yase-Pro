@@ -865,7 +865,12 @@ async function carregarResumoCobertura({ skipAutoCnpjSync = false } = {}) {
   } catch (err) {
     console.error("Erro ao carregar resumo de cobertura:", err);
     const msg = String(err?.message || "").toLowerCase();
-    if (err?.code === "42883" || err?.code === "42P01" || err?.code === "PGRST202" || msg.includes("get_cobertura_vendas_resumo")) {
+    if (
+      err?.code === "42P01" ||
+      err?.code === "PGRST202" ||
+      msg.includes("could not find the function") ||
+      (err?.code === "42883" && msg.includes("function"))
+    ) {
       document.getElementById("avisoMigrationCobertura")?.classList.remove("hidden");
     }
     mostrarToast(`Falha ao carregar cobertura: ${err?.message || "Erro"}`, "erro");

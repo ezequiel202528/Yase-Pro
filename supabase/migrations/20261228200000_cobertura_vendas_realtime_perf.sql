@@ -373,13 +373,13 @@ WITH cli_geo AS (
         AND c.ativo IS DISTINCT FROM false
 ),
 itens_por_cli AS (
-    SELECT i.cliente_id,
+    SELECT i.cliente_id::text AS cliente_id_txt,
         count(*)::integer AS qtd_itens,
         max(i.created_at) AS ultimo_item
     FROM public.itens_os AS i
-    WHERE i.empresa_id = v_empresa_id
+    WHERE i.empresa_id::text = v_empresa_id::text
         AND i.cliente_id IS NOT NULL
-    GROUP BY i.cliente_id
+    GROUP BY i.cliente_id::text
 ),
 dem_resolvidas AS (
     SELECT d.id,
@@ -400,7 +400,7 @@ dem_resolvidas AS (
         coalesce(d.latitude, c_id.latitude, c_nome.latitude, c_os.latitude) AS lat_resolvida,
         coalesce(d.longitude, c_id.longitude, c_nome.longitude, c_os.longitude) AS lng_resolvida
     FROM public.cargas_demandas AS d
-        LEFT JOIN cli_geo AS c_id ON c_id.id = d.cliente_id
+        LEFT JOIN cli_geo AS c_id ON c_id.id::text = d.cliente_id::text
         LEFT JOIN LATERAL (
             SELECT cg.*
             FROM cli_geo AS cg
@@ -414,21 +414,21 @@ dem_resolvidas AS (
         LEFT JOIN LATERAL (
             SELECT os.cliente_id
             FROM public.ordens_servico AS os
-            WHERE os.empresa_id = v_empresa_id
+            WHERE os.empresa_id::text = v_empresa_id::text
                 AND (
                     os.numero_os::text = regexp_replace(coalesce(d.nota_fiscal, ''), '^OS-', '', 'i')
                     OR EXISTS (
                         SELECT 1
                         FROM public.itens_os AS ix
-                        WHERE ix.empresa_id = v_empresa_id
-                            AND ix.carga_id = d.id
+                        WHERE ix.empresa_id::text = v_empresa_id::text
+                            AND ix.carga_id::text = d.id::text
                             AND ix.os_number::text = os.numero_os::text
                     )
                 )
             LIMIT 1
         ) AS os_ref ON true
-        LEFT JOIN cli_geo AS c_os ON c_os.id = os_ref.cliente_id
-    WHERE d.empresa_id = v_empresa_id
+        LEFT JOIN cli_geo AS c_os ON c_os.id::text = os_ref.cliente_id::text
+    WHERE d.empresa_id::text = v_empresa_id::text
 ),
 dem_geo AS (
     SELECT dr.bairro_resolvido AS bairro,
@@ -460,7 +460,7 @@ cli_agg AS (
             )
         ) AS ultima_cli
     FROM cli_geo AS g
-        LEFT JOIN itens_por_cli AS ic ON ic.cliente_id = g.id
+        LEFT JOIN itens_por_cli AS ic ON ic.cliente_id_txt = g.id::text
     GROUP BY g.bairro,
         g.cidade,
         g.uf
@@ -530,7 +530,7 @@ FROM (
                 'id', d.id,
                 'nota_fiscal', coalesce(d.nota_fiscal, '-'),
                 'cliente', coalesce(d.cliente, 'Cliente'),
-                'cliente_id', coalesce(d.cliente_id, c_nome.id, c_os.id),
+                'cliente_id', coalesce(d.cliente_id::text, c_nome.id::text, c_os.id::text),
                 'cnpj', coalesce(nullif(btrim(d.cliente_cnpj), ''), nullif(btrim(c_id.cpf_cnpj), ''), nullif(btrim(c_nome.cpf_cnpj), ''), nullif(btrim(c_os.cpf_cnpj), ''), nullif(btrim(os_ref.cliente_cnpj), ''), ''),
                 'endereco', coalesce(c_id.endereco, c_nome.endereco, c_os.endereco, os_ref.cliente_endereco, ''),
                 'bairro', coalesce(nullif(btrim(d.bairro), ''), nullif(btrim(c_id.bairro), ''), nullif(btrim(c_nome.bairro), ''), nullif(btrim(c_os.bairro), ''), ''),
@@ -549,11 +549,11 @@ FROM (
                 'data_finalizacao', coalesce(d.data_conclusao_oficina, d.data_criacao)
             ) AS row_fin
         FROM public.cargas_demandas AS d
-            LEFT JOIN public.clientes AS c_id ON c_id.id = d.cliente_id AND c_id.empresa_id = v_empresa_id
+            LEFT JOIN public.clientes AS c_id ON c_id.id::text = d.cliente_id::text AND c_id.empresa_id::text = v_empresa_id::text
             LEFT JOIN LATERAL (
-                SELECT cg.id, cg.cpf_cnpj, cg.endereco, cg.bairro, cg.cidade, cg.uf
+                SELECT cg.id, cg.cpf_cnpj, cg.endereco, cg.bairro, cg.cidade, cg.uf, cg.latitude, cg.longitude
                 FROM public.clientes AS cg
-                WHERE cg.empresa_id = v_empresa_id
+                WHERE cg.empresa_id::text = v_empresa_id::text
                     AND d.cliente_id IS NULL
                     AND (
                         lower(btrim(coalesce(cg.nome_fantasia, ''))) = lower(btrim(coalesce(d.cliente, '')))
@@ -564,21 +564,21 @@ FROM (
             LEFT JOIN LATERAL (
                 SELECT os.cliente_id, os.cliente_cnpj, os.cliente_endereco
                 FROM public.ordens_servico AS os
-                WHERE os.empresa_id = v_empresa_id
+                WHERE os.empresa_id::text = v_empresa_id::text
                     AND (
                         os.numero_os::text = regexp_replace(coalesce(d.nota_fiscal, ''), '^OS-', '', 'i')
                         OR EXISTS (
                             SELECT 1
                             FROM public.itens_os AS ix
-                            WHERE ix.empresa_id = v_empresa_id
-                                AND ix.carga_id = d.id
+                            WHERE ix.empresa_id::text = v_empresa_id::text
+                                AND ix.carga_id::text = d.id::text
                                 AND ix.os_number::text = os.numero_os::text
                         )
                     )
                 LIMIT 1
             ) AS os_ref ON true
-            LEFT JOIN public.clientes AS c_os ON c_os.id = os_ref.cliente_id AND c_os.empresa_id = v_empresa_id
-        WHERE d.empresa_id = v_empresa_id
+            LEFT JOIN public.clientes AS c_os ON c_os.id::text = os_ref.cliente_id::text AND c_os.empresa_id::text = v_empresa_id::text
+        WHERE d.empresa_id::text = v_empresa_id::text
             AND lower(coalesce(d.status, '')) IN ('concluido', 'concluído')
         ORDER BY coalesce(d.data_conclusao_oficina, d.data_criacao) DESC NULLS LAST
         LIMIT 200
@@ -627,7 +627,7 @@ FROM (
                     'Equipe'
                 ),
                 'cliente_id',
-                coalesce(i.cliente_id, o.cliente_id),
+                coalesce(i.cliente_id::text, o.cliente_id::text),
                 'cliente_nome',
                 coalesce(
                     nullif(c.nome_fantasia, ''),
@@ -651,14 +651,14 @@ FROM (
                 SELECT os.cliente_id,
                     os.cliente
                 FROM public.ordens_servico AS os
-                WHERE os.empresa_id = i.empresa_id
+                WHERE os.empresa_id::text = i.empresa_id::text
                     AND os.numero_os::text = i.os_number::text
                 ORDER BY os.data_abertura DESC NULLS LAST
                 LIMIT 1
             ) AS o ON true
-            LEFT JOIN public.clientes AS c ON c.id = coalesce(i.cliente_id, o.cliente_id)
-            AND c.empresa_id = i.empresa_id
-        WHERE i.empresa_id = v_empresa_id
+            LEFT JOIN public.clientes AS c ON c.id::text = coalesce(i.cliente_id::text, o.cliente_id::text)
+            AND c.empresa_id::text = i.empresa_id::text
+        WHERE i.empresa_id::text = v_empresa_id::text
             AND EXTRACT(
                 MONTH
                 FROM (i.created_at AT TIME ZONE 'America/Sao_Paulo')
@@ -711,7 +711,7 @@ FROM (
                     'Equipe'
                 ),
                 'cliente_id',
-                coalesce(i.cliente_id, o.cliente_id),
+                coalesce(i.cliente_id::text, o.cliente_id::text),
                 'cliente_nome',
                 coalesce(
                     nullif(c.nome_fantasia, ''),
@@ -735,14 +735,14 @@ FROM (
                 SELECT os.cliente_id,
                     os.cliente
                 FROM public.ordens_servico AS os
-                WHERE os.empresa_id = i.empresa_id
+                WHERE os.empresa_id::text = i.empresa_id::text
                     AND os.numero_os::text = i.os_number::text
                 ORDER BY os.data_abertura DESC NULLS LAST
                 LIMIT 1
             ) AS o ON true
-            LEFT JOIN public.clientes AS c ON c.id = coalesce(i.cliente_id, o.cliente_id)
-            AND c.empresa_id = i.empresa_id
-        WHERE i.empresa_id = v_empresa_id
+            LEFT JOIN public.clientes AS c ON c.id::text = coalesce(i.cliente_id::text, o.cliente_id::text)
+            AND c.empresa_id::text = i.empresa_id::text
+        WHERE i.empresa_id::text = v_empresa_id::text
             AND i.prox_recarga IS NOT NULL
             AND (
                 (

@@ -407,7 +407,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v1_${code}`;
+    const idbKey = `bairros_osm_v2_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (Array.isArray(cached) && cached.length > 0) {
       state.cityBairrosOsmCache[code] = cached;
@@ -821,12 +821,12 @@ function configurarCamadasMapaEleitoral() {
         type: "fill",
         source: "cobertura-city-sectors",
         paint: {
-          "fill-color": ["coalesce", ["get", "fillColor"], "#E5E7EB"],
+          "fill-color": ["coalesce", ["get", "fillColor"], "#7e8cd1"],
           "fill-opacity": [
             "case",
             ["boolean", ["feature-state", "hover"], false],
             0.82,
-            0.66,
+            0.64,
           ],
         },
       },
@@ -842,16 +842,16 @@ function configurarCamadasMapaEleitoral() {
           "line-color": [
             "case",
             ["boolean", ["feature-state", "hover"], false],
-            "#14532D",
-            "#FFFFFF",
+            "#1e293b",
+            "rgba(255, 255, 255, 0.24)",
           ],
           "line-width": [
             "case",
             ["boolean", ["feature-state", "hover"], false],
-            2.4,
-            1.25,
+            2.2,
+            0.65,
           ],
-          "line-opacity": 0.95,
+          "line-opacity": 0.9,
         },
       },
       beforeRoadId,
@@ -882,8 +882,8 @@ function configurarCamadasMapaEleitoral() {
           <p style="font-size:13px;font-weight:900;color:#ffffff;margin:0 0 2px">${esc(p.bairroNome || "Bairro")}</p>
           <p style="font-size:10px;color:#94a3b8;margin:0 0 5px">${esc(p.cidadeLabel || "")}</p>
           <div style="font-size:11px;line-height:1.55;color:#e2e8f0">
-            <div>CNPJs atendidos: <strong style="color:#4ADE80">${esc(p.cnpjsCount ?? 0)}</strong></div>
-            <div>Participação na cidade: <strong style="color:#86EFAC">${esc(p.percentual ?? 0)}%</strong></div>
+            <div>CNPJs atendidos: <strong style="color:#93c5fd">${esc(p.cnpjsCount ?? 0)}</strong></div>
+            <div>Participação na cidade: <strong style="color:#bfdbfe">${esc(p.percentual ?? 0)}%</strong></div>
           </div>
         </div>
       `;
@@ -968,7 +968,7 @@ function configurarCamadasMapaEleitoral() {
             <div style="min-width:205px;max-width:290px;font-family:sans-serif;padding:2px 0">
               <p style="font-size:13px;font-weight:900;color:#ffffff;margin:0 0 2px">${esc(p.bairroNome || "Bairro")}</p>
               <p style="font-size:10px;color:#94a3b8;margin:0 0 6px">${esc(p.cidadeLabel || "")}</p>
-              <div style="font-size:12px;color:#e2e8f0">CNPJs atendidos: <strong style="color:#4ADE80">${esc(p.cnpjsCount ?? 0)}</strong></div>
+              <div style="font-size:12px;color:#e2e8f0">CNPJs atendidos: <strong style="color:#93c5fd">${esc(p.cnpjsCount ?? 0)}</strong></div>
               <div style="font-size:11px;color:#cbd5e1">Participação: <strong>${esc(p.percentual ?? 0)}%</strong></div>
             </div>
           `;
@@ -1050,17 +1050,19 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   );
 
   const titEl = document.getElementById("legendaRotaTitulo");
-  const fZeroEl = document.getElementById("legendaFaixaZero");
-  const fBaixaEl = document.getElementById("legendaFaixaBaixa");
-  const fMediaEl = document.getElementById("legendaFaixaMedia");
-  const fAltaEl = document.getElementById("legendaFaixaAlta");
+  const fLiderEl = document.getElementById("legendaFaixaLider");
+  const fForteEl = document.getElementById("legendaFaixaForte");
+  const fMedioEl = document.getElementById("legendaFaixaMedio");
+  const fBaixoEl = document.getElementById("legendaFaixaBaixo");
+  const fMenorEl = document.getElementById("legendaFaixaMenor");
   const resEl = document.getElementById("legendaRotaResumo");
 
-  if (titEl) titEl.textContent = focusCity ? `${focusCity.municipio} (${focusCity.uf})` : "Cobertura por Bairros";
-  if (fZeroEl) fZeroEl.textContent = legend.faixas.zero;
-  if (fBaixaEl) fBaixaEl.textContent = legend.faixas.baixa;
-  if (fMediaEl) fMediaEl.textContent = legend.faixas.media;
-  if (fAltaEl) fAltaEl.textContent = legend.faixas.alta;
+  if (titEl) titEl.textContent = focusCity ? `${focusCity.municipio} (${focusCity.uf})` : "Cobertura por Bairro";
+  if (fLiderEl) fLiderEl.textContent = legend.faixas.lider;
+  if (fForteEl) fForteEl.textContent = legend.faixas.forte;
+  if (fMedioEl) fMedioEl.textContent = legend.faixas.medio;
+  if (fBaixoEl) fBaixoEl.textContent = legend.faixas.baixo;
+  if (fMenorEl) fMenorEl.textContent = legend.faixas.menor;
   if (resEl) {
     resEl.textContent = `${legend.totalCnpjs} CNPJ(s) • ${legend.bairrosComVenda} bairro(s) atendido(s)`;
   }

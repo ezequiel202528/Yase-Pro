@@ -70,50 +70,56 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
 }
 
 /**
- * Gradiente oficial de verde conforme volume real na rota ativa:
- * - 0 CNPJs: #E5E7EB
- * - Baixa:   #DCFCE7 -> #86EFAC
- * - Média:   #4ADE80 -> #22C55E
- * - Alta:    #15803D -> #14532D
+ * Escala estilo mapa eleitoral da referência (Azul marinho -> Azul médio -> Rosa/Coral):
+ * - 0 CNPJs: null (não pinta áreas não atendidas, mantendo o mapa limpo por baixo)
+ * - >= 80%:  #26328c (Azul marinho intenso - Líder máximo)
+ * - >= 58%:  #4254b8 (Azul royal forte)
+ * - >= 36%:  #7e8cd1 (Azul médio suave)
+ * - >= 18%:  #f09ea7 (Rosa claro)
+ * - > 0%:    #e65560 (Coral/vermelho suave)
  */
-export function getGreenHeatmapColor(count, maxCount) {
+export function getElectoralHeatmapColor(count, maxCount) {
   const qtd = Number(count || 0);
-  if (qtd <= 0 || !Number.isFinite(qtd)) return "#E5E7EB";
+  if (qtd <= 0 || !Number.isFinite(qtd)) return null;
 
   const maxVal = Math.max(1, Number(maxCount || 1));
   const ratio = Math.min(1, qtd / maxVal);
 
-  if (ratio <= 0.14) return "#DCFCE7";
-  if (ratio <= 0.3) return "#86EFAC";
-  if (ratio <= 0.5) return "#4ADE80";
-  if (ratio <= 0.72) return "#22C55E";
-  if (ratio < 0.88) return "#15803D";
-  return "#14532D";
+  if (ratio >= 0.8) return "#26328c";
+  if (ratio >= 0.58) return "#4254b8";
+  if (ratio >= 0.36) return "#7e8cd1";
+  if (ratio >= 0.18) return "#f09ea7";
+  return "#e65560";
+}
+
+export function getGreenHeatmapColor(count, maxCount) {
+  return getElectoralHeatmapColor(count, maxCount);
 }
 
 /**
- * Gera faixas reais dinâmicas para a legenda com base no máximo atual da rota ativa.
+ * Gera faixas reais dinâmicas para a legenda eleitoral com base no máximo atual da cidade.
  */
 export function buildGreenLegendModel(maxCount, totalCnpjs, bairrosComVenda, rotaAtiva) {
   const maxVal = Math.max(0, Number(maxCount || 0));
-  const lowMax = maxVal > 0 ? Math.max(1, Math.floor(maxVal * 0.3)) : 0;
-  const midMin = maxVal > lowMax ? lowMax + 1 : lowMax;
-  const midMax = maxVal > 0 ? Math.max(midMin, Math.floor(maxVal * 0.72)) : 0;
-  const highMin = maxVal > midMax ? midMax + 1 : maxVal;
+  const tLider = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.8)) : 0;
+  const tForte = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.58)) : 0;
+  const tMedio = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.36)) : 0;
+  const tBaixo = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.18)) : 0;
 
   return {
     titulo: rotaAtiva
       ? `${rotaAtiva.municipio} (${rotaAtiva.uf})`
-      : "Selecione uma cidade",
+      : "Cobertura por Bairro",
     codigoIbge: rotaAtiva?.codigo_ibge || "",
     totalCnpjs: Number(totalCnpjs || 0),
     bairrosComVenda: Number(bairrosComVenda || 0),
     maxCount: maxVal,
     faixas: {
-      zero: "0 CNPJs",
-      baixa: maxVal > 0 ? `1 – ${lowMax}` : "—",
-      media: maxVal > lowMax ? `${midMin} – ${midMax}` : maxVal > 0 ? `${maxVal}` : "—",
-      alta: maxVal > midMax ? `${highMin} – ${maxVal}` : maxVal > 0 ? `${maxVal}` : "—",
+      lider: maxVal > 0 ? `${tLider} – ${maxVal}` : "—",
+      forte: maxVal > tForte ? `${tForte} – ${Math.max(tForte, tLider - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
+      medio: maxVal > tMedio ? `${tMedio} – ${Math.max(tMedio, tForte - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
+      baixo: maxVal > tBaixo ? `${tBaixo} – ${Math.max(tBaixo, tMedio - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
+      menor: maxVal > 0 ? `1 – ${Math.max(1, tBaixo - 1)}` : "—",
     },
   };
 }
@@ -281,32 +287,36 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
     if (qtd > maxCnpjsBairro) maxCnpjsBairro = qtd;
   }
 
-  const features = buckets.map((bkt) => {
-    const cnpjsCount = bkt.cnpjSet.size;
-    const percentualNum = totalCnpjsRota > 0 ? Number(((cnpjsCount / totalCnpjsRota) * 100).toFixed(1)) : 0;
-    const fillColor = getGreenHeatmapColor(cnpjsCount, maxCnpjsBairro);
-    const empresasArr = Array.from(bkt.empresas);
-    const empresasTexto =
-      empresasArr.length === 0
-        ? "Nenhum CNPJ processado"
-        : empresasArr.length <= 4
-          ? empresasArr.join(", ")
-          : `${empresasArr.slice(0, 4).join(", ")} +${empresasArr.length - 4}`;
+  const features = buckets
+    .map((bkt) => {
+      const cnpjsCount = bkt.cnpjSet.size;
+      const fillColor = getElectoralHeatmapColor(cnpjsCount, maxCnpjsBairro);
+      if (!fillColor) return null; // Mantém regiões com 0 vendas sem preenchimento (limpo sobre o mapa)
 
-    return {
-      type: "Feature",
-      id: bkt.idx,
-      geometry: bkt.ob.geometry,
-      properties: {
-        bairroNome: bkt.ob.name,
-        cnpjsCount,
-        finalizados: cnpjsCount,
-        percentual: percentualNum,
-        fillColor,
-        empresasTexto,
-      },
-    };
-  });
+      const percentualNum = totalCnpjsRota > 0 ? Number(((cnpjsCount / totalCnpjsRota) * 100).toFixed(1)) : 0;
+      const empresasArr = Array.from(bkt.empresas);
+      const empresasTexto =
+        empresasArr.length === 0
+          ? "Nenhum CNPJ processado"
+          : empresasArr.length <= 4
+            ? empresasArr.join(", ")
+            : `${empresasArr.slice(0, 4).join(", ")} +${empresasArr.length - 4}`;
+
+      return {
+        type: "Feature",
+        id: bkt.idx,
+        geometry: bkt.ob.geometry,
+        properties: {
+          bairroNome: bkt.ob.name,
+          cnpjsCount,
+          finalizados: cnpjsCount,
+          percentual: percentualNum,
+          fillColor,
+          empresasTexto,
+        },
+      };
+    })
+    .filter(Boolean);
 
   return {
     totalCnpjsRota,
@@ -421,7 +431,7 @@ function clipRingLinearHalfPlane(ring, a, b, c) {
 
 function buildUrbanEnvelopeFromNodes(nodes) {
   if (!Array.isArray(nodes) || !nodes.length) return null;
-  const rKm = nodes.length <= 3 ? 2.1 : 1.25;
+  const rKm = nodes.length <= 3 ? 1.4 : nodes.length <= 7 ? 0.85 : 0.62;
   const cloud = [];
   for (const s of nodes) {
     const latDeg = rKm / 111.32;
@@ -440,6 +450,20 @@ function buildVoronoiCellFromSites(envelopeGeom, site, allSites) {
   if (!envelopeGeom?.coordinates || !site) return null;
   let ring = envelopeGeom.coordinates[0];
   if (!ring || ring.length < 4) return null;
+
+  // Limita o alcance radial de cada bairro periférico para não vazar sobre áreas rurais/pastagens
+  const maxKm = allSites.length >= 12 ? 1.95 : 2.6;
+  const latDeg = maxKm / 111.32;
+  const cosLat = Math.max(0.25, Math.cos((site.lat * Math.PI) / 180));
+  const lngDeg = maxKm / (111.32 * cosLat);
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const nx = Math.cos(a) / lngDeg;
+    const ny = Math.sin(a) / latDeg;
+    const c = nx * site.lng + ny * site.lat + 1.0;
+    ring = clipRingLinearHalfPlane(ring, nx, ny, c);
+    if (ring.length < 4) return null;
+  }
 
   for (const other of allSites) {
     if (other === site) continue;

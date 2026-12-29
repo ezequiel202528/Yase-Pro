@@ -81,6 +81,8 @@ const state = {
   mapClickBound: false,
   enderecosAtivos: false,
   todosEnderecosVendas: null,
+  cityBairrosCache: {},
+  cityBairrosLoading: new Set(),
   rotas: [],
   selectedRotaId: null,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
@@ -211,10 +213,10 @@ function normGeoSlug(v) {
 
 function getElectoralTierColor(ratio, score) {
   if (!score || score <= 0) return null; // Sem preenchimento quando não vendido
-  if (ratio >= 0.78) return "#1e2c8a";   // Azul marinho eleitoral intenso (líder)
-  if (ratio >= 0.5) return "#3b55b5";    // Azul eleitoral forte
-  if (ratio >= 0.25) return "#7e8cc9";   // Azul intermediário
-  return "#c5cde8";                      // Azul claro gelo (menos vendido)
+  if (ratio >= 0.75) return "#1e3a8a";   // Azul eleitoral intenso (líder - Mapa 1)
+  if (ratio >= 0.45) return "#2563eb";   // Azul eleitoral forte (Mapa 1)
+  if (ratio >= 0.22) return "#60a5fa";   // Azul intermediário
+  return "#93c5fd";                      // Azul claro (menos vendido)
 }
 
 function getRotasStorageKey() {
@@ -557,6 +559,223 @@ function buildVoronoiCellGeometry(cityGeometry, site, allSites) {
   if (!clippedPolys.length) return null;
   if (clippedPolys.length === 1) return { type: "Polygon", coordinates: clippedPolys[0] };
   return { type: "MultiPolygon", coordinates: clippedPolys };
+}
+
+function pointInRing(lng, lat, ring) {
+  if (!Array.isArray(ring) || ring.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0];
+    const yi = ring[i][1];
+    const xj = ring[j][0];
+    const yj = ring[j][1];
+    const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi + 1e-15) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInGeometry(lng, lat, geometry) {
+  if (!geometry?.coordinates || !Number.isFinite(lng) || !Number.isFinite(lat)) return false;
+  if (geometry.type === "Polygon") {
+    if (!pointInRing(lng, lat, geometry.coordinates[0])) return false;
+    for (let h = 1; h < geometry.coordinates.length; h += 1) {
+      if (pointInRing(lng, lat, geometry.coordinates[h])) return false;
+    }
+    return true;
+  }
+  if (geometry.type === "MultiPolygon") {
+    for (const poly of geometry.coordinates) {
+      if (!pointInRing(lng, lat, poly[0])) continue;
+      let inHole = false;
+      for (let h = 1; h < poly.length; h += 1) {
+        if (pointInRing(lng, lat, poly[h])) {
+          inHole = true;
+          break;
+        }
+      }
+      if (!inHole) return true;
+    }
+  }
+  return false;
+}
+
+function stitchOverpassWays(wayGeoms) {
+  const segments = (wayGeoms || [])
+    .map((g) => (Array.isArray(g) ? g.map((pt) => [Number(pt.lon), Number(pt.lat)]) : []))
+    .filter((seg) => seg.length >= 2);
+  if (!segments.length) return [];
+
+  const samePt = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5;
+  const closedRings = [];
+  const remaining = segments.slice();
+
+  while (remaining.length) {
+    let ring = remaining.shift().slice();
+    let changed = true;
+    while (changed && !samePt(ring[0], ring[ring.length - 1])) {
+      changed = false;
+      const tail = ring[ring.length - 1];
+      const head = ring[0];
+      for (let i = 0; i < remaining.length; i += 1) {
+        const seg = remaining[i];
+        const sStart = seg[0];
+        const sEnd = seg[seg.length - 1];
+        if (samePt(tail, sStart)) {
+          ring = ring.concat(seg.slice(1));
+          remaining.splice(i, 1);
+          changed = true;
+          break;
+        }
+        if (samePt(tail, sEnd)) {
+          ring = ring.concat(seg.slice(0, -1).reverse());
+          remaining.splice(i, 1);
+          changed = true;
+          break;
+        }
+        if (samePt(head, sEnd)) {
+          ring = seg.slice(0, -1).concat(ring);
+          remaining.splice(i, 1);
+          changed = true;
+          break;
+        }
+        if (samePt(head, sStart)) {
+          ring = seg.slice(1).reverse().concat(ring);
+          remaining.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (ring.length >= 4) {
+      if (!samePt(ring[0], ring[ring.length - 1])) {
+        ring.push([ring[0][0], ring[0][1]]);
+      }
+      closedRings.push(ring);
+    }
+  }
+  return closedRings;
+}
+
+function parseOverpassBairrosJson(json) {
+  const elements = Array.isArray(json?.elements) ? json.elements : [];
+  const byNameMap = new Map();
+
+  for (const el of elements) {
+    const name = String(el?.tags?.name || "").trim();
+    if (!name) continue;
+    const slug = normGeoSlug(name);
+    if (!slug) continue;
+
+    let geometry = null;
+    if (el.type === "way" && Array.isArray(el.geometry) && el.geometry.length >= 4) {
+      const ring = el.geometry.map((pt) => [Number(pt.lon), Number(pt.lat)]);
+      if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) {
+        ring.push([ring[0][0], ring[0][1]]);
+      }
+      if (ring.length >= 4) geometry = { type: "Polygon", coordinates: [ring] };
+    } else if (el.type === "relation" && Array.isArray(el.members)) {
+      const outerGeoms = el.members
+        .filter((m) => m.type === "way" && (!m.role || m.role === "outer") && Array.isArray(m.geometry))
+        .map((m) => m.geometry);
+      const outerRings = stitchOverpassWays(outerGeoms);
+      if (outerRings.length === 1) {
+        geometry = { type: "Polygon", coordinates: [outerRings[0]] };
+      } else if (outerRings.length > 1) {
+        geometry = { type: "MultiPolygon", coordinates: outerRings.map((r) => [r]) };
+      }
+    }
+
+    if (!geometry) continue;
+    const bbox = getGeometryBbox(geometry);
+    if (!bbox) continue;
+    // Ignora polígonos gigantes (ex: limite do município/estado inteiro com > 0.32 graus)
+    if (bbox.maxX - bbox.minX > 0.32 || bbox.maxY - bbox.minY > 0.32) continue;
+
+    // Se houver duplicata do mesmo bairro, prefere relation/polígono mais completo
+    const prev = byNameMap.get(slug);
+    if (!prev || el.type === "relation") {
+      byNameMap.set(slug, { name, slug, geometry, bbox });
+    }
+  }
+
+  return Array.from(byNameMap.values());
+}
+
+async function carregarBairrosReaisCidade(cityKey, sitesArr, metaBbox) {
+  if (!cityKey || state.cityBairrosCache[cityKey] || state.cityBairrosLoading.has(cityKey)) return;
+  state.cityBairrosLoading.add(cityKey);
+
+  try {
+    const idbKey = `bairros_v1_${cityKey}`;
+    const cached = await readGeoIdb(idbKey);
+    if (Array.isArray(cached) && cached.length) {
+      state.cityBairrosCache[cityKey] = cached;
+      renderizarMapaEleitoral();
+      return;
+    }
+
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    for (const s of sitesArr || []) {
+      if (s.lat < minLat) minLat = s.lat;
+      if (s.lat > maxLat) maxLat = s.lat;
+      if (s.lng < minLng) minLng = s.lng;
+      if (s.lng > maxLng) maxLng = s.lng;
+    }
+    if (!Number.isFinite(minLat) && metaBbox) {
+      minLat = metaBbox.minY;
+      maxLat = metaBbox.maxY;
+      minLng = metaBbox.minX;
+      maxLng = metaBbox.maxX;
+    }
+    if (!Number.isFinite(minLat)) return;
+
+    const pad = 0.045;
+    const south = (minLat - pad).toFixed(5);
+    const north = (maxLat + pad).toFixed(5);
+    const west = (minLng - pad).toFixed(5);
+    const east = (maxLng + pad).toFixed(5);
+
+    const overpassQuery = `[out:json][timeout:18];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+
+    const endpoints = [
+      "https://overpass-api.de/api/interpreter",
+      "https://overpass.kumi.systems/api/interpreter",
+    ];
+
+    let bairrosPolys = null;
+    for (const ep of endpoints) {
+      try {
+        const res = await fetch(ep, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const parsed = parseOverpassBairrosJson(json);
+        if (parsed.length > 0) {
+          bairrosPolys = parsed;
+          break;
+        }
+      } catch {
+        // tenta próximo espelho
+      }
+    }
+
+    if (bairrosPolys && bairrosPolys.length) {
+      state.cityBairrosCache[cityKey] = bairrosPolys;
+      writeGeoIdb(idbKey, bairrosPolys);
+      renderizarMapaEleitoral();
+    } else {
+      state.cityBairrosCache[cityKey] = [];
+    }
+  } finally {
+    state.cityBairrosLoading.delete(cityKey);
+  }
 }
 
 function openGeoIdb() {
@@ -1031,24 +1250,24 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 1) Mosaico Voronoi dos Bairros/Regiões da Cidade (estilo mapa das eleições sem vermelho)
+  // 1) Polígonos dos Bairros da Cidade (estilo Mapa 1: azul translúcido com ruas e avenidas visíveis)
   if (!state.map.getLayer("cobertura-city-sectors-fill")) {
     state.map.addLayer({
       id: "cobertura-city-sectors-fill",
       type: "fill",
       source: "cobertura-city-sectors",
       paint: {
-        "fill-color": ["coalesce", ["get", "fillColor"], "#c5cde8"],
+        "fill-color": ["coalesce", ["get", "fillColor"], "#60a5fa"],
         "fill-opacity": [
           "interpolate",
           ["linear"],
           ["zoom"],
           5.5,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.88, 0.76],
-          10.5,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.62, 0.48],
-          13.5,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.46, 0.34],
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.78, 0.65],
+          11,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.68, 0.56],
+          14,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.6, 0.48],
         ],
       },
     });
@@ -1062,15 +1281,20 @@ function configurarCamadasMapaEleitoral() {
           "case",
           ["boolean", ["feature-state", "hover"], false],
           "#ffffff",
-          "#0f172a",
+          "#1e3a8a",
         ],
         "line-width": [
           "case",
           ["boolean", ["feature-state", "hover"], false],
-          2.2,
+          2.0,
           0.95,
         ],
-        "line-opacity": 0.92,
+        "line-opacity": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          0.98,
+          0.45,
+        ],
       },
     });
 
@@ -1091,20 +1315,6 @@ function configurarCamadasMapaEleitoral() {
         state.map.setFeatureState({ source: "cobertura-city-sectors", id: state.hoveredSectorId }, { hover: false });
         state.hoveredSectorId = null;
       }
-    });
-  }
-
-  // Contorno branco externo das cidades atendidas (igual contorno branco do mapa eleitoral)
-  if (!state.map.getLayer("cobertura-city-outlines-line")) {
-    state.map.addLayer({
-      id: "cobertura-city-outlines-line",
-      type: "line",
-      source: "cobertura-city-outlines",
-      paint: {
-        "line-color": "#f8fafc",
-        "line-width": 1.85,
-        "line-opacity": 0.95,
-      },
     });
   }
 
@@ -1281,47 +1491,23 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 6) Marcadores discretos (estilo Maringá/Londrina/Curitiba da foto) + nomes dos bairros (sem duplicar labels)
-  if (!state.map.getLayer("cobertura-2d-hotspots")) {
-    state.map.addLayer({
-      id: "cobertura-2d-hotspots",
-      type: "circle",
-      source: "cobertura-points",
-      minzoom: 9,
-      paint: {
-        "circle-radius": 3.2,
-        "circle-color": "#020617",
-        "circle-opacity": 0.95,
-        "circle-stroke-color": "#ffffff",
-        "circle-stroke-width": 1.3,
-      },
-    });
-
-    state.map.on("mouseenter", "cobertura-2d-hotspots", () => {
-      state.map.getCanvas().style.cursor = "pointer";
-    });
-    state.map.on("mouseleave", "cobertura-2d-hotspots", () => {
-      state.map.getCanvas().style.cursor = "";
-    });
-  }
-
+  // 6) Rótulos dos bairros sem bolinhas pretas (estilo limpo do Mapa 1)
   if (!state.map.getLayer("cobertura-bairro-labels")) {
     state.map.addLayer({
       id: "cobertura-bairro-labels",
       type: "symbol",
       source: "cobertura-points",
-      minzoom: 9.2,
+      minzoom: 11,
       layout: {
         "text-field": ["get", "bairro"],
         "text-size": 10.5,
-        "text-offset": [0.65, 0],
-        "text-anchor": "left",
+        "text-anchor": "center",
         "text-allow-overlap": false,
       },
       paint: {
         "text-color": "#ffffff",
-        "text-halo-color": "#020617",
-        "text-halo-width": 1.9,
+        "text-halo-color": "#0f172a",
+        "text-halo-width": 1.8,
       },
     });
   }
@@ -1357,7 +1543,6 @@ function configurarCamadasMapaEleitoral() {
     state.map.on("click", (e) => {
       const candidateLayers = [
         "enderecos-vendas-pins",
-        "cobertura-2d-hotspots",
         "cobertura-city-sectors-fill",
         "rota-circles-fill",
         "brazil-municipalities-fill",
@@ -1654,7 +1839,6 @@ function renderizarMapaEleitoral() {
   }
 
   const sectorFeatures = [];
-  const cityOutlineFeatures = [];
   const sectorLabelFeatures = [];
   let sectorFid = 1;
 
@@ -1662,16 +1846,105 @@ function renderizarMapaEleitoral() {
     const sitesArr = Array.from(cg.sites.values());
     if (!sitesArr.length) continue;
 
-    // Pontua cores internamente por cidade e recorta Voronoi apenas dentro da área urbana da cidade
+    // Carrega polígonos oficiais dos bairros no OpenStreetMap (estilo Mapa 1) com fallback para Voronoi urbano
+    if (!state.cityBairrosCache[cg.meta.key]) {
+      carregarBairrosReaisCidade(cg.meta.key, sitesArr, cg.meta.bbox);
+    }
+
+    const osmBairros = state.cityBairrosCache[cg.meta.key];
+    if (Array.isArray(osmBairros) && osmBairros.length > 0) {
+      const osmBuckets = new Map();
+      const osmBySlug = new Map(osmBairros.map((ob) => [ob.slug, ob]));
+      const unmatchedSites = [];
+
+      const addSiteToOsmBucket = (ob, site) => {
+        if (!osmBuckets.has(ob.slug)) {
+          osmBuckets.set(ob.slug, {
+            ob,
+            score: 0,
+            finalizados: 0,
+            empresas: new Set(),
+          });
+        }
+        const bkt = osmBuckets.get(ob.slug);
+        bkt.score += site.score;
+        bkt.finalizados += site.finalizados;
+        site.empresas.forEach((emp) => bkt.empresas.add(emp));
+      };
+
+      for (const site of sitesArr) {
+        let matchedOb = osmBySlug.get(site.bSlug) || null;
+        if (!matchedOb) {
+          matchedOb = osmBairros.find((ob) => pointInGeometry(site.lng, site.lat, ob.geometry)) || null;
+        }
+        if (matchedOb) {
+          addSiteToOsmBucket(matchedOb, site);
+        } else {
+          unmatchedSites.push(site);
+        }
+      }
+
+      const maxCityScore = Math.max(
+        1,
+        ...Array.from(osmBuckets.values()).map((b) => b.score),
+        ...unmatchedSites.map((s) => s.score),
+      );
+
+      for (const bkt of osmBuckets.values()) {
+        const fillColor = getElectoralTierColor(bkt.score / maxCityScore, bkt.score);
+        if (!fillColor) continue;
+        sectorFeatures.push({
+          type: "Feature",
+          id: sectorFid++,
+          geometry: bkt.ob.geometry,
+          properties: {
+            cidade: cg.meta.cidade,
+            uf: cg.meta.uf,
+            sector: bkt.ob.name,
+            fillColor,
+            score: bkt.score,
+            finalizados: bkt.finalizados,
+            empresasTexto: summarizeEmpresasSet(bkt.empresas),
+          },
+        });
+      }
+
+      // Se algum bairro não tinha polígono oficial cadastrado no OSM, usa célula urbana local
+      if (unmatchedSites.length > 0 && osmBuckets.size === 0) {
+        const urbanGeom = buildUrbanCityEnvelopeGeometry(unmatchedSites) || cg.meta.geom;
+        if (urbanGeom) {
+          for (const site of unmatchedSites) {
+            const cellGeom =
+              unmatchedSites.length === 1
+                ? urbanGeom
+                : buildVoronoiCellGeometry(urbanGeom, site, unmatchedSites);
+            if (!cellGeom) continue;
+            const fillColor = getElectoralTierColor(site.score / maxCityScore, site.score);
+            if (!fillColor) continue;
+            sectorFeatures.push({
+              type: "Feature",
+              id: sectorFid++,
+              geometry: cellGeom,
+              properties: {
+                cidade: cg.meta.cidade,
+                uf: cg.meta.uf,
+                sector: site.bairro,
+                fillColor,
+                score: site.score,
+                finalizados: site.finalizados,
+                empresasTexto: summarizeEmpresasSet(site.empresas),
+              },
+            });
+          }
+        }
+      }
+      continue;
+    }
+
+    // Fallback instantâneo enquanto Overpass baixa ou para cidades pequenas sem limites de bairro no OSM
     const maxCityScore = Math.max(1, ...sitesArr.map((s) => s.score));
     const urbanGeom = buildUrbanCityEnvelopeGeometry(sitesArr) || cg.meta.geom;
     if (!urbanGeom) continue;
-
-    cityOutlineFeatures.push({
-      type: "Feature",
-      geometry: urbanGeom,
-      properties: { cidade: cg.meta.cidade, uf: cg.meta.uf },
-    });
 
     for (const site of sitesArr) {
       const cellGeom =
@@ -1697,25 +1970,12 @@ function renderizarMapaEleitoral() {
           empresasTexto: summarizeEmpresasSet(site.empresas),
         },
       });
-
-      const sCenter = getPolygonCenter(cellGeom);
-      if (sCenter) {
-        sectorLabelFeatures.push({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: sCenter },
-          properties: { sector: site.bairro },
-        });
-      }
     }
   }
 
   state.map.getSource("cobertura-city-sectors")?.setData({
     type: "FeatureCollection",
     features: sectorFeatures,
-  });
-  state.map.getSource("cobertura-city-outlines")?.setData({
-    type: "FeatureCollection",
-    features: cityOutlineFeatures,
   });
   state.map.getSource("cobertura-sector-labels")?.setData({
     type: "FeatureCollection",

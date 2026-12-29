@@ -71,14 +71,52 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
   return true;
 }
 
+export const MIN_ATTENDANCES_FOR_BLUE = 30;
+export const DEFAULT_COVERAGE_WINDOW_MONTHS = 12;
+
+/**
+ * Filtra atendimentos ativos respeitando exclusão de clientes inativos e janela móvel de meses
+ * (padrão 12 meses para acompanhar renovação anual; months <= 0 mantém todo o histórico).
+ */
+export function filterRecordsForCoverageWindow(records, { months = DEFAULT_COVERAGE_WINDOW_MONTHS, now = new Date() } = {}) {
+  const list = Array.isArray(records) ? records : [];
+  const winMonths = Number(months || 0);
+  let cutoffMs = null;
+
+  if (winMonths > 0) {
+    const refDate = now instanceof Date && !Number.isNaN(now.getTime()) ? new Date(now.getTime()) : new Date();
+    refDate.setMonth(refDate.getMonth() - winMonths);
+    cutoffMs = refDate.getTime();
+  }
+
+  return list.filter((rec) => {
+    if (!rec || rec.cliente_ativo === false) return false;
+    if (cutoffMs == null) return true;
+
+    const rawDate =
+      rec.data_referencia ||
+      rec.data_conclusao ||
+      rec.data_conclusao_oficina ||
+      rec.created_at ||
+      rec.updated_at ||
+      null;
+    if (!rawDate) return true;
+
+    const parsedMs = Date.parse(String(rawDate));
+    if (!Number.isFinite(parsedMs)) return true;
+    return parsedMs >= cutoffMs;
+  });
+}
+
 /**
  * Escala coroplética fixa (polígonos oficiais preenchidos):
- * - 0 pedidos (não atendido): Vermelho suave (#dc2626, fillOpacity 0.55)
- * - > 0 pedidos (atendido):   Azul graduado por volume (fillOpacity 0.55 a 0.65 para preservar leitura de ruas)
+ * - < minBlueThreshold (padrão 0 a 29 atendimentos): Vermelho (#dc2626, fillOpacity 0.55) alertando cobertura abaixo da meta
+ * - >= minBlueThreshold (a partir de 30 atendimentos): Azul graduado por volume (fillOpacity 0.55 a 0.65)
  */
-export function getChoroplethStyleForVolume(count, maxCount) {
+export function getChoroplethStyleForVolume(count, maxCount, minBlueThreshold = MIN_ATTENDANCES_FOR_BLUE) {
   const qtd = Number(count || 0);
-  if (qtd <= 0 || !Number.isFinite(qtd)) {
+  const minMeta = Math.max(1, Number(minBlueThreshold || MIN_ATTENDANCES_FOR_BLUE));
+  if (qtd < minMeta || !Number.isFinite(qtd)) {
     return {
       fillColor: "#dc2626",
       fillOpacity: 0.55,
@@ -86,7 +124,7 @@ export function getChoroplethStyleForVolume(count, maxCount) {
     };
   }
 
-  const maxVal = Math.max(1, Number(maxCount || 1));
+  const maxVal = Math.max(minMeta, Number(maxCount || minMeta));
   const ratio = Math.min(1, qtd / maxVal);
 
   if (ratio >= 0.8) return { fillColor: "#1e3a8a", fillOpacity: 0.65, strokeColor: "rgba(255, 255, 255, 0.72)" };
@@ -96,23 +134,31 @@ export function getChoroplethStyleForVolume(count, maxCount) {
   return { fillColor: "#93c5fd", fillOpacity: 0.55, strokeColor: "rgba(255, 255, 255, 0.72)" };
 }
 
-export function getElectoralHeatmapColor(count, maxCount) {
-  return getChoroplethStyleForVolume(count, maxCount).fillColor;
+export function getElectoralHeatmapColor(count, maxCount, minBlueThreshold = MIN_ATTENDANCES_FOR_BLUE) {
+  return getChoroplethStyleForVolume(count, maxCount, minBlueThreshold).fillColor;
 }
 
-export function getGreenHeatmapColor(count, maxCount) {
-  return getElectoralHeatmapColor(count, maxCount);
+export function getGreenHeatmapColor(count, maxCount, minBlueThreshold = MIN_ATTENDANCES_FOR_BLUE) {
+  return getElectoralHeatmapColor(count, maxCount, minBlueThreshold);
 }
 
 /**
- * Gera faixas reais dinâmicas para a legenda coroplética azul + vermelho com base no máximo atual.
+ * Gera faixas reais dinâmicas para a legenda coroplética azul + vermelho com base no máximo atual e meta mínima.
  */
-export function buildGreenLegendModel(maxCount, totalCnpjs, bairrosComVenda, rotaAtiva) {
+export function buildGreenLegendModel(
+  maxCount,
+  totalCnpjs,
+  bairrosComVenda,
+  rotaAtiva,
+  minBlueThreshold = MIN_ATTENDANCES_FOR_BLUE,
+) {
   const maxVal = Math.max(0, Number(maxCount || 0));
-  const tLider = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.8)) : 0;
-  const tForte = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.6)) : 0;
-  const tMedio = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.4)) : 0;
-  const tBaixo = maxVal > 0 ? Math.max(1, Math.ceil(maxVal * 0.2)) : 0;
+  const minMeta = Math.max(1, Number(minBlueThreshold || MIN_ATTENDANCES_FOR_BLUE));
+  const hasBlue = maxVal >= minMeta;
+  const tLider = hasBlue ? Math.max(minMeta, Math.ceil(maxVal * 0.8)) : 0;
+  const tForte = hasBlue ? Math.max(minMeta, Math.ceil(maxVal * 0.6)) : 0;
+  const tMedio = hasBlue ? Math.max(minMeta, Math.ceil(maxVal * 0.4)) : 0;
+  const tBaixo = hasBlue ? Math.max(minMeta, Math.ceil(maxVal * 0.2)) : 0;
 
   return {
     titulo: rotaAtiva
@@ -122,13 +168,14 @@ export function buildGreenLegendModel(maxCount, totalCnpjs, bairrosComVenda, rot
     totalCnpjs: Number(totalCnpjs || 0),
     bairrosComVenda: Number(bairrosComVenda || 0),
     maxCount: maxVal,
+    minBlueThreshold: minMeta,
     faixas: {
-      lider: maxVal > 0 ? `${tLider} – ${maxVal}` : "—",
-      forte: maxVal > tForte ? `${tForte} – ${Math.max(tForte, tLider - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
-      medio: maxVal > tMedio ? `${tMedio} – ${Math.max(tMedio, tForte - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
-      baixo: maxVal > tBaixo ? `${tBaixo} – ${Math.max(tBaixo, tMedio - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
-      menor: maxVal > 0 ? `1 – ${Math.max(1, tBaixo - 1)}` : "—",
-      semVenda: "0",
+      lider: hasBlue ? `${tLider} – ${maxVal}` : "—",
+      forte: hasBlue && maxVal > tForte ? `${tForte} – ${Math.max(tForte, tLider - 1)}` : hasBlue ? `${maxVal}` : "—",
+      medio: hasBlue && maxVal > tMedio ? `${tMedio} – ${Math.max(tMedio, tForte - 1)}` : hasBlue ? `${maxVal}` : "—",
+      baixo: hasBlue && maxVal > tBaixo ? `${tBaixo} – ${Math.max(tBaixo, tMedio - 1)}` : hasBlue ? `${maxVal}` : "—",
+      menor: hasBlue ? `${minMeta} – ${Math.max(minMeta, tBaixo - 1)}` : "—",
+      semVenda: `0 – ${Math.max(0, minMeta - 1)}`,
     },
   };
 }
@@ -282,11 +329,18 @@ export function clipOfficialBairrosToUrbanPerimeter(bairros, urbanPerimeterGeom,
  * Cruza exclusivamente CNPJs reais e idempotentes da cidade ativa contra os polígonos oficiais de bairros.
  * Nunca cria polígonos sintéticos quando não existe malha oficial.
  */
-export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais }) {
+export function aggregateCnpjsForRotaAtiva({
+  records,
+  rotaAtiva,
+  bairrosOficiais,
+  minBlueThreshold = MIN_ATTENDANCES_FOR_BLUE,
+}) {
+  const minMeta = Math.max(1, Number(minBlueThreshold || MIN_ATTENDANCES_FOR_BLUE));
   if (!rotaAtiva) {
     return {
       totalCnpjsRota: 0,
       bairrosComVenda: 0,
+      bairrosNaMeta: 0,
       maxCnpjsBairro: 0,
       uniqueRecords: [],
       features: [],
@@ -331,6 +385,7 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
     return {
       totalCnpjsRota,
       bairrosComVenda: 0,
+      bairrosNaMeta: 0,
       maxCnpjsBairro: 0,
       uniqueRecords,
       features: [],
@@ -393,15 +448,17 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
 
   let maxCnpjsBairro = 0;
   let bairrosComVenda = 0;
+  let bairrosNaMeta = 0;
   for (const bkt of buckets) {
     const qtd = bkt.cnpjSet.size;
     if (qtd > 0) bairrosComVenda += 1;
+    if (qtd >= minMeta) bairrosNaMeta += 1;
     if (qtd > maxCnpjsBairro) maxCnpjsBairro = qtd;
   }
 
   const features = buckets.map((bkt) => {
     const cnpjsCount = bkt.cnpjSet.size;
-    const style = getChoroplethStyleForVolume(cnpjsCount, maxCnpjsBairro);
+    const style = getChoroplethStyleForVolume(cnpjsCount, maxCnpjsBairro, minMeta);
     const percentualNum = totalCnpjsRota > 0 ? Number(((cnpjsCount / totalCnpjsRota) * 100).toFixed(1)) : 0;
     const empresasArr = Array.from(bkt.empresas);
     const empresasTexto =
@@ -419,6 +476,8 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
         bairroNome: bkt.ob.name,
         cnpjsCount,
         finalizados: cnpjsCount,
+        atingiuMeta: cnpjsCount >= minMeta,
+        metaMinima: minMeta,
         percentual: percentualNum,
         fillColor: style.fillColor,
         fillOpacity: style.fillOpacity,
@@ -431,6 +490,7 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
   return {
     totalCnpjsRota,
     bairrosComVenda,
+    bairrosNaMeta,
     maxCnpjsBairro,
     uniqueRecords,
     features,

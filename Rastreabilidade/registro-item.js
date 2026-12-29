@@ -313,6 +313,36 @@ async function registrarItem() {
                     .eq('empresa_id', empresaIdLogada);
                 if (erroAtualizacaoCarga) throw erroAtualizacaoCarga;
 
+                // Notifica o painel de Cobertura de Vendas em tempo real que esta carga foi finalizada
+                try {
+                    const chCob = _supabase.channel(`cobertura:${empresaIdLogada}`, {
+                        config: { broadcast: { self: true } },
+                    });
+                    chCob.subscribe((status) => {
+                        if (status === "SUBSCRIBED") {
+                            chCob.send({
+                                type: "broadcast",
+                                event: "carga_finalizada",
+                                payload: {
+                                    cargaId: activeCargaId,
+                                    cliente: cargaAtual.cliente || "",
+                                    cnpj: cargaAtual.cliente_cnpj || "",
+                                    bairro: cargaAtual.bairro || "",
+                                    cidade: cargaAtual.cidade || "",
+                                    uf: cargaAtual.uf || "",
+                                    latitude: cargaAtual.latitude ?? null,
+                                    longitude: cargaAtual.longitude ?? null,
+                                    timestamp: new Date().toISOString(),
+                                },
+                            }).finally(() => {
+                                setTimeout(() => _supabase.removeChannel(chCob), 1500);
+                            });
+                        }
+                    });
+                } catch {
+                    // broadcast é melhor esforço para não travar a finalização do item
+                }
+
                 console.log("🎉 Meta de 100% atingida! Carga marcada como concluída no banco.");
             }
         }

@@ -1826,19 +1826,40 @@
             updateData.data_conclusao_oficina = new Date().toISOString();
           }
 
-          const { error } = await sb
+          const { data: cargaAtualizada, error } = await sb
             .from("cargas_demandas")
             .update(updateData)
             .eq("id", id)
-            .eq("empresa_id", empresaIdLogada);
+            .eq("empresa_id", empresaIdLogada)
+            .select("id, cliente, cliente_cnpj, bairro, cidade, uf, latitude, longitude, status_geo")
+            .maybeSingle();
           if (error) throw error;
 
-          if ((novoStatus === "concluido" || novoStatus === "concluído") && _canalBroadcastCobertura) {
-            _canalBroadcastCobertura.send({
-              type: "broadcast",
-              event: "carga_finalizada",
-              payload: { cargaId: id, timestamp: new Date().toISOString() },
-            });
+          if (novoStatus === "concluido" || novoStatus === "concluído") {
+            const cnpjDigits = String(cargaAtualizada?.cliente_cnpj || "").replace(/\D/g, "");
+            if (
+              cnpjDigits.length === 14 &&
+              (cargaAtualizada?.status_geo !== "MAPEADO" || cargaAtualizada?.latitude == null || !cargaAtualizada?.bairro)
+            ) {
+              reprocessarGeoCarga(id, cnpjDigits, null, { silentOk: true });
+            }
+            if (_canalBroadcastCobertura) {
+              _canalBroadcastCobertura.send({
+                type: "broadcast",
+                event: "carga_finalizada",
+                payload: {
+                  cargaId: id,
+                  cliente: cargaAtualizada?.cliente || "",
+                  cnpj: cargaAtualizada?.cliente_cnpj || "",
+                  bairro: cargaAtualizada?.bairro || "",
+                  cidade: cargaAtualizada?.cidade || "",
+                  uf: cargaAtualizada?.uf || "",
+                  latitude: cargaAtualizada?.latitude ?? null,
+                  longitude: cargaAtualizada?.longitude ?? null,
+                  timestamp: new Date().toISOString(),
+                },
+              });
+            }
           }
 
           mostrarToast("Status atualizado com sucesso!");
@@ -2812,12 +2833,28 @@
             cargaIdDestino = resNovaCarga.data.id;
             notaFiscalDestino = resNovaCarga.data.nota_fiscal || nfInput;
 
-            if (statusInicial === "concluido" && _canalBroadcastCobertura) {
-              _canalBroadcastCobertura.send({
-                type: "broadcast",
-                event: "carga_finalizada",
-                payload: { cargaId: cargaIdDestino, cliente: clienteNome, cnpj: clienteMatch?.cpf_cnpj || "" },
-              });
+            if (statusInicial === "concluido") {
+              const avulsoCnpjDigits = String(clienteMatch?.cpf_cnpj || "").replace(/\D/g, "");
+              if (avulsoCnpjDigits.length === 14 && (clienteMatch?.latitude == null || !clienteMatch?.bairro)) {
+                reprocessarGeoCarga(cargaIdDestino, avulsoCnpjDigits, null, { silentOk: true });
+              }
+              if (_canalBroadcastCobertura) {
+                _canalBroadcastCobertura.send({
+                  type: "broadcast",
+                  event: "carga_finalizada",
+                  payload: {
+                    cargaId: cargaIdDestino,
+                    cliente: clienteNome,
+                    cnpj: clienteMatch?.cpf_cnpj || "",
+                    bairro: clienteMatch?.bairro || "",
+                    cidade: clienteMatch?.cidade || "",
+                    uf: clienteMatch?.uf || "",
+                    latitude: clienteMatch?.latitude ?? null,
+                    longitude: clienteMatch?.longitude ?? null,
+                    timestamp: new Date().toISOString(),
+                  },
+                });
+              }
             }
           }
 

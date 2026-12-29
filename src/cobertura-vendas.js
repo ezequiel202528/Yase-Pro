@@ -4,6 +4,7 @@ import {
   buildConcaveUrbanContourFromPoints,
   buildGreenLegendModel,
   buildUrbanBairroCellsFromOsmNodes,
+  buildUrbanFallbackPolygon,
   detectTopServedCitiesFromRecords,
   formatCnpjDigits,
   getGeometryBbox,
@@ -440,7 +441,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v8_${code}`;
+    const idbKey = `bairros_osm_v9_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -491,7 +492,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:20];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street|tertiary|secondary|unclassified"](${south},${west},${north},${east}););out center;`;
+    const overpassQuery = `[out:json][timeout:20];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street|tertiary|secondary|primary|unclassified"](${south},${west},${north},${east}););out center;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -532,17 +533,29 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
             (r) => r?.geojson && (r.geojson.type === "Polygon" || r.geojson.type === "MultiPolygon"),
           );
           const poly = rowComPoly?.geojson;
-          if (poly) {
-            parsed.contour = poly;
-          }
           const refRow = rowComPoly || nomRows?.[0];
           if (!cityObj.center && refRow?.lat && refRow?.lon) {
             cityObj.center = { lat: Number(refRow.lat), lng: Number(refRow.lon) };
+          }
+          if (poly) {
+            const bb = getGeometryBbox(poly);
+            const spanLng = bb ? bb.maxX - bb.minX : 0;
+            const spanLat = bb ? bb.maxY - bb.minY : 0;
+            // Evita polígono administrativo rural gigante (fazendas); usa perímetro urbano compacto quando passar de ~15 km
+            if (bb && (spanLng > 0.14 || spanLat > 0.14)) {
+              const centerRef = cityObj.center || { lat: bb.cy, lng: bb.cx };
+              parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.032);
+            } else {
+              parsed.contour = poly;
+            }
           }
         }
       } catch {
         // fallback silencioso
       }
+    }
+    if (!parsed.contour && cityObj?.center) {
+      parsed.contour = buildUrbanFallbackPolygon(cityObj.center.lat, cityObj.center.lng, 0.032);
     }
 
     if (parsed.cells.length > 0 || parsed.contour) {
@@ -575,11 +588,14 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
 async function carregarRegistrosReaisEmpresa() {
   if (!state.sb || !state.empresaId) {
     state.registrosReaisEmpresa = [];
+    state.cargasFinalizadasCompletas = [];
     return [];
   }
 
-  const registrosBrutos = [];
-  const paginarTabela = async (tableName, cols, isCargas = false) => {
+  const cargasRows = [];
+  const clientesRows = [];
+
+  const paginarTabela = async (tableName, cols, destino, isCargas = false) => {
     const pageSize = 1000;
     let offset = 0;
     while (true) {
@@ -596,47 +612,80 @@ async function carregarRegistrosReaisEmpresa() {
       const { data, error } = await query;
       if (error) break;
       const rows = data || [];
-      for (const r of rows) {
-        if (isCargas) {
-          registrosBrutos.push({
-            id: r.id,
-            cnpj: r.cliente_cnpj,
-            cliente: r.cliente,
-            endereco: String(r.endereco_fiscal || "").trim(),
-            bairro: r.bairro,
-            cidade: r.cidade,
-            uf: r.uf || state.fiscal?.uf || "",
-            latitude: r.latitude,
-            longitude: r.longitude,
-          });
-        } else if (r.ativo !== false) {
-          const endCli = String(r.endereco || [r.logradouro, r.numero].filter(Boolean).join(", ") || "").trim();
-          registrosBrutos.push({
-            id: r.id,
-            cnpj: r.cpf_cnpj,
-            cliente: r.nome_fantasia || r.razao_social,
-            endereco: endCli,
-            bairro: r.bairro,
-            cidade: r.cidade,
-            uf: r.uf || state.fiscal?.uf || "",
-            latitude: r.latitude,
-            longitude: r.longitude,
-          });
-        }
-      }
-      if (rows.length < pageSize || registrosBrutos.length >= 15000) break;
+      destino.push(...rows);
+      if (rows.length < pageSize || destino.length >= 15000) break;
       offset += pageSize;
     }
   };
 
   await Promise.all([
-    paginarTabela("cargas_demandas", "id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status", true),
-    paginarTabela("clientes", "id, razao_social, nome_fantasia, cpf_cnpj, endereco, logradouro, numero, bairro, cidade, uf, latitude, longitude, ativo", false),
+    paginarTabela(
+      "cargas_demandas",
+      "id, cliente_id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status, data_conclusao_oficina",
+      cargasRows,
+      true,
+    ),
+    paginarTabela(
+      "clientes",
+      "id, razao_social, nome_fantasia, cpf_cnpj, endereco, logradouro, numero, bairro, cidade, uf, latitude, longitude, ativo",
+      clientesRows,
+      false,
+    ),
   ]);
 
-  // Enriquece com eventuais registros já retornados pela RPC (se algum CNPJ ainda não estiver em clientes)
+  // Índices de clientes usados exclusivamente para enriquecer cargas finalizadas sem endereço/CNPJ completo
+  const clientesById = new Map();
+  const clientesByCnpj = new Map();
+  const clientesByNome = new Map();
+  for (const cli of clientesRows) {
+    if (cli.ativo === false) continue;
+    if (cli.id) clientesById.set(String(cli.id), cli);
+    const cliCnpj = sanitizeCnpjDigits(cli.cpf_cnpj);
+    if (cliCnpj.length === 14 && !clientesByCnpj.has(cliCnpj)) {
+      clientesByCnpj.set(cliCnpj, cli);
+    }
+    for (const nomeCand of [cli.nome_fantasia, cli.razao_social]) {
+      const slug = normalizarTextoBasico(nomeCand);
+      if (slug && !clientesByNome.has(slug)) clientesByNome.set(slug, cli);
+    }
+  }
+
+  // O mapa de calor é alimentado exclusivamente por pedidos/cargas finalizadas, enriquecidos pelo cadastro do cliente
+  const registrosBrutos = [];
+  const seenCargaIds = new Set();
+  for (const r of cargasRows) {
+    const rawCnpj = sanitizeCnpjDigits(r.cliente_cnpj);
+    const nomeSlug = normalizarTextoBasico(r.cliente);
+    const cliMatch =
+      (r.cliente_id && clientesById.get(String(r.cliente_id))) ||
+      (rawCnpj.length === 14 && clientesByCnpj.get(rawCnpj)) ||
+      (nomeSlug && clientesByNome.get(nomeSlug)) ||
+      null;
+
+    const endCli = cliMatch
+      ? String(cliMatch.endereco || [cliMatch.logradouro, cliMatch.numero].filter(Boolean).join(", ") || "").trim()
+      : "";
+    const cnpjFinal = r.cliente_cnpj || cliMatch?.cpf_cnpj || "";
+    const reg = {
+      id: r.id,
+      cnpj: cnpjFinal,
+      cliente: r.cliente || cliMatch?.nome_fantasia || cliMatch?.razao_social || "Cliente",
+      endereco: String(r.endereco_fiscal || endCli || "").trim(),
+      bairro: r.bairro || cliMatch?.bairro || "",
+      cidade: r.cidade || cliMatch?.cidade || "",
+      uf: r.uf || cliMatch?.uf || state.fiscal?.uf || "",
+      latitude: r.latitude ?? cliMatch?.latitude ?? null,
+      longitude: r.longitude ?? cliMatch?.longitude ?? null,
+      data_conclusao: r.data_conclusao_oficina || null,
+    };
+    if (r.id) seenCargaIds.add(String(r.id));
+    registrosBrutos.push(reg);
+  }
+
+  // Complementa com cargas finalizadas vindas da RPC caso alguma não tenha sido retornada na paginação
   for (const c of state.cargasFinalizadas || []) {
-    if (!c.cidade) continue;
+    if (c.id && seenCargaIds.has(String(c.id))) continue;
+    if (!c.cidade && !c.cnpj) continue;
     registrosBrutos.push({
       id: c.id,
       cnpj: c.cnpj,
@@ -649,6 +698,7 @@ async function carregarRegistrosReaisEmpresa() {
     });
   }
 
+  state.cargasFinalizadasCompletas = registrosBrutos;
   state.registrosReaisEmpresa = registrosBrutos;
   atualizarRankingCidadesAutomatico();
   return registrosBrutos;
@@ -1817,7 +1867,12 @@ async function processarCnpjParaCargaECliente(
 async function sincronizarCargasFinalizadasPorCnpj({ manual = false } = {}) {
   if (state.autoCnpjSyncRunning) return;
 
-  const pendentesGeo = (state.cargasFinalizadas || []).filter((c) => {
+  const fonteFinalizadas =
+    Array.isArray(state.cargasFinalizadasCompletas) && state.cargasFinalizadasCompletas.length
+      ? state.cargasFinalizadasCompletas
+      : state.cargasFinalizadas || [];
+
+  const pendentesGeo = fonteFinalizadas.filter((c) => {
     const digits = sanitizeCnpjDigits(c.cnpj);
     const faltaGeo =
       !c.bairro ||
@@ -2640,15 +2695,24 @@ function conectarRealtimeBroadcast() {
     config: { broadcast: { self: true } },
   });
 
+  let refreshCoberturaTimer = null;
+  const agendarRefreshCobertura = (runSync = false) => {
+    if (refreshCoberturaTimer) clearTimeout(refreshCoberturaTimer);
+    refreshCoberturaTimer = setTimeout(() => {
+      carregarResumoCobertura({ skipAutoCnpjSync: !runSync });
+    }, 450);
+  };
+
   channel
     .on("broadcast", { event: "cnpj_mobile_processado" }, ({ payload }) => {
       aplicarAtualizacaoIncrementalCnpj(payload);
+      agendarRefreshCobertura(false);
     })
-    .on("broadcast", { event: "carga_finalizada" }, () => {
-      carregarRegistrosReaisEmpresa().then(() => {
-        renderizarPillsMunicipios();
-        renderizarMapaCalorAutomatico();
-      });
+    .on("broadcast", { event: "carga_finalizada" }, ({ payload }) => {
+      if (payload?.cnpj && (payload?.cidade || payload?.latitude != null)) {
+        aplicarAtualizacaoIncrementalCnpj(payload);
+      }
+      agendarRefreshCobertura(true);
       mostrarToast("Nova carga finalizada recebida!", "info");
     })
     .on("broadcast", { event: "area_atualizada" }, () => carregarResumoCobertura({ skipAutoCnpjSync: true }))
@@ -2664,13 +2728,13 @@ function conectarRealtimeBroadcast() {
     .on(
       "postgres_changes",
       {
-        event: "*",
+        event: "UPDATE",
         schema: "public",
         table: "clientes",
         filter: `empresa_id=eq.${state.empresaId}`,
       },
-      ({ new: row }) => {
-        if (row) aplicarAtualizacaoIncrementalCnpj(row);
+      () => {
+        agendarRefreshCobertura(false);
       },
     )
     .on(
@@ -2684,7 +2748,10 @@ function conectarRealtimeBroadcast() {
       ({ new: row }) => {
         const st = String(row?.status || "").toLowerCase();
         if (row && (st === "concluido" || st === "concluído")) {
-          aplicarAtualizacaoIncrementalCnpj(row);
+          if (row.cliente_cnpj && (row.cidade || row.latitude != null)) {
+            aplicarAtualizacaoIncrementalCnpj(row);
+          }
+          agendarRefreshCobertura(true);
         }
       },
     )

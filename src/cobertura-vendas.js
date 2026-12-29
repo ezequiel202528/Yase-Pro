@@ -84,6 +84,8 @@ const state = {
   cidadesAtendidas: [],
   topServedCity: null,
   cityBairrosOsmCache: {},
+  cityBairrosOsmDone: {},
+  cityVectorTileCache: {},
   cityBairrosPromises: {},
   initialAutoFitDone: false,
   realtimeChannel: null,
@@ -449,10 +451,11 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v3_${code}`;
+    const idbKey = `bairros_osm_v4_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (Array.isArray(cached) && cached.length > 0) {
       state.cityBairrosOsmCache[code] = cached;
+      state.cityBairrosOsmDone[code] = true;
       return cached;
     }
 
@@ -481,7 +484,10 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
         maxLng = c.lng + 0.07;
       }
     }
-    if (!Number.isFinite(minLat)) return [];
+    if (!Number.isFinite(minLat)) {
+      state.cityBairrosOsmDone[code] = true;
+      return [];
+    }
 
     const pad = 0.025;
     const south = (minLat - pad).toFixed(5);
@@ -489,7 +495,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:25];(way["landuse"~"residential|commercial|industrial|retail|institutional"](${south},${west},${north},${east});relation["landuse"~"residential|commercial|industrial|retail|institutional"](${south},${west},${north},${east});way["amenity"~"university|college"](${south},${west},${north},${east});relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+    const overpassQuery = `[out:json][timeout:22];(way["landuse"~"residential|commercial|industrial|retail|institutional|education"](${south},${west},${north},${east});relation["landuse"~"residential|commercial|industrial|retail|institutional"](${south},${west},${north},${east});way["amenity"~"university|college|hospital"](${south},${west},${north},${east});node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -514,9 +520,12 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
       }
     }
 
+    state.cityBairrosOsmDone[code] = true;
     if (bairrosPolys.length > 0) {
       state.cityBairrosOsmCache[code] = bairrosPolys;
       writeGeoIdb(idbKey, bairrosPolys);
+      renderizarMapaCalorAutomatico();
+    } else {
       renderizarMapaCalorAutomatico();
     }
     return bairrosPolys;
@@ -659,6 +668,23 @@ async function carregarEstiloMapaVetorialOuFallback() {
     if (res.ok) {
       const styleJson = await res.json();
       if (styleJson && Array.isArray(styleJson.layers)) {
+        // Reforça opacidade de matas, vegetação e parques para nunca serem tingidos pelo mapa de calor
+        styleJson.layers = styleJson.layers.map((layer) => {
+          const lid = String(layer?.id || "").toLowerCase();
+          if (
+            layer?.type === "fill" &&
+            (lid.includes("wood") || lid.includes("forest") || lid.includes("grass") || lid === "park" || lid.includes("wetland"))
+          ) {
+            return {
+              ...layer,
+              paint: {
+                ...(layer.paint || {}),
+                "fill-opacity": lid.includes("wood") || lid === "park" ? 0.94 : 0.88,
+              },
+            };
+          }
+          return layer;
+        });
         return { style: styleJson, isVector: true };
       }
     }
@@ -735,6 +761,64 @@ async function inicializarMapaEleicoes2D() {
     configurarCamadasMapaEleitoral();
     renderizarMapaCalorAutomatico({ fit: true });
   });
+
+  state.map.on("idle", () => {
+    if (!state.mapLoaded || !state.isVectorBaseMap) return;
+    let updated = false;
+    for (const city of getTargetCitiesForMap()) {
+      const osmCached = state.cityBairrosOsmCache[city.munKey];
+      if (Array.isArray(osmCached) && osmCached.some((b) => b.sourceType === "osm_landuse_voronoi")) {
+        continue;
+      }
+      if (Array.isArray(state.cityVectorTileCache[city.munKey]) && state.cityVectorTileCache[city.munKey].length > 0) {
+        continue;
+      }
+      const cityRoute = { municipio: city.municipio, uf: city.uf };
+      const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
+      const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
+      const vtCells = extrairLanduseDosVectorTiles(city, attendedNodes);
+      if (vtCells.length > 0) {
+        state.cityVectorTileCache[city.munKey] = vtCells;
+        updated = true;
+      }
+    }
+    if (updated) {
+      renderizarMapaCalorAutomatico();
+    }
+  });
+}
+
+const URBAN_VECTOR_CLASSES = new Set([
+  "residential",
+  "commercial",
+  "industrial",
+  "retail",
+  "school",
+  "university",
+  "hospital",
+  "suburb",
+  "neighbourhood",
+  "quarter",
+]);
+
+function extrairLanduseDosVectorTiles(city, attendedNodes) {
+  if (!state.map || !state.mapLoaded || !state.isVectorBaseMap || !attendedNodes?.length) return [];
+  try {
+    if (!state.map.getSource("openmaptiles")) return [];
+    const feats = state.map.querySourceFeatures("openmaptiles", { sourceLayer: "landuse" }) || [];
+    const landusePolys = [];
+    for (const f of feats) {
+      const cls = String(f?.properties?.class || "").toLowerCase();
+      if (!URBAN_VECTOR_CLASSES.has(cls)) continue;
+      if (f?.geometry?.type === "Polygon" || f?.geometry?.type === "MultiPolygon") {
+        landusePolys.push(f.geometry);
+      }
+    }
+    if (landusePolys.length < 3) return [];
+    return buildLanduseClippedBairrosFromOsm({ landusePolys, sites: attendedNodes });
+  } catch {
+    return [];
+  }
 }
 
 function registrarIconeGoogleMapsPin() {
@@ -828,11 +912,23 @@ async function carregarEstadosBrasilGeoJson() {
 function configurarCamadasMapaEleitoral() {
   if (!state.map) return;
 
+  // Insere a camada de cores ABAIXO de matas, vegetação, parques, lagos, aeroporto, ruas e rótulos,
+  // para que matas/vegetação ("ninguém vende no mato"), rios e ruas permaneçam 100% visíveis por cima.
   const styleLayers = state.map.getStyle()?.layers || [];
-  const roadOrSymbolLayer =
+  const maskOrRoadLayer =
     styleLayers.find((l) => {
       const lid = String(l.id || "").toLowerCase();
       return (
+        lid.includes("wood") ||
+        lid.includes("forest") ||
+        lid.includes("grass") ||
+        lid === "park" ||
+        lid.startsWith("park_") ||
+        lid.includes("wetland") ||
+        lid.includes("cemetery") ||
+        lid.includes("water") ||
+        lid.includes("aeroway") ||
+        lid.includes("building") ||
         lid.includes("road") ||
         lid.includes("highway") ||
         lid.includes("street") ||
@@ -841,7 +937,7 @@ function configurarCamadasMapaEleitoral() {
         lid.includes("transportation")
       );
     }) || styleLayers.find((l) => l.type === "symbol");
-  const beforeRoadId = roadOrSymbolLayer ? roadOrSymbolLayer.id : undefined;
+  const beforeRoadId = maskOrRoadLayer ? maskOrRoadLayer.id : undefined;
 
   if (!state.map.getSource("cobertura-city-sectors")) {
     state.map.addSource("cobertura-city-sectors", {
@@ -1136,11 +1232,26 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
     const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
 
-    // Malha instantânea dos bairros atendidos + disparo em segundo plano para enriquecer com todos os bairros OSM da cidade
+    // Prioridade 1: Malha real de blocos urbanos (Overpass landuse ou vector tiles openmaptiles já carregados)
+    // Nunca desenha polígono/oval sobre a área rural enquanto carrega os blocos da cidade
     let meshBairros = state.cityBairrosOsmCache[city.munKey];
     if (!Array.isArray(meshBairros) || !meshBairros.length) {
-      meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
       carregarBairrosOsmCidade(city, attendedNodes);
+      const vtCache = state.cityVectorTileCache[city.munKey];
+      if (Array.isArray(vtCache) && vtCache.length > 0) {
+        meshBairros = vtCache;
+      } else {
+        const vtNow = extrairLanduseDosVectorTiles(city, attendedNodes);
+        if (vtNow.length > 0) {
+          state.cityVectorTileCache[city.munKey] = vtNow;
+          meshBairros = vtNow;
+        } else if (state.cityBairrosOsmDone[city.munKey]) {
+          // Somente se Overpass concluiu sem blocos urbanos cadastrados, usa células locais (com matas por cima)
+          meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
+        } else {
+          meshBairros = [];
+        }
+      }
     }
 
     const agg = aggregateCnpjsForRotaAtiva({
@@ -1204,7 +1315,19 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
     if ((fit || !state.initialAutoFitDone) && (focusFeatures.length > 0 || focusCity?.center)) {
       state.initialAutoFitDone = true;
-      focarBairrosNoMapa(focusFeatures.length ? focusFeatures : allFeatures, focusCity?.center || null);
+      if (focusFeatures.length > 0) {
+        focarBairrosNoMapa(focusFeatures, focusCity?.center || null);
+      } else {
+        const focusNodes = buildAttendedBairroNodesFromRecords(
+          (state.registrosReaisEmpresa || []).filter((r) =>
+            focusCity ? recordMatchesRotaAtiva(r, { municipio: focusCity.municipio, uf: focusCity.uf }) : false,
+          ),
+        );
+        const nodeFeats = focusNodes.map((n) => ({
+          geometry: { type: "Polygon", coordinates: [[[n.lng, n.lat], [n.lng, n.lat], [n.lng, n.lat], [n.lng, n.lat]]] },
+        }));
+        focarBairrosNoMapa(nodeFeats, focusCity?.center || null);
+      }
     }
   }
 

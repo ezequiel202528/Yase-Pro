@@ -39,13 +39,6 @@ const MESES_PT = [
 const GEOCODE_CACHE_KEY = "yase_cobertura_geocode_v2";
 const BRAZIL_STATES_CACHE_KEY = "yase_brazil_states_geojson_v1";
 const BRAZIL_CENTER_LATLNG = [-14.235, -51.9253];
-const HEATMAP_GRADIENT_LOCKED = {
-  0.15: "#38bdf8",
-  0.38: "#22c55e",
-  0.62: "#facc15",
-  0.82: "#f97316",
-  1.0: "#dc2626",
-};
 
 const BRAZIL_STATE_NAME_TO_UF = {
   acre: "AC",
@@ -101,20 +94,18 @@ const state = {
   cityBairrosOsmDone: {},
   cityBairrosPromises: {},
   officialPerimeterCache: {},
-  isolarPerimetroOficial: false,
+  isolarPerimetroOficial: true,
   initialAutoFitDone: false,
   realtimeChannel: null,
   dbRealtimeChannel: null,
   map: null,
   mapLoaded: false,
   mapInitializing: false,
-  heatLayer: null,
-  heatFallbackLayer: null,
   sectorsLayer: null,
   perimeterLayer: null,
   pinsLayer: null,
-  lastHeatmapSignature: "",
-  lockedHeatmapMax: 1,
+  lastSectorsSignature: "",
+  lastPerimeterSignature: "",
   ultimaAuditoriaExcecoes: { omittedInvalidCnpj: 0, omittedMissingGeoOrAddr: 0 },
   statesGeoJson: null,
   mapResizeObserver: null,
@@ -219,10 +210,8 @@ function switchCoberturaTab(tab) {
 
   if (target === "mapa" && state.map) {
     state.map.invalidateSize({ animate: false });
-    state.heatLayer?.redraw?.();
     setTimeout(() => {
       state.map?.invalidateSize({ animate: false });
-      state.heatLayer?.redraw?.();
     }, 60);
   }
   window.alternarAside(false);
@@ -908,29 +897,15 @@ async function carregarRegistrosReaisEmpresa() {
 }
 
 function atualizarRankingCidadesAutomatico() {
-  // Rankeia cidades estritamente a partir das cargas finalizadas (nunca de clientes não faturados)
-  const ranked = detectTopServedCitiesFromRecords(
-    state.registrosReaisEmpresa || [],
-    state.fiscal?.uf || "",
-  );
-
+  // Rankeia cidades estritamente a partir dos CNPJs válidos + endereços/geos das cargas finalizadas de Cargas
+  const { validRecords } = extractUniqueValidRenderableCnpjs(state.registrosReaisEmpresa || []);
+  const ranked = detectTopServedCitiesFromRecords(validRecords, "");
   state.cidadesAtendidas = ranked;
-  state.topServedCity = ranked[0] || (state.fiscal?.cidade
-    ? {
-        munKey: `${normalizarSlugBairro(state.fiscal.cidade)}|${String(state.fiscal.uf || "").toUpperCase()}`,
-        munSlug: normalizarSlugBairro(state.fiscal.cidade),
-        municipio: state.fiscal.cidade,
-        uf: String(state.fiscal.uf || "").toUpperCase(),
-        cnpjCount: 0,
-        bairrosCount: 0,
-        totalScore: 0,
-        center: null,
-      }
-    : null);
+  state.topServedCity = ranked[0] || null;
 }
 
 /* ============================================================================
- * INICIALIZAÇÃO DO MAPA LEAFLET + HEATMAP PERSISTENTE + TURF.JS
+ * INICIALIZAÇÃO DO MAPA LEAFLET COROPLÉTICO + TURF.JS
  * ========================================================================== */
 
 function criarHtmlPinoGoogleMaps() {
@@ -944,17 +919,12 @@ function criarHtmlPinoGoogleMaps() {
   `;
 }
 
-function criarCamadaHeatmapPersistente() {
+function criarCamadaCoropleticaPersistente() {
   if (!state.map || !window.L) return;
 
   if (!state.map.getPane("yaseSectorPane")) {
     const pSector = state.map.createPane("yaseSectorPane");
-    pSector.style.zIndex = "415";
-  }
-  if (!state.map.getPane("yaseHeatmapPane")) {
-    const pHeat = state.map.createPane("yaseHeatmapPane");
-    pHeat.style.zIndex = "430";
-    pHeat.style.pointerEvents = "none";
+    pSector.style.zIndex = "420";
   }
   if (!state.map.getPane("yasePerimeterPane")) {
     const pPerim = state.map.createPane("yasePerimeterPane");
@@ -969,27 +939,36 @@ function criarCamadaHeatmapPersistente() {
   if (!state.sectorsLayer) {
     state.sectorsLayer = window.L.geoJSON(null, {
       pane: "yaseSectorPane",
-      style: (feature) => ({
-        color: "rgba(30, 41, 59, 0.45)",
-        weight: 1,
-        fillColor: feature?.properties?.fillColor || "#38bdf8",
-        fillOpacity: 0.16,
-      }),
+      style: (feature) => {
+        const p = feature?.properties || {};
+        return {
+          color: p.strokeColor || "rgba(255, 255, 255, 0.8)",
+          weight: 1.4,
+          opacity: 0.92,
+          fillColor: p.fillColor || "#dc2626",
+          fillOpacity: p.fillOpacity ?? 0.55,
+        };
+      },
       onEachFeature: (feature, layer) => {
         const p = feature?.properties || {};
+        const baseOp = p.fillOpacity ?? 0.55;
         layer.on({
           mouseover: (ev) => {
-            ev.target.setStyle({ weight: 2.2, color: "#0f172a", fillOpacity: 0.34 });
+            ev.target.setStyle({ weight: 2.4, color: "#0f172a", fillOpacity: Math.min(0.92, baseOp + 0.14) });
           },
           mouseout: (ev) => {
             state.sectorsLayer?.resetStyle(ev.target);
           },
         });
         layer.bindTooltip(
-          `<div style="font-family:sans-serif;min-width:170px">
+          `<div style="font-family:sans-serif;min-width:175px">
             <strong>${esc(p.bairroNome || "Bairro")}</strong>
             <div style="font-size:11px;color:#475569">${esc(p.cidadeLabel || "")}</div>
-            <div style="font-size:11px;margin-top:3px">CNPJs finalizados: <b>${esc(p.cnpjsCount ?? 0)}</b> (${esc(p.percentual ?? 0)}%)</div>
+            <div style="font-size:11px;margin-top:3px">${
+              Number(p.cnpjsCount || 0) > 0
+                ? `Atendido: <b>${esc(p.cnpjsCount)}</b> CNPJ(s) (${esc(p.percentual ?? 0)}%)`
+                : `<span style="color:#dc2626;font-weight:700">Região não atendida (0 pedidos)</span>`
+            }</div>
           </div>`,
           { sticky: true },
         );
@@ -1010,30 +989,9 @@ function criarCamadaHeatmapPersistente() {
     }).addTo(state.map);
   }
 
-  if (!state.heatLayer && typeof window.L.heatLayer === "function") {
-    state.heatLayer = window.L.heatLayer([], {
-      pane: "yaseHeatmapPane",
-      radius: 26,
-      blur: 18,
-      maxZoom: 14,
-      minOpacity: 0.62,
-      max: 1,
-      gradient: HEATMAP_GRADIENT_LOCKED,
-    }).addTo(state.map);
-  }
-
-  if (!state.heatFallbackLayer) {
-    state.heatFallbackLayer = window.L.layerGroup([], { pane: "yaseHeatmapPane" }).addTo(state.map);
-  }
-
   if (!state.pinsLayer) {
     state.pinsLayer = window.L.layerGroup([], { pane: "yasePinsPane" }).addTo(state.map);
   }
-
-  // Garante persistência visual total: durante pan/zoom/resize o heatmap apenas redesenha sem resetar nem apagar
-  state.map.on("zoomend moveend", () => {
-    state.heatLayer?.redraw?.();
-  });
 
   state.map.on("click", (e) => {
     if (!state.streetViewMode || !e?.latlng) return;
@@ -1068,24 +1026,28 @@ async function inicializarMapaEleicoes2D() {
       maxZoom: 19,
     }).addTo(state.map);
 
-    criarCamadaHeatmapPersistente();
+    criarCamadaCoropleticaPersistente();
     state.mapLoaded = true;
 
     if (typeof ResizeObserver === "function" && !state.mapResizeObserver) {
       state.mapResizeObserver = new ResizeObserver(() => {
         state.map?.invalidateSize({ animate: false });
-        state.heatLayer?.redraw?.();
       });
       state.mapResizeObserver.observe(el);
     }
 
     window.__yaseHeatmapState = () => ({
-      engine: "leaflet+turf",
+      engine: "leaflet+turf-choropleth",
       hasTurf: Boolean(window.turf),
-      hasHeatLayer: Boolean(state.heatLayer),
+      sectorsCount: state.ultimoResumoHeatmap?.totalPoligonos || 0,
+      servedSectorsCount: state.ultimoResumoHeatmap?.bairrosComVenda || 0,
+      unservedSectorsCount: Math.max(
+        0,
+        (state.ultimoResumoHeatmap?.totalPoligonos || 0) - (state.ultimoResumoHeatmap?.bairrosComVenda || 0),
+      ),
       pointCount: state.ultimoResumoHeatmap?.renderRecordsCount || 0,
-      lockedMax: state.lockedHeatmapMax,
       perimeterIsolated: state.isolarPerimetroOficial,
+      citiesUsed: (state.cidadesAtendidas || []).map((c) => c.munKey),
       omittedInvalidCnpj: state.ultimaAuditoriaExcecoes.omittedInvalidCnpj,
       omittedMissingGeoOrAddr: state.ultimaAuditoriaExcecoes.omittedMissingGeoOrAddr,
     });
@@ -1142,6 +1104,7 @@ async function carregarEstadosBrasilGeoJson() {
  * ========================================================================== */
 
 function getTargetCitiesForMap() {
+  // Usa estritamente cidades vindas das demandas finalizadas de "Cargas, Logística e Saída"
   const cities = state.cidadesAtendidas || [];
   const merged = [];
   const seen = new Set();
@@ -1151,51 +1114,12 @@ function getTargetCitiesForMap() {
     seen.add(c.munKey);
     merged.push(c);
   }
-  for (const a of state.areasAtendimento || []) {
-    if (a.ativo === false) continue;
-    const slug = normalizarSlugBairro(a.municipio);
-    const uf = String(a.uf || "").trim().toUpperCase();
-    if (!slug) continue;
-    const munKey = `${slug}|${uf}`;
-    if (seen.has(munKey)) continue;
-    seen.add(munKey);
-    merged.push({
-      munKey,
-      munSlug: slug,
-      municipio: a.municipio,
-      uf,
-      cnpjCount: 0,
-      bairrosCount: 0,
-      totalScore: 0,
-      center: null,
-    });
-  }
 
   if (state.selectedMunicipio === "TODOS") {
     return merged.slice(0, 12);
   }
   const hit = merged.find((c) => c.munKey === state.selectedMunicipio);
-  if (hit) return [hit];
-
-  const [slug, uf] = state.selectedMunicipio.split("|");
-  const cfg = getAllConfiguredMunicipalities().find(
-    (m) => normalizarSlugBairro(m.municipio) === slug && (!uf || String(m.uf || "").toUpperCase() === uf),
-  );
-  if (cfg) {
-    return [
-      {
-        munKey: state.selectedMunicipio,
-        munSlug: slug,
-        municipio: cfg.municipio,
-        uf: String(cfg.uf || "").toUpperCase(),
-        cnpjCount: 0,
-        bairrosCount: 0,
-        totalScore: 0,
-        center: null,
-      },
-    ];
-  }
-  return merged.slice(0, 1);
+  return hit ? [hit] : merged.slice(0, 1);
 }
 
 function focarBairrosNoMapa(features, fallbackCenter = null) {
@@ -1252,12 +1176,10 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   if (legendCard) legendCard.classList.remove("hidden");
 
   const legend = buildGreenLegendModel(
-    resumo?.maxPesoHeatmap || resumo?.maxCnpjsBairro || 0,
+    resumo?.maxCnpjsBairro || 0,
     resumo?.totalCnpjs || 0,
     resumo?.bairrosComVenda || 0,
-    state.isolarPerimetroOficial && focusCity
-      ? { municipio: `${focusCity.municipio} (Perímetro)`, uf: focusCity.uf }
-      : { municipio: "Brasil — Dispersão Nacional", uf: "BR" },
+    focusCity ? { municipio: focusCity.municipio, uf: focusCity.uf } : null,
   );
 
   const titEl = document.getElementById("legendaRotaTitulo");
@@ -1266,63 +1188,22 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   const fMedioEl = document.getElementById("legendaFaixaMedio");
   const fBaixoEl = document.getElementById("legendaFaixaBaixo");
   const fMenorEl = document.getElementById("legendaFaixaMenor");
+  const fSemVendaEl = document.getElementById("legendaFaixaSemVenda");
   const resEl = document.getElementById("legendaRotaResumo");
 
   if (titEl) {
-    titEl.textContent = state.isolarPerimetroOficial && focusCity
-      ? `Perímetro: ${focusCity.municipio}/${focusCity.uf}`
-      : "Heatmap Nacional (Travado)";
+    titEl.textContent = focusCity
+      ? `${focusCity.municipio}/${focusCity.uf}`
+      : "Cobertura Coroplética";
   }
   if (fLiderEl) fLiderEl.textContent = legend.faixas.lider;
   if (fForteEl) fForteEl.textContent = legend.faixas.forte;
   if (fMedioEl) fMedioEl.textContent = legend.faixas.medio;
   if (fBaixoEl) fBaixoEl.textContent = legend.faixas.baixo;
   if (fMenorEl) fMenorEl.textContent = legend.faixas.menor;
+  if (fSemVendaEl) fSemVendaEl.textContent = legend.faixas.semVenda || "0";
   if (resEl) {
-    resEl.textContent = `${resumo?.totalCnpjs || 0} CNPJ(s) válidos • ${resumo?.cidadesComVenda || 0} cidade(s)`;
-  }
-}
-
-function atualizarCamadaHeatmapPersistente(renderRecords) {
-  if (!state.map || !state.mapLoaded) return;
-
-  const heatPts = (renderRecords || [])
-    .filter((r) => isValidBrazilCoordinate(r.lat, r.lng))
-    .map((r) => [r.lat, r.lng, Math.max(1, Number(r.weight || 1))]);
-
-  const weightsSorted = heatPts.map((p) => p[2]).sort((a, b) => a - b);
-  const p95 = weightsSorted.length
-    ? weightsSorted[Math.floor((weightsSorted.length - 1) * 0.95)]
-    : 1;
-  const lockedMax = Math.max(1, p95);
-  state.lockedHeatmapMax = lockedMax;
-
-  const sig = `${lockedMax}|${heatPts.map((p) => `${p[0].toFixed(5)},${p[1].toFixed(5)},${p[2]}`).join(";")}`;
-  if (!state.lastHeatmapSignature && heatPts.length === 0) return;
-  if (sig === state.lastHeatmapSignature) {
-    state.heatLayer?.redraw?.();
-    return;
-  }
-  state.lastHeatmapSignature = sig;
-
-  if (state.heatLayer) {
-    state.heatLayer.setOptions?.({ max: lockedMax, gradient: HEATMAP_GRADIENT_LOCKED, minOpacity: 0.62 });
-    state.heatLayer.setLatLngs(heatPts);
-    state.heatLayer.redraw?.();
-  } else if (state.heatFallbackLayer && window.L) {
-    state.heatFallbackLayer.clearLayers();
-    for (const [lat, lng, w] of heatPts) {
-      const ratio = Math.min(1, w / lockedMax);
-      const color =
-        ratio >= 0.8 ? "#dc2626" : ratio >= 0.58 ? "#f97316" : ratio >= 0.36 ? "#facc15" : ratio >= 0.18 ? "#22c55e" : "#38bdf8";
-      window.L.circleMarker([lat, lng], {
-        pane: "yaseHeatmapPane",
-        radius: 10 + ratio * 12,
-        stroke: false,
-        fillColor: color,
-        fillOpacity: 0.62,
-      }).addTo(state.heatFallbackLayer);
-    }
+    resEl.textContent = `${resumo?.totalCnpjs || 0} CNPJ(s) de Cargas • ${resumo?.bairrosComVenda || 0} bairro(s) atendido(s)`;
   }
 }
 
@@ -1331,13 +1212,12 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   const focusCity = targetCities[0] || state.topServedCity || null;
   const searchFiltro = normalizarNomeBairro(document.getElementById("filtroBuscaBairro")?.value || "");
 
-  // 1) Validação estrita nacional de CNPJs + endereços + coordenadas reais (Tratamento de Exceções)
+  // 1) Validação estrita exclusiva das demandas finalizadas de "Cargas, Logística e Saída"
   const { validRecords, omittedInvalidCnpj, omittedMissingGeoOrAddr } = extractUniqueValidRenderableCnpjs(
     state.registrosReaisEmpresa || [],
   );
   state.ultimaAuditoriaExcecoes = { omittedInvalidCnpj, omittedMissingGeoOrAddr };
 
-  // Prepara contorno oficial quando existir para a cidade em foco
   const focusOfficialGeom = focusCity
     ? (state.officialPerimeterCache[focusCity.munKey] || state.cityContourCache[focusCity.munKey] || null)
     : null;
@@ -1348,10 +1228,12 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     });
   }
 
-  // 2) Se isolamento por perímetro oficial estiver ativo e houver GeoJSON oficial, aplica filtro espacial estrito via Turf.js
+  // 2) Isolamento do perímetro oficial via Turf.js garante que apenas áreas dentro do limite oficial sejam processadas
   let renderRecords = validRecords;
-  if (state.isolarPerimetroOficial && focusOfficialGeom) {
+  let citiesToRender = targetCities;
+  if (state.isolarPerimetroOficial && focusOfficialGeom && focusCity) {
     renderRecords = filterPointsInsideOfficialPerimeter(validRecords, focusOfficialGeom, window.turf);
+    citiesToRender = [focusCity];
   }
 
   if (searchFiltro) {
@@ -1365,12 +1247,9 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
   const titMapa = document.getElementById("tituloMapaRotaAtiva");
   if (titMapa) {
-    titMapa.textContent =
-      state.isolarPerimetroOficial && focusCity
-        ? `${focusCity.municipio}/${focusCity.uf} (Perímetro Oficial)`
-        : focusCity
-          ? `${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} + Dispersão Nacional`
-          : "Dispersão Nacional";
+    titMapa.textContent = focusCity
+      ? `${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""}`
+      : "Aguardando Cargas Finalizadas";
   }
 
   const allFeatures = [];
@@ -1383,7 +1262,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   let fidSeq = 1;
   let bairroLider = null;
 
-  for (const city of targetCities) {
+  for (const city of citiesToRender) {
     const cityRoute = { municipio: city.municipio, uf: city.uf };
     const cityRecords = renderRecords.filter((r) => recordMatchesRotaAtiva(r, cityRoute));
     const anchorCenter = state.cityCenterCache[city.munKey] || city.center || null;
@@ -1401,6 +1280,22 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
         .map((r) => ({ lat: r.lat, lng: r.lng }));
       contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
+    }
+
+    // Caso a cidade atendida tenha polígono de perímetro mas ainda não tenha subdivisão de bairros, preenche o polígono oficial em coroplético
+    if ((!Array.isArray(meshBairros) || !meshBairros.length) && contourGeom && cityRecords.length > 0) {
+      const bbContour = getGeometryBbox(contourGeom);
+      if (bbContour) {
+        meshBairros = [
+          {
+            name: city.municipio,
+            slug: city.munSlug || normalizarSlugBairro(city.municipio),
+            geometry: contourGeom,
+            bbox: bbContour,
+            sourceType: "city_official_choropleth",
+          },
+        ];
+      }
     }
 
     if (contourGeom) {
@@ -1451,15 +1346,12 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     renderRecords.map((r) => `${normalizarSlugBairro(r.cidade)}|${String(r.uf || "").toUpperCase()}`).filter((k) => !k.startsWith("|")),
   ).size;
 
-  const maxPesoHeatmap = renderRecords.reduce((acc, r) => Math.max(acc, Number(r.weight || 1)), 0);
-
   state.ultimoResumoHeatmap = {
     totalCnpjs: renderRecords.length,
     renderRecordsCount: renderRecords.length,
     cidadesComVenda: cidadesDistintas,
     bairrosComVenda: bairrosComVendaAll,
     maxCnpjsBairro: maxCnpjsAll,
-    maxPesoHeatmap,
     totalPoligonos: allFeatures.length,
     bairroLider,
     uniqueRecords: renderRecords,
@@ -1470,15 +1362,20 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   };
 
   if (state.map && state.mapLoaded) {
-    atualizarCamadaHeatmapPersistente(renderRecords);
-
-    if (state.sectorsLayer) {
+    const secSig = allFeatures
+      .map((f) => `${f.id}:${f.properties?.bairroNome}:${f.properties?.cnpjsCount}:${f.properties?.fillColor}`)
+      .join("|");
+    if (state.sectorsLayer && secSig !== state.lastSectorsSignature && (allFeatures.length > 0 || state.lastSectorsSignature !== "")) {
+      state.lastSectorsSignature = secSig;
       state.sectorsLayer.clearLayers();
       if (allFeatures.length > 0) {
         state.sectorsLayer.addData({ type: "FeatureCollection", features: allFeatures });
       }
     }
-    if (state.perimeterLayer) {
+
+    const perSig = contourFeatures.map((f) => f.properties?.cidade).join("|");
+    if (state.perimeterLayer && perSig !== state.lastPerimeterSignature) {
+      state.lastPerimeterSignature = perSig;
       state.perimeterLayer.clearLayers();
       if (contourFeatures.length > 0) {
         state.perimeterLayer.addData({ type: "FeatureCollection", features: contourFeatures });
@@ -1487,20 +1384,19 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
     const cachedFocusCenter = focusCity ? (focusCity.center || state.cityCenterCache[focusCity.munKey] || null) : null;
     if (fit || !state.initialAutoFitDone) {
-      if (state.isolarPerimetroOficial && focusContours.length > 0) {
+      if (focusContours.length > 0) {
         state.initialAutoFitDone = true;
         focarBairrosNoMapa(focusContours, cachedFocusCenter);
-      } else if (renderRecords.length > 0 && state.selectedMunicipio === "TODOS") {
-        // Na abertura inicial, enquadra todos os pontos nacionais ou a cidade principal caso concentrada
+      } else if (focusFeatures.length > 0) {
+        state.initialAutoFitDone = true;
+        focarBairrosNoMapa(focusFeatures, cachedFocusCenter);
+      } else if (renderRecords.length > 0) {
         const ptFeats = renderRecords.map((r) => ({
           type: "Feature",
           geometry: { type: "Point", coordinates: [r.lng, r.lat] },
         }));
         state.initialAutoFitDone = true;
         focarBairrosNoMapa(ptFeats, cachedFocusCenter);
-      } else if (focusContours.length > 0) {
-        state.initialAutoFitDone = true;
-        focarBairrosNoMapa(focusContours, cachedFocusCenter);
       } else if (cachedFocusCenter) {
         state.initialAutoFitDone = true;
         focarBairrosNoMapa([], cachedFocusCenter);
@@ -1517,8 +1413,8 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const omittedTotal = omittedInvalidCnpj + omittedMissingGeoOrAddr;
     const omittedNote = omittedTotal > 0 ? ` • ${omittedTotal} omitido(s) (CNPJ inválido ou sem geo)` : "";
     statusEl.textContent = renderRecords.length > 0
-      ? `${renderRecords.length} CNPJ(s) finalizados mapeados em ${cidadesDistintas} cidade(s)${state.isolarPerimetroOficial && focusCity ? ` (isolado no perímetro oficial de ${focusCity.municipio}/${focusCity.uf})` : " (dispersão nacional)"}${omittedNote}.`
-      : `Aguardando demandas finalizadas em Cargas com CNPJ válido e coordenadas no Brasil${omittedNote}.`;
+      ? `${renderRecords.length} CNPJ(s) de Cargas finalizadas em ${cidadesDistintas} cidade(s) • Azul gradual = atendido, Vermelho = não atendido${omittedNote}.`
+      : `Aguardando demandas finalizadas na tela Cargas com CNPJ válido e coordenadas no Brasil${omittedNote}.`;
   }
 }
 

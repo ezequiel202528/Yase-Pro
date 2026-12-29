@@ -213,10 +213,11 @@ function normGeoSlug(v) {
 
 function getElectoralTierColor(ratio, score) {
   if (!score || score <= 0) return null; // Sem preenchimento quando não vendido
-  if (ratio >= 0.75) return "#1e3a8a";   // Azul eleitoral intenso (líder - Mapa 1)
-  if (ratio >= 0.45) return "#2563eb";   // Azul eleitoral forte (Mapa 1)
-  if (ratio >= 0.22) return "#60a5fa";   // Azul intermediário
-  return "#93c5fd";                      // Azul claro (menos vendido)
+  if (ratio >= 0.72) return "#26328c";   // Azul marinho intenso (>65% na foto)
+  if (ratio >= 0.48) return "#4254b8";   // Azul forte (55-65% na foto)
+  if (ratio >= 0.25) return "#7e8cd1";   // Azul médio/suave (50-55% na foto)
+  if (ratio >= 0.12) return "#f09ea7";   // Rosa claro (45-50% na foto)
+  return "#e65560";                      // Vermelho coral (menor venda na foto)
 }
 
 function getRotasStorageKey() {
@@ -707,7 +708,7 @@ async function carregarBairrosReaisCidade(cityKey, sitesArr, metaBbox) {
   state.cityBairrosLoading.add(cityKey);
 
   try {
-    const idbKey = `bairros_v1_${cityKey}`;
+    const idbKey = `bairros_v2_${cityKey}`;
     const cached = await readGeoIdb(idbKey);
     if (Array.isArray(cached) && cached.length) {
       state.cityBairrosCache[cityKey] = cached;
@@ -739,7 +740,7 @@ async function carregarBairrosReaisCidade(cityKey, sitesArr, metaBbox) {
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:18];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+    const overpassQuery = `[out:json][timeout:18];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -968,47 +969,71 @@ function buildMunicipalityStatsMap() {
   return { byFullKey, byCityOnly };
 }
 
-function inicializarMapaEleicoes2D() {
-  const el = document.getElementById("mapaCalorBairros");
-  if (!el || !window.maplibregl || state.map) return;
+async function carregarEstiloMapaVetorialOuFallback() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch("https://tiles.openfreemap.org/styles/liberty", {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const styleJson = await res.json();
+      if (styleJson && Array.isArray(styleJson.layers)) {
+        return { style: styleJson, isVector: true };
+      }
+    }
+  } catch {
+    clearTimeout(timer);
+  }
 
-  const cleanElectoralStyle = {
-    version: 8,
-    sources: {
-      "world-osm": {
-        type: "raster",
-        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-        tileSize: 256,
-        attribution: "&copy; OpenStreetMap contributors",
-      },
-    },
-    layers: [
-      {
-        id: "world-osm-layer",
-        type: "raster",
-        source: "world-osm",
-        paint: {
-          "raster-brightness-min": 0.0,
-          "raster-brightness-max": 0.92,
-          "raster-contrast": 0.1,
-          "raster-saturation": -0.15,
+  return {
+    isVector: false,
+    style: {
+      version: 8,
+      sources: {
+        "world-osm": {
+          type: "raster",
+          tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+          tileSize: 256,
+          attribution: "&copy; OpenStreetMap contributors",
         },
       },
-    ],
+      layers: [
+        {
+          id: "world-osm-layer",
+          type: "raster",
+          source: "world-osm",
+        },
+      ],
+    },
   };
+}
 
-  state.map = new window.maplibregl.Map({
-    container: el,
-    style: cleanElectoralStyle,
-    center: BRAZIL_CENTER,
-    zoom: 3.7,
-    pitch: 0,
-    bearing: 0,
-    dragRotate: false,
-    pitchWithRotate: false,
-    touchPitch: false,
-    antialias: true,
-  });
+async function inicializarMapaEleicoes2D() {
+  const el = document.getElementById("mapaCalorBairros");
+  if (!el || !window.maplibregl || state.map || state.mapInitializing) return;
+  state.mapInitializing = true;
+
+  try {
+    const { style: mapStyle, isVector } = await carregarEstiloMapaVetorialOuFallback();
+    state.isVectorBaseMap = isVector;
+
+    state.map = new window.maplibregl.Map({
+      container: el,
+      style: mapStyle,
+      center: BRAZIL_CENTER,
+      zoom: 3.7,
+      pitch: 0,
+      bearing: 0,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      antialias: true,
+    });
+  } finally {
+    state.mapInitializing = false;
+  }
 
   state.map.addControl(new window.maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
@@ -1189,6 +1214,23 @@ function getPolygonCenter(geometry) {
 function configurarCamadasMapaEleitoral() {
   if (!state.map) return;
 
+  // Insere as camadas de pintura ABAIXO das ruas/avenidas/rótulos do estilo vetorial Liberty
+  // garantindo que rodovias, ruas e nomes dos bairros fiquem nítidos por cima exatamente como na foto
+  const styleLayers = state.map.getStyle()?.layers || [];
+  const roadOrSymbolLayer = styleLayers.find((l) => {
+    const lid = String(l.id || "").toLowerCase();
+    return (
+      l.type === "symbol" ||
+      lid.includes("road") ||
+      lid.includes("highway") ||
+      lid.includes("bridge") ||
+      lid.includes("tunnel") ||
+      lid.includes("transportation") ||
+      lid.includes("rail")
+    );
+  });
+  const beforeRoadId = roadOrSymbolLayer ? roadOrSymbolLayer.id : undefined;
+
   if (state.statesGeoJson && !state.map.getSource("brazil-states")) {
     state.map.addSource("brazil-states", { type: "geojson", data: state.statesGeoJson });
   }
@@ -1250,53 +1292,59 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 1) Polígonos dos Bairros da Cidade (estilo Mapa 1: azul translúcido com ruas e avenidas visíveis)
+  // 1) Polígonos dos Bairros da Cidade inseridos ABAIXO das ruas/avenidas vetoriais (estilo exato da foto)
   if (!state.map.getLayer("cobertura-city-sectors-fill")) {
-    state.map.addLayer({
-      id: "cobertura-city-sectors-fill",
-      type: "fill",
-      source: "cobertura-city-sectors",
-      paint: {
-        "fill-color": ["coalesce", ["get", "fillColor"], "#60a5fa"],
-        "fill-opacity": [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          5.5,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.78, 0.65],
-          11,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.68, 0.56],
-          14,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.6, 0.48],
-        ],
+    state.map.addLayer(
+      {
+        id: "cobertura-city-sectors-fill",
+        type: "fill",
+        source: "cobertura-city-sectors",
+        paint: {
+          "fill-color": ["coalesce", ["get", "fillColor"], "#7e8cd1"],
+          "fill-opacity": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            5.5,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.85, 0.72],
+            11,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.78, 0.65],
+            14,
+            ["case", ["boolean", ["feature-state", "hover"], false], 0.72, 0.58],
+          ],
+        },
       },
-    });
+      beforeRoadId,
+    );
 
-    state.map.addLayer({
-      id: "cobertura-city-sectors-line",
-      type: "line",
-      source: "cobertura-city-sectors",
-      paint: {
-        "line-color": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          "#ffffff",
-          "#1e3a8a",
-        ],
-        "line-width": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          2.0,
-          0.95,
-        ],
-        "line-opacity": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          0.98,
-          0.45,
-        ],
+    state.map.addLayer(
+      {
+        id: "cobertura-city-sectors-line",
+        type: "line",
+        source: "cobertura-city-sectors",
+        paint: {
+          "line-color": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            "#ffffff",
+            "#1e293b",
+          ],
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            2.2,
+            0.7,
+          ],
+          "line-opacity": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            0.95,
+            0.25,
+          ],
+        },
       },
-    });
+      beforeRoadId,
+    );
 
     state.map.on("mousemove", "cobertura-city-sectors-fill", (e) => {
       if (!e.features?.length) return;
@@ -1318,9 +1366,9 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 2) Municípios transparentes (sem amarelo e sem verde; só contorno sutil e realce no hover)
+  // 2) Municípios transparentes (só contorno sutil e realce no hover)
   if (state.map.getSource("brazil-municipalities") && !state.map.getLayer("brazil-municipalities-fill")) {
-    const beforeStateBorder = state.map.getLayer("brazil-states-line") ? "brazil-states-line" : undefined;
+    const beforeMunOrder = state.map.getLayer("brazil-states-line") ? "brazil-states-line" : beforeRoadId;
 
     state.map.addLayer(
       {
@@ -1337,7 +1385,7 @@ function configurarCamadasMapaEleitoral() {
           ],
         },
       },
-      beforeStateBorder,
+      beforeMunOrder,
     );
 
     state.map.addLayer(
@@ -1350,18 +1398,18 @@ function configurarCamadasMapaEleitoral() {
             "case",
             ["boolean", ["feature-state", "hover"], false],
             "#ffffff",
-            "#334155",
+            "#475569",
           ],
           "line-width": [
             "case",
             ["boolean", ["feature-state", "hover"], false],
             1.4,
-            0.45,
+            0.4,
           ],
-          "line-opacity": 0.52,
+          "line-opacity": 0.3,
         },
       },
-      beforeStateBorder,
+      beforeMunOrder,
     );
 
     state.map.on("mousemove", "brazil-municipalities-fill", (e) => {
@@ -1384,30 +1432,36 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 3) Divisas entre Estados (transparente sem fundo amarelo/verde)
+  // 3) Divisas entre Estados
   if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-fill")) {
-    state.map.addLayer({
-      id: "brazil-states-fill",
-      type: "fill",
-      source: "brazil-states",
-      paint: {
-        "fill-color": "#38bdf8",
-        "fill-opacity": 0,
+    state.map.addLayer(
+      {
+        id: "brazil-states-fill",
+        type: "fill",
+        source: "brazil-states",
+        paint: {
+          "fill-color": "#38bdf8",
+          "fill-opacity": 0,
+        },
       },
-    });
+      beforeRoadId,
+    );
   }
 
   if (state.map.getSource("brazil-states") && !state.map.getLayer("brazil-states-line")) {
-    state.map.addLayer({
-      id: "brazil-states-line",
-      type: "line",
-      source: "brazil-states",
-      paint: {
-        "line-color": "#cbd5e1",
-        "line-width": 1.15,
-        "line-opacity": 0.72,
+    state.map.addLayer(
+      {
+        id: "brazil-states-line",
+        type: "line",
+        source: "brazil-states",
+        paint: {
+          "line-color": "#64748b",
+          "line-width": 1.1,
+          "line-opacity": 0.45,
+        },
       },
-    });
+      beforeRoadId,
+    );
   }
 
   // 4) Siglas dos estados centralizadas
@@ -1491,8 +1545,8 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
-  // 6) Rótulos dos bairros sem bolinhas pretas (estilo limpo do Mapa 1)
-  if (!state.map.getLayer("cobertura-bairro-labels")) {
+  // 6) Rótulos dos bairros apenas no fallback raster (no mapa vetorial Liberty o próprio mapa já exibe os nomes nítidos)
+  if (!state.isVectorBaseMap && !state.map.getLayer("cobertura-bairro-labels")) {
     state.map.addLayer({
       id: "cobertura-bairro-labels",
       type: "symbol",
@@ -1505,9 +1559,9 @@ function configurarCamadasMapaEleitoral() {
         "text-allow-overlap": false,
       },
       paint: {
-        "text-color": "#ffffff",
-        "text-halo-color": "#0f172a",
-        "text-halo-width": 1.8,
+        "text-color": "#0f172a",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 2.0,
       },
     });
   }

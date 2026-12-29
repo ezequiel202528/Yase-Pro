@@ -70,17 +70,17 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
 }
 
 /**
- * Escala estilo mapa eleitoral da referência (Azul marinho -> Azul médio -> Rosa/Coral):
- * - 0 CNPJs: null (não pinta áreas não atendidas, mantendo o mapa limpo por baixo)
+ * Escala estilo mapa eleitoral da referência (Azul marinho -> Azul médio -> Rosa/Coral -> Vermelho):
  * - >= 80%:  #26328c (Azul marinho intenso - Líder máximo)
  * - >= 58%:  #4254b8 (Azul royal forte)
  * - >= 36%:  #7e8cd1 (Azul médio suave)
  * - >= 18%:  #f09ea7 (Rosa claro)
- * - > 0%:    #e65560 (Coral/vermelho suave)
+ * - > 0%:    #e65560 (Coral suave)
+ * - 0 CNPJs: #dc2626 (Vermelho - Sem vendas)
  */
 export function getElectoralHeatmapColor(count, maxCount) {
   const qtd = Number(count || 0);
-  if (qtd <= 0 || !Number.isFinite(qtd)) return null;
+  if (qtd <= 0 || !Number.isFinite(qtd)) return "#dc2626";
 
   const maxVal = Math.max(1, Number(maxCount || 1));
   const ratio = Math.min(1, qtd / maxVal);
@@ -120,6 +120,7 @@ export function buildGreenLegendModel(maxCount, totalCnpjs, bairrosComVenda, rot
       medio: maxVal > tMedio ? `${tMedio} – ${Math.max(tMedio, tForte - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
       baixo: maxVal > tBaixo ? `${tBaixo} – ${Math.max(tBaixo, tMedio - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
       menor: maxVal > 0 ? `1 – ${Math.max(1, tBaixo - 1)}` : "—",
+      semVenda: "0",
     },
   };
 }

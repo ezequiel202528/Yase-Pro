@@ -1313,6 +1313,7 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   const fMedioEl = document.getElementById("legendaFaixaMedio");
   const fBaixoEl = document.getElementById("legendaFaixaBaixo");
   const fMenorEl = document.getElementById("legendaFaixaMenor");
+  const fSemVendaEl = document.getElementById("legendaFaixaSemVenda");
   const resEl = document.getElementById("legendaRotaResumo");
 
   if (titEl) titEl.textContent = focusCity ? `${focusCity.municipio} (${focusCity.uf})` : "Cobertura por Bairro";
@@ -1321,6 +1322,7 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   if (fMedioEl) fMedioEl.textContent = legend.faixas.medio;
   if (fBaixoEl) fBaixoEl.textContent = legend.faixas.baixo;
   if (fMenorEl) fMenorEl.textContent = legend.faixas.menor;
+  if (fSemVendaEl) fSemVendaEl.textContent = legend.faixas.semVenda || "0";
   if (resEl) {
     resEl.textContent = `${legend.totalCnpjs} CNPJ(s) • ${legend.bairrosComVenda} bairro(s) atendido(s)`;
   }
@@ -1364,6 +1366,21 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
         .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude) }));
       contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
+    }
+
+    if ((!Array.isArray(meshBairros) || !meshBairros.length) && contourGeom) {
+      const bbContour = getGeometryBbox(contourGeom);
+      if (bbContour) {
+        meshBairros = [
+          {
+            name: city.municipio,
+            slug: city.munSlug || normalizarSlugBairro(city.municipio),
+            geometry: contourGeom,
+            bbox: bbContour,
+            sourceType: "city_contour_fallback",
+          },
+        ];
+      }
     }
 
     if (contourGeom) {
@@ -1483,8 +1500,10 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   const statusEl = document.getElementById("statusGeocodificacao");
   if (statusEl) {
     statusEl.textContent = focusCity
-      ? `Foco automático pelo CNPJ: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • ${totalCnpjsAll} CNPJ(s) único(s) em ${bairrosComVendaAll} bairro(s) atendido(s).`
-      : "Aguardando registros com CNPJ válido e cidade para gerar a cobertura.";
+      ? totalCnpjsAll > 0
+        ? `Foco principal: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • ${totalCnpjsAll} CNPJ(s) único(s) em ${bairrosComVendaAll} bairro(s) atendido(s) (regiões sem venda em vermelho).`
+        : `Foco: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • Sem vendas registradas (regiões destacadas em vermelho no mapa).`
+      : "Aguardando registros com CNPJ válido ou cidade na rota para gerar a cobertura.";
   }
 }
 

@@ -921,17 +921,15 @@ function criarCamadaCoropleticaPersistente() {
           },
         });
         layer.bindTooltip(
-          `<div style="font-family:sans-serif;min-width:190px">
-            <strong>${esc(p.bairroNome || "Bairro")}</strong>
-            <div style="font-size:11px;color:#475569">${esc(p.cidadeLabel || "")}</div>
-            <div style="font-size:11px;margin-top:3px">${
-              Number(p.cnpjsCount || 0) >= Number(p.metaMinima || MIN_ATTENDANCES_FOR_BLUE)
-                ? `Atendido: <b>${esc(p.cnpjsCount)}</b> CNPJ(s) ativos (${esc(p.percentual ?? 0)}%)`
-                : Number(p.cnpjsCount || 0) > 0
-                  ? `<span style="color:#dc2626;font-weight:700">Em expansão: <b>${esc(p.cnpjsCount)}</b> de ${esc(p.metaMinima || MIN_ATTENDANCES_FOR_BLUE)} atendimentos</span>`
-                  : `<span style="color:#dc2626;font-weight:700">Sem atendimento (0 / ${esc(p.metaMinima || MIN_ATTENDANCES_FOR_BLUE)})</span>`
-            }</div>
-          </div>`,
+          (() => {
+            const qtd = Number(p.cnpjsCount || 0);
+            const meta = Number(p.metaMinima || MIN_ATTENDANCES_FOR_BLUE);
+            const cor = qtd >= meta ? "#0f172a" : "#dc2626";
+            return `<div style="font-family:sans-serif;min-width:150px">
+              <strong>${esc(p.bairroNome || "Bairro")}</strong>
+              <div style="font-size:11px;margin-top:3px;color:${cor};font-weight:700">Atendimentos: ${esc(qtd)}</div>
+            </div>`;
+          })(),
           { sticky: true },
         );
       },

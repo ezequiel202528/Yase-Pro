@@ -700,30 +700,24 @@ function inicializarMapaEleicoes2D() {
   const cleanElectoralStyle = {
     version: 8,
     sources: {
-      "world-dark-base": {
+      "world-osm": {
         type: "raster",
-        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
         tileSize: 256,
-        attribution: "Esri, HERE, Garmin, OpenStreetMap",
-      },
-      "world-dark-ref": {
-        type: "raster",
-        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"],
-        tileSize: 256,
+        attribution: "&copy; OpenStreetMap contributors",
       },
     },
     layers: [
       {
-        id: "world-dark-base-layer",
+        id: "world-osm-layer",
         type: "raster",
-        source: "world-dark-base",
-        paint: { "raster-opacity": 0.96 },
-      },
-      {
-        id: "world-dark-ref-layer",
-        type: "raster",
-        source: "world-dark-ref",
-        paint: { "raster-opacity": 0.72 },
+        source: "world-osm",
+        paint: {
+          "raster-brightness-min": 0.0,
+          "raster-brightness-max": 0.92,
+          "raster-contrast": 0.1,
+          "raster-saturation": -0.15,
+        },
       },
     ],
   };
@@ -937,11 +931,11 @@ function configurarCamadasMapaEleitoral() {
           ["linear"],
           ["zoom"],
           5.5,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.96, 0.88],
-          11,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.92, 0.84],
-          14,
-          ["case", ["boolean", ["feature-state", "hover"], false], 0.72, 0.62],
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.88, 0.76],
+          10.5,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.62, 0.48],
+          13.5,
+          ["case", ["boolean", ["feature-state", "hover"], false], 0.46, 0.34],
         ],
       },
     });

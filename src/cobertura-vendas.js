@@ -683,6 +683,16 @@ async function carregarEstiloMapaVetorialOuFallback() {
               },
             };
           }
+          if (layer?.type === "fill" && lid.includes("landuse_residential")) {
+            return {
+              ...layer,
+              maxzoom: 16,
+              paint: {
+                ...(layer.paint || {}),
+                "fill-opacity": 0.08,
+              },
+            };
+          }
           return layer;
         });
         return { style: styleJson, isVector: true };
@@ -912,23 +922,13 @@ async function carregarEstadosBrasilGeoJson() {
 function configurarCamadasMapaEleitoral() {
   if (!state.map) return;
 
-  // Insere a camada de cores ABAIXO de matas, vegetação, parques, lagos, aeroporto, ruas e rótulos,
-  // para que matas/vegetação ("ninguém vende no mato"), rios e ruas permaneçam 100% visíveis por cima.
+  // Posiciona nossa pintura ACIMA de background/landuse_residential e ABAIXO das ruas/rótulos,
+  // e move explicitamente matas, parques, água e aeroporto para ficarem POR CIMA da pintura.
   const styleLayers = state.map.getStyle()?.layers || [];
-  const maskOrRoadLayer =
+  const roadOrSymbolLayer =
     styleLayers.find((l) => {
       const lid = String(l.id || "").toLowerCase();
       return (
-        lid.includes("wood") ||
-        lid.includes("forest") ||
-        lid.includes("grass") ||
-        lid === "park" ||
-        lid.startsWith("park_") ||
-        lid.includes("wetland") ||
-        lid.includes("cemetery") ||
-        lid.includes("water") ||
-        lid.includes("aeroway") ||
-        lid.includes("building") ||
         lid.includes("road") ||
         lid.includes("highway") ||
         lid.includes("street") ||
@@ -937,7 +937,7 @@ function configurarCamadasMapaEleitoral() {
         lid.includes("transportation")
       );
     }) || styleLayers.find((l) => l.type === "symbol");
-  const beforeRoadId = maskOrRoadLayer ? maskOrRoadLayer.id : undefined;
+  const beforeRoadId = roadOrSymbolLayer ? roadOrSymbolLayer.id : undefined;
 
   if (!state.map.getSource("cobertura-city-sectors")) {
     state.map.addSource("cobertura-city-sectors", {
@@ -994,6 +994,28 @@ function configurarCamadasMapaEleitoral() {
       },
       beforeRoadId,
     );
+
+    // Garante que matas, parques, lagos, rios e aeroporto fiquem acima da pintura, mas abaixo das ruas e textos
+    for (const l of styleLayers) {
+      if (l?.type === "symbol") continue;
+      const lid = String(l?.id || "").toLowerCase();
+      if (
+        lid.includes("wood") ||
+        lid.includes("forest") ||
+        lid.includes("grass") ||
+        lid === "park" ||
+        lid.startsWith("park_") ||
+        lid.includes("wetland") ||
+        lid.includes("water") ||
+        lid.includes("aeroway")
+      ) {
+        try {
+          state.map.moveLayer(l.id, beforeRoadId);
+        } catch {
+          // ignore
+        }
+      }
+    }
 
     if (!state.hoverTooltip) {
       state.hoverTooltip = new window.maplibregl.Popup({
@@ -1232,8 +1254,8 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
     const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
 
-    // Prioridade 1: Malha real de blocos urbanos (Overpass landuse ou vector tiles openmaptiles já carregados)
-    // Nunca desenha polígono/oval sobre a área rural enquanto carrega os blocos da cidade
+    // Prioridade 1: Malha de blocos urbanos (Overpass landuse ou vector tiles openmaptiles)
+    // Fallback imediato: células locais com matas, parques, lagos e ruas preservados por cima via Z-order
     let meshBairros = state.cityBairrosOsmCache[city.munKey];
     if (!Array.isArray(meshBairros) || !meshBairros.length) {
       carregarBairrosOsmCidade(city, attendedNodes);
@@ -1245,11 +1267,8 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
         if (vtNow.length > 0) {
           state.cityVectorTileCache[city.munKey] = vtNow;
           meshBairros = vtNow;
-        } else if (state.cityBairrosOsmDone[city.munKey]) {
-          // Somente se Overpass concluiu sem blocos urbanos cadastrados, usa células locais (com matas por cima)
-          meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
         } else {
-          meshBairros = [];
+          meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
         }
       }
     }

@@ -86,18 +86,18 @@ export function getChoroplethStyleForVolume(count, maxCount) {
     return {
       fillColor: "#dc2626",
       fillOpacity: 0.4,
-      strokeColor: "#b91c1c",
+      strokeColor: "rgba(255, 255, 255, 0.35)",
     };
   }
 
   const maxVal = Math.max(1, Number(maxCount || 1));
   const ratio = Math.min(1, qtd / maxVal);
 
-  if (ratio >= 0.8) return { fillColor: "#1e3a8a", fillOpacity: 0.78, strokeColor: "#172554" };
-  if (ratio >= 0.6) return { fillColor: "#1d4ed8", fillOpacity: 0.68, strokeColor: "#1e40af" };
-  if (ratio >= 0.4) return { fillColor: "#3b82f6", fillOpacity: 0.58, strokeColor: "#1d4ed8" };
-  if (ratio >= 0.2) return { fillColor: "#60a5fa", fillOpacity: 0.48, strokeColor: "#2563eb" };
-  return { fillColor: "#93c5fd", fillOpacity: 0.38, strokeColor: "#3b82f6" };
+  if (ratio >= 0.8) return { fillColor: "#1e3a8a", fillOpacity: 0.72, strokeColor: "rgba(255, 255, 255, 0.35)" };
+  if (ratio >= 0.6) return { fillColor: "#1d4ed8", fillOpacity: 0.62, strokeColor: "rgba(255, 255, 255, 0.35)" };
+  if (ratio >= 0.4) return { fillColor: "#3b82f6", fillOpacity: 0.52, strokeColor: "rgba(255, 255, 255, 0.35)" };
+  if (ratio >= 0.2) return { fillColor: "#60a5fa", fillOpacity: 0.44, strokeColor: "rgba(255, 255, 255, 0.35)" };
+  return { fillColor: "#93c5fd", fillOpacity: 0.36, strokeColor: "rgba(255, 255, 255, 0.35)" };
 }
 
 export function getElectoralHeatmapColor(count, maxCount) {

@@ -19,33 +19,40 @@ async function carregarItens() {
       ? window.YaseSession.getUnitEmpresaId()
       : sessionStorage.getItem("empresa_id");
 
-    // Join explícito usando a coluna técnica fabricante_id para buscar o nome na tabela fabricantes
-    let query = _supabase
-      .from("itens_os")
-      .select("*, fabricantes:fabricante_id ( nome )")
-      .eq("os_number", osAtiva)
-      .order("created_at", { ascending: true });
-    if (empresaId) query = query.eq("empresa_id", empresaId);
+    // Pagina todos os itens da OS atual (suporta OS com 3.500+ extintores sem truncar em 1.000)
+    const fetchAllOsItens = async (withJoin) => {
+      const pagSize = 1000;
+      const acum = [];
+      let offset = 0;
+      while (true) {
+        let q = _supabase
+          .from("itens_os")
+          .select(withJoin ? "*, fabricantes:fabricante_id ( nome )" : "*")
+          .eq("os_number", osAtiva)
+          .order("created_at", { ascending: true })
+          .range(offset, offset + pagSize - 1);
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        const res = await q;
+        if (res.error) return { data: null, error: res.error };
+        const chunk = res.data || [];
+        acum.push(...chunk);
+        if (chunk.length < pagSize || acum.length >= 10000) break;
+        offset += pagSize;
+      }
+      return { data: acum, error: null };
+    };
 
-    // EXECUÇÃO DA QUERY
-    let { data, error } = await query;
+    let { data, error } = await fetchAllOsItens(true);
 
-    // Se o Join falhar (por relacionamento ausente), tenta a busca simples e faz merge manual dos fabricantes
+    // Se o Join falhar (por relacionamento ausente), tenta a busca simples paginada e faz merge manual dos fabricantes
     if (error) {
       console.warn(
         "⚠️ Falha na busca com relacionamento, usando busca simples:",
         error.message,
       );
-      let simplesQuery = _supabase
-        .from("itens_os")
-        .select("*")
-        .eq("os_number", osAtiva)
-        .order("created_at", { ascending: true });
-      if (empresaId) simplesQuery = simplesQuery.eq("empresa_id", empresaId);
-      const simples = await simplesQuery;
-
+      const simples = await fetchAllOsItens(false);
       if (simples.error) throw simples.error;
-      data = simples.data;
+      data = simples.data || [];
 
       const fabricanteIds = Array.from(
         new Set(
@@ -147,16 +154,6 @@ function renderItens(itens) {
       return "-";
     if (dataStr.length === 10) {
       const [ano, mes, dia] = dataStr.split("-");
-      const etiquetaImpressa =
-        Boolean(item.etiqueta_impressa) ||
-        Boolean(window.mapaStatusEtiquetasLocal?.[String(item.id)]?.impresso);
-      const corBtnEtiqueta = etiquetaImpressa
-        ? "text-emerald-400 hover:text-emerald-300"
-        : "text-indigo-400 hover:text-indigo-300";
-      const titleBtnEtiqueta = etiquetaImpressa
-        ? "Etiqueta já impressa (clique para reimprimir avulso)"
-        : "Etiqueta pendente (clique para imprimir avulso)";
-
       return `${dia}/${mes}/${ano}`;
     }
     const d = new Date(dataStr);

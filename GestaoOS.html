@@ -1192,23 +1192,38 @@
           .eq("empresa_id", empresaId)
           .order("numero_os", { ascending: true });
 
+        const buscarTodosItensGestao = async (incluirClienteId) => {
+          const pagSize = 1000;
+          const acum = [];
+          let offset = 0;
+          const cols = incluirClienteId
+            ? "id, os_number, cliente_id, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade"
+            : "id, os_number, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade";
+          while (true) {
+            const r = await _supabase
+              .from("itens_os")
+              .select(cols)
+              .eq("empresa_id", empresaId)
+              .range(offset, offset + pagSize - 1);
+            if (r.error) return { data: null, error: r.error };
+            const chunk = r.data || [];
+            acum.push(...chunk);
+            if (chunk.length < pagSize || acum.length >= 20000) break;
+            offset += pagSize;
+          }
+          return { data: acum, error: null };
+        };
+
         const [resOs, resItens] = await Promise.all([
           query,
-          _supabase
-            .from("itens_os")
-            .select("id, os_number, cliente_id, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade")
-            .eq("empresa_id", empresaId),
+          buscarTodosItensGestao(true),
         ]);
 
         if (resOs.error) return console.error("Erro ao carregar OS:", resOs.error);
 
         todasOrdensGestao = resOs.data || [];
         if (resItens.error) {
-          // Fallback caso cliente_id ainda não exista no schema
-          const resItensFallback = await _supabase
-            .from("itens_os")
-            .select("id, os_number, carga_id, nr_cilindro, selo_inmetro, prefixo_selo, tipo_carga, capacidade")
-            .eq("empresa_id", empresaId);
+          const resItensFallback = await buscarTodosItensGestao(false);
           todosItensGestaoResumo = resItensFallback.error ? [] : resItensFallback.data || [];
         } else {
           todosItensGestaoResumo = resItens.data || [];

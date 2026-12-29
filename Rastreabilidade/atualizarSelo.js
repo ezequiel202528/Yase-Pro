@@ -21,6 +21,54 @@ function obterSupabase() {
 }
 
 /**
+ * Busca o lote de selos aberto mais recente e todos os selos já usados no intervalo (paginado > 1.000).
+ */
+async function obterLoteAbertoAtivo(_supabase, empresaId) {
+  const { data, error } = await _supabase
+    .from("rem_essas")
+    .select("*")
+    .eq("status_lote", "ABERTO")
+    .eq("empresa_id", empresaId)
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0 ? data[0] : null;
+}
+
+async function buscarSelosUsadosDoLote(_supabase, empresaId, prefixo, seloInicio, seloFim) {
+  const tamanhoPagina = 1000;
+  const selosUsados = new Set();
+  let offset = 0;
+
+  while (true) {
+    let query = _supabase
+      .from("itens_os")
+      .select("selo_inmetro")
+      .eq("prefixo_selo", prefixo)
+      .eq("empresa_id", empresaId)
+      .gte("selo_inmetro", seloInicio)
+      .lte("selo_inmetro", seloFim)
+      .order("selo_inmetro", { ascending: true })
+      .range(offset, offset + tamanhoPagina - 1);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const batch = data || [];
+    for (const row of batch) {
+      const n = parseInt(row.selo_inmetro, 10);
+      if (!Number.isNaN(n)) selosUsados.add(n);
+    }
+
+    if (batch.length < tamanhoPagina || offset >= 50000) break;
+    offset += tamanhoPagina;
+  }
+
+  return selosUsados;
+}
+
+/**
  * Consulta o banco de dados para encontrar o lote de selos aberto e o próximo número disponível.
  * Atualiza o painel visual de selos na interface.
  */
@@ -40,48 +88,41 @@ async function sincronizarPainelSelos() {
   try {
     const empresaId = obterEmpresaRastreabilidade();
     if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
-    // 1. Procura o lote aberto
-    const { data: lote, error: erroLote } = await _supabase
-      .from("rem_essas")
-      .select("*")
-      .eq("status_lote", "ABERTO")
-      .eq("empresa_id", empresaId)
-      .maybeSingle();
 
-    if (erroLote || !lote) {
+    const lote = await obterLoteAbertoAtivo(_supabase, empresaId);
+    if (!lote) {
       if (elLote) elLote.innerText = "NENHUM LOTE ATIVO";
       return;
     }
 
-    const { data: itens, error: erroItens } = await _supabase
-      .from("itens_os")
-      .select("selo_inmetro")
-      .eq("prefixo_selo", lote.prefixo)
-      .eq("empresa_id", empresaId);
+    const seloInicial = parseInt(lote.selo_inicio, 10) || 1;
+    const qtdDeclarada = parseInt(lote.qtd_selos, 10) || 0;
+    const seloFinal = parseInt(lote.selo_fim, 10) || (seloInicial + qtdDeclarada - 1);
+    const totalDoLote = Math.max(qtdDeclarada, seloFinal - seloInicial + 1);
 
-    if (erroItens) throw erroItens;
-
-    const selosUsados = new Set(
-      itens.map((i) => parseInt(i.selo_inmetro)).filter((n) => !isNaN(n)),
+    const selosUsados = await buscarSelosUsadosDoLote(
+      _supabase,
+      empresaId,
+      lote.prefixo,
+      seloInicial,
+      seloFinal,
     );
-    const seloInicial = parseInt(lote.selo_inicio);
-    const qtdTotal = parseInt(lote.qtd_selos);
 
     let proximo = seloInicial;
-    while (selosUsados.has(proximo)) {
+    while (selosUsados.has(proximo) && proximo <= seloFinal) {
       proximo++;
     }
 
-    const restante = qtdTotal - selosUsados.size;
+    const restante = Math.max(0, totalDoLote - selosUsados.size);
     if (elLote)
       elLote.innerHTML = `LOTE: <span class="text-amber-500 font-black">${lote.prefixo}</span>`;
     if (elSeloProx) elSeloProx.innerText = proximo;
     if (elQtd) elQtd.innerText = restante;
     if (barra) {
-      const porcentagem = (restante / qtdTotal) * 100;
-      barra.style.width = `${porcentagem}%`;
+      const porcentagem = totalDoLote > 0 ? (restante / totalDoLote) * 100 : 0;
+      barra.style.width = `${Math.min(100, Math.max(0, porcentagem))}%`;
     }
-    window.proximoSeloCalculado = proximo;
+    window.proximoSeloCalculado = restante > 0 ? proximo : null;
     window.prefixoAtualSelo = lote.prefixo;
     if (typeof aplicarBloqueioSistema === "function")
       aplicarBloqueioSistema(restante);
@@ -178,42 +219,35 @@ async function verificarDisponibilidadeSeloRealtime() {
   try {
     const empresaId = obterEmpresaRastreabilidade();
     if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
-    const { data: lote, error: erroLote } = await _supabase
-      .from("rem_essas")
-      .select("qtd_selos, prefixo, selo_inicio")
-      .eq("status_lote", "ABERTO")
-      .eq("empresa_id", empresaId)
-      .maybeSingle();
-
-    if (erroLote || !lote)
+    const lote = await obterLoteAbertoAtivo(_supabase, empresaId);
+    if (!lote)
       return { podeGravar: false, motivo: "Lote não encontrado." };
 
-    const { data: itens, error: erroItens } = await _supabase
-      .from("itens_os")
-      .select("selo_inmetro")
-      .eq("prefixo_selo", lote.prefixo)
-      .eq("empresa_id", empresaId);
+    const seloInicial = parseInt(lote.selo_inicio, 10) || 1;
+    const qtdDeclarada = parseInt(lote.qtd_selos, 10) || 0;
+    const seloFinal = parseInt(lote.selo_fim, 10) || (seloInicial + qtdDeclarada - 1);
+    const totalDoLote = Math.max(qtdDeclarada, seloFinal - seloInicial + 1);
 
-    if (erroItens) throw erroItens;
+    const selosUsados = await buscarSelosUsadosDoLote(
+      _supabase,
+      empresaId,
+      lote.prefixo,
+      seloInicial,
+      seloFinal,
+    );
 
-    const selosUsados = itens
-      .map((i) => parseInt(i.selo_inmetro))
-      .filter((n) => !isNaN(n));
-
-    const seloInicial = parseInt(lote.selo_inicio);
-    const seloFinal = seloInicial + parseInt(lote.qtd_selos) - 1;
     let seloCerto = seloInicial;
-
-    while (selosUsados.includes(seloCerto)) {
+    while (selosUsados.has(seloCerto) && seloCerto <= seloFinal) {
       seloCerto++;
     }
 
+    const disponiveis = Math.max(0, totalDoLote - selosUsados.size);
     return {
-      podeGravar: seloCerto <= seloFinal,
+      podeGravar: seloCerto <= seloFinal && disponiveis > 0,
       proximoSelo: seloCerto,
       prefixo: lote.prefixo,
-      disponiveis: parseInt(lote.qtd_selos) - selosUsados.length,
-      motivo: seloCerto > seloFinal ? "Lote esgotado!" : "",
+      disponiveis,
+      motivo: seloCerto > seloFinal || disponiveis <= 0 ? "Lote esgotado!" : "",
     };
   } catch (err) {
     console.error("Erro técnico:", err);

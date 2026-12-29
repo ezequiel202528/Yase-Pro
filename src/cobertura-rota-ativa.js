@@ -743,7 +743,7 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
     const lats = urbanNodes.map((n) => n.lat).sort((a, b) => a - b);
     const medLng = lngs[Math.floor(lngs.length / 2)];
     const medLat = lats[Math.floor(lats.length / 2)];
-    const core = urbanNodes.filter((n) => Math.hypot(n.lng - medLng, n.lat - medLat) <= 0.095);
+    const core = urbanNodes.filter((n) => Math.hypot(n.lng - medLng, n.lat - medLat) <= 0.16);
     if (core.length >= 4) {
       urbanNodes = core;
     }
@@ -824,7 +824,7 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
  * Remove polígonos de vegetação, matas, parques, lagos, rios, áreas rurais e aeroportos de uma máscara
  * ou lista de células usando Turf.js, garantindo que nunca se pinte área verde/mato no mapa.
  */
-export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLib = null) {
+export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLib = null, streetPoints = []) {
   if (!baseGeom || !Array.isArray(vegetationPolys) || !vegetationPolys.length) return baseGeom;
   if (!turfLib || typeof turfLib.difference !== "function" || typeof turfLib.featureCollection !== "function") {
     return baseGeom;
@@ -833,6 +833,7 @@ export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLi
   const baseBb = getGeometryBbox(baseGeom);
   if (!baseBb) return baseGeom;
 
+  const hasStreetCheck = Array.isArray(streetPoints) && streetPoints.length > 0;
   const relevantVeg = [];
   for (const vp of vegetationPolys) {
     const vBb = getGeometryBbox(vp);
@@ -845,8 +846,21 @@ export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLi
     ) {
       continue;
     }
-    // Ignora polígonos minúsculos (< ~50m) para manter performance instantânea sem ruído
-    if (vBb.maxX - vBb.minX < 0.0005 && vBb.maxY - vBb.minY < 0.0005) continue;
+    // Ignora polígonos minúsculos (< ~65m) para manter performance instantânea sem ruído
+    if (vBb.maxX - vBb.minX < 0.0006 && vBb.maxY - vBb.minY < 0.0006) continue;
+
+    // Nunca remove áreas onde já existem ruas reais da cidade (garante cobertura de todos os bairros)
+    if (hasStreetCheck) {
+      let streetsInside = 0;
+      for (const sp of streetPoints) {
+        if (sp.lng < vBb.minX || sp.lng > vBb.maxX || sp.lat < vBb.minY || sp.lat > vBb.maxY) continue;
+        if (pointInGeometry(sp.lng, sp.lat, vp)) {
+          streetsInside += 1;
+          if (streetsInside >= 2) break;
+        }
+      }
+      if (streetsInside >= 2) continue;
+    }
     relevantVeg.push(vp);
   }
   if (!relevantVeg.length) return baseGeom;
@@ -882,17 +896,23 @@ export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLi
 }
 
 /**
- * Constrói uma máscara estritamente urbana (arruamento real + landuse urbano), excluindo matas,
- * parques, lagos, zonas rurais e aeroportos via Turf.js.
+ * Constrói uma máscara estritamente urbana cobrindo todo o arruamento e loteamentos da cidade
+ * (incluindo núcleos periféricos após rodovias/córregos), excluindo apenas matas/lagos/aeroportos sem ruas.
  */
 export function buildUrbanMaskWithoutVegetation({
   landusePolys = [],
   streetPoints = [],
+  sites = [],
   vegetationPolys = [],
   fallbackContour = null,
   turfLib = null,
 } = {}) {
   const urbanPts = [...(streetPoints || [])];
+  for (const s of sites || []) {
+    if (Number.isFinite(Number(s?.lat)) && Number.isFinite(Number(s?.lng))) {
+      urbanPts.push({ lat: Number(s.lat), lng: Number(s.lng) });
+    }
+  }
   for (const lp of landusePolys || []) {
     if (lp?.type === "Polygon" && Array.isArray(lp.coordinates?.[0])) {
       urbanPts.push(...sampleUrbanPointsFromRing(lp.coordinates[0], 0.0025));
@@ -901,7 +921,7 @@ export function buildUrbanMaskWithoutVegetation({
 
   let baseContour = null;
   if (
-    urbanPts.length >= 30 &&
+    urbanPts.length >= 25 &&
     turfLib &&
     typeof turfLib.point === "function" &&
     typeof turfLib.featureCollection === "function" &&
@@ -909,15 +929,51 @@ export function buildUrbanMaskWithoutVegetation({
   ) {
     try {
       const samplePts =
-        urbanPts.length > 1400
-          ? urbanPts.filter((_, idx) => idx % Math.ceil(urbanPts.length / 1400) === 0)
+        urbanPts.length > 2600
+          ? urbanPts.filter((_, idx) => idx % Math.ceil(urbanPts.length / 2600) === 0)
           : urbanPts;
       const fc = turfLib.featureCollection(samplePts.map((p) => turfLib.point([p.lng, p.lat])));
-      for (const maxEdgeKm of [0.52, 0.72, 1.05, 1.5]) {
+      for (const maxEdgeKm of [1.15, 1.55, 2.1, 2.9]) {
         const hull = turfLib.concave(fc, { maxEdge: maxEdgeKm, units: "kilometers" });
         if (hull?.geometry && (hull.geometry.type === "Polygon" || hull.geometry.type === "MultiPolygon")) {
           baseContour = hull.geometry;
           break;
+        }
+      }
+
+      // Garante que loteamentos periféricos separados por rodovias/rios nunca fiquem fora da pintura
+      if (baseContour && typeof turfLib.union === "function") {
+        const outsidePts = samplePts.filter((p) => !pointInGeometry(p.lng, p.lat, baseContour));
+        if (outsidePts.length >= 4) {
+          const buckets = new Map();
+          for (const op of outsidePts) {
+            const gx = Math.round(op.lng / 0.014);
+            const gy = Math.round(op.lat / 0.014);
+            const key = `${gx}:${gy}`;
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key).push(op);
+          }
+          const extraPolys = [];
+          for (const grp of buckets.values()) {
+            if (grp.length < 3) continue;
+            const ringPts = grp.map((p) => [p.lng, p.lat]);
+            const hullPts = computeConvexHull(ringPts);
+            if (hullPts.length >= 4) {
+              extraPolys.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [hullPts] } });
+            }
+          }
+          if (extraPolys.length > 0) {
+            try {
+              const merged = turfLib.union(
+                turfLib.featureCollection([{ type: "Feature", properties: {}, geometry: baseContour }, ...extraPolys]),
+              );
+              if (merged?.geometry && (merged.geometry.type === "Polygon" || merged.geometry.type === "MultiPolygon")) {
+                baseContour = merged.geometry;
+              }
+            } catch {
+              // mantém baseContour
+            }
+          }
         }
       }
     } catch {
@@ -925,13 +981,29 @@ export function buildUrbanMaskWithoutVegetation({
     }
   }
 
+  if (fallbackContour && baseContour && turfLib && typeof turfLib.union === "function") {
+    try {
+      const mergedFallback = turfLib.union(
+        turfLib.featureCollection([
+          { type: "Feature", properties: {}, geometry: baseContour },
+          { type: "Feature", properties: {}, geometry: fallbackContour },
+        ]),
+      );
+      if (mergedFallback?.geometry && (mergedFallback.geometry.type === "Polygon" || mergedFallback.geometry.type === "MultiPolygon")) {
+        baseContour = mergedFallback.geometry;
+      }
+    } catch {
+      // mantém baseContour
+    }
+  }
+
   if (!baseContour) baseContour = fallbackContour;
   if (!baseContour) return null;
 
-  return subtractVegetationFromGeometry(baseContour, vegetationPolys, turfLib);
+  return subtractVegetationFromGeometry(baseContour, vegetationPolys, turfLib, urbanPts);
 }
 
-export function subtractVegetationFromCells(cells, vegetationPolys, turfLib = null) {
+export function subtractVegetationFromCells(cells, vegetationPolys, turfLib = null, streetPoints = []) {
   if (!Array.isArray(cells) || !cells.length || !Array.isArray(vegetationPolys) || !vegetationPolys.length) {
     return cells || [];
   }
@@ -939,7 +1011,7 @@ export function subtractVegetationFromCells(cells, vegetationPolys, turfLib = nu
 
   const out = [];
   for (const cell of cells) {
-    const geom = subtractVegetationFromGeometry(cell.geometry, vegetationPolys, turfLib);
+    const geom = subtractVegetationFromGeometry(cell.geometry, vegetationPolys, turfLib, streetPoints);
     if (!geom) continue;
     const bbox = getGeometryBbox(geom);
     if (!bbox) continue;

@@ -375,7 +375,7 @@ function parseOverpassBairrosJson(
   const streetPoints = [];
   const inUrbanRadius = (lat, lng) => {
     if (!anchorCenter) return true;
-    return Math.hypot(Number(lng) - anchorCenter.lng, Number(lat) - anchorCenter.lat) <= 0.105;
+    return Math.hypot(Number(lng) - anchorCenter.lng, Number(lat) - anchorCenter.lat) <= 0.16;
   };
 
   for (const el of elements) {
@@ -436,11 +436,11 @@ function parseOverpassBairrosJson(
       }
     }
 
-    // Áreas de vegetação, parques, matas, lagos, zonas rurais e aeroportos (nunca devem ser pintadas)
+    // Apenas matas densas, rios/lagos, grandes parques e aeroportos sem ruas ficam fora da pintura
     const ehVegetacaoOuNaoUrbano =
-      /^(wood|scrub|grassland|wetland|water)$/i.test(String(tags.natural || "")) ||
-      /^(forest|farmland|meadow|orchard|grass|greenfield|recreation_ground|cemetery)$/i.test(String(tags.landuse || "")) ||
-      /^(park|nature_reserve|golf_course|pitch)$/i.test(String(tags.leisure || "")) ||
+      /^(wood|water)$/i.test(String(tags.natural || "")) ||
+      /^forest$/i.test(String(tags.landuse || "")) ||
+      /^(park|nature_reserve)$/i.test(String(tags.leisure || "")) ||
       tags.aeroway === "aerodrome";
     if (ehVegetacaoOuNaoUrbano && el.type === "way" && Array.isArray(el.geometry) && el.geometry.length >= 3) {
       const ring = el.geometry.map((pt) => [Number(pt.lon), Number(pt.lat)]);
@@ -557,20 +557,21 @@ function parseOverpassBairrosJson(
   for (const o of [...(officialSitesOverride || []), ...osmNodes]) {
     const oSlug = o.slug || normalizarSlugBairro(o.name);
     if (!oSlug) continue;
-    if (contour && !pointInGeometry(o.lng, o.lat, contour)) continue;
+    if (!inUrbanRadius(o.lat, o.lng)) continue;
     if (!seenFallback.has(oSlug)) {
       seenFallback.add(oSlug);
       sitesBase.push({ name: o.name, slug: oSlug, lat: o.lat, lng: o.lng });
     }
   }
 
-  // Aplica máscara urbana fiel ao arruamento real excluindo áreas de vegetação/parques/aeroporto
+  // Aplica máscara urbana cobrindo todos os loteamentos e ruas da cidade, excluindo apenas matas/lagos/aeroporto sem ruas
   const turfLib = window.turf || null;
   const hasUrbanVectors = streetPoints.length >= 30 || landusePolys.length >= 8 || vegetationPolys.length > 0;
   if (hasUrbanVectors) {
     const maskedUrban = buildUrbanMaskWithoutVegetation({
       landusePolys,
       streetPoints,
+      sites: sitesBase,
       vegetationPolys,
       fallbackContour: contour,
       turfLib,
@@ -580,17 +581,17 @@ function parseOverpassBairrosJson(
     }
   }
 
-  // Recorta os blocos urbanos reais (landuse) quando cobrem amplamente os bairros; caso contrário usa arruamento sem vegetação
-  if (landusePolys.length >= 20 && sitesBase.length >= 2) {
+  // Só usa recorte exclusivo de landuse quando o OSM realmente mapeou quase todos os bairros (evita deixar loteamentos em branco)
+  if (landusePolys.length >= 25 && sitesBase.length >= 2) {
     const landuseRaw = buildLanduseClippedBairrosFromOsm({ landusePolys, sites: sitesBase });
-    if (landuseRaw.length >= Math.max(4, Math.floor(sitesBase.length * 0.6))) {
-      const cleaned = subtractVegetationFromCells(landuseRaw, vegetationPolys, turfLib);
+    if (landuseRaw.length >= Math.max(6, Math.ceil(sitesBase.length * 0.92))) {
+      const cleaned = subtractVegetationFromCells(landuseRaw, vegetationPolys, turfLib, streetPoints);
       return { cells: cleaned, contour, roads: roadLines, sourceQuality: "osm_urban_masked" };
     }
   }
 
   if (osmPolygons.length >= 4 && !officialGeomOverride) {
-    const cleanedPolys = subtractVegetationFromCells(osmPolygons, vegetationPolys, turfLib);
+    const cleanedPolys = subtractVegetationFromCells(osmPolygons, vegetationPolys, turfLib, streetPoints);
     return {
       cells: cleanedPolys,
       contour,
@@ -700,7 +701,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v16_${code}`;
+    const idbKey = `bairros_osm_v17_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -727,7 +728,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     if (!anchorCenter) anchorCenter = cityObj.center || null;
 
     const urbanNodes = (attendedNodes || []).filter(
-      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.105,
+      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.16,
     );
 
     let minLat = Infinity;
@@ -742,10 +743,10 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     }
 
     if (anchorCenter) {
-      minLat = Math.min(minLat, anchorCenter.lat - 0.068);
-      maxLat = Math.max(maxLat, anchorCenter.lat + 0.068);
-      minLng = Math.min(minLng, anchorCenter.lng - 0.078);
-      maxLng = Math.max(maxLng, anchorCenter.lng + 0.078);
+      minLat = Math.min(minLat, anchorCenter.lat - 0.095);
+      maxLat = Math.max(maxLat, anchorCenter.lat + 0.095);
+      minLng = Math.min(minLng, anchorCenter.lng - 0.11);
+      maxLng = Math.max(maxLng, anchorCenter.lng + 0.11);
     }
     if (!Number.isFinite(minLat)) {
       state.cityBairrosOsmDone[code] = true;
@@ -800,9 +801,9 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       officialSites,
     );
 
-    // Etapa 2: busca geometria real urbana + áreas de vegetação/parques/lagos/aeroporto para recorte exato e vias arteriais
+    // Etapa 2: busca todas as ruas e bairros urbanos da cidade (até 8000 vias) + matas/lagos/aeroporto para cobrir todos os loteamentos
     if (parsed.sourceQuality !== "osm_urban_masked") {
-      const queryUrbana = `[out:json][timeout:18];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education|civic_admin|forest|farmland|meadow|orchard|grass|greenfield|recreation_ground|cemetery"](${south},${west},${north},${east});way["natural"~"wood|scrub|grassland|wetland|water"](${south},${west},${north},${east});way["leisure"~"park|nature_reserve|golf_course|pitch"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east});way["highway"~"motorway|trunk|primary|secondary"](${south},${west},${north},${east});)->.areas;.areas out geom;way["highway"~"residential|living_street|tertiary"](${south},${west},${north},${east});out qt center 2600;`;
+      const queryUrbana = `[out:json][timeout:18];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education|civic_admin|forest"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"park|nature_reserve"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east});way["highway"~"motorway|trunk|primary|secondary"](${south},${west},${north},${east});)->.areas;.areas out geom;way["highway"~"residential|living_street|tertiary|unclassified"](${south},${west},${north},${east});out qt center 8000;`;
       const extraElements = await execOverpass(queryUrbana, 18000);
       if (extraElements.length > 0) {
         const prevBest = parsed;

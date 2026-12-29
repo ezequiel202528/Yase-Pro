@@ -79,6 +79,8 @@ const state = {
   hoveredMunId: null,
   hoveredSectorId: null,
   mapClickBound: false,
+  enderecosAtivos: false,
+  todosEnderecosVendas: null,
   rotas: [],
   selectedRotaId: null,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
@@ -793,6 +795,7 @@ function inicializarMapaEleicoes2D() {
 
   state.map.on("load", async () => {
     state.mapLoaded = true;
+    registrarIconeGoogleMapsPin();
     await carregarEstadosBrasilGeoJson();
     configurarCamadasMapaEleitoral();
     renderizarMapaEleitoral();
@@ -805,6 +808,56 @@ function inicializarMapaEleicoes2D() {
       }
     });
   });
+}
+
+function registrarIconeGoogleMapsPin() {
+  if (!state.map || state.map.hasImage("google-maps-red-pin")) return;
+  const w = 48;
+  const h = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // Sombra suave na base do pino
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(24, 58, 7, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Corpo estilo pino vermelho Google Maps
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(24, 57);
+  ctx.bezierCurveTo(24, 57, 7, 36, 7, 22);
+  ctx.arc(24, 22, 17, Math.PI, 0, false);
+  ctx.bezierCurveTo(41, 36, 24, 57, 24, 57);
+  ctx.closePath();
+  ctx.fillStyle = "#EA4335";
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = "#B31412";
+  ctx.stroke();
+
+  // Ponto central branco do pino
+  ctx.beginPath();
+  ctx.arc(24, 22, 6.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "#991B1B";
+  ctx.stroke();
+  ctx.restore();
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  state.map.addImage(
+    "google-maps-red-pin",
+    { width: w, height: h, data: new Uint8Array(imgData.data.buffer) },
+    { pixelRatio: 2 },
+  );
 }
 
 async function carregarMunicipiosBrasilGeoJson() {
@@ -967,6 +1020,12 @@ function configurarCamadasMapaEleitoral() {
   }
   if (!state.map.getSource("cobertura-points")) {
     state.map.addSource("cobertura-points", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!state.map.getSource("enderecos-vendas")) {
+    state.map.addSource("enderecos-vendas", {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
     });
@@ -1267,11 +1326,37 @@ function configurarCamadasMapaEleitoral() {
     });
   }
 
+  // 8) Pinos vermelhos estilo Google Maps para TODOS os endereços de vendas realizados
+  if (!state.map.getLayer("enderecos-vendas-pins")) {
+    registrarIconeGoogleMapsPin();
+    state.map.addLayer({
+      id: "enderecos-vendas-pins",
+      type: "symbol",
+      source: "enderecos-vendas",
+      layout: {
+        "icon-image": "google-maps-red-pin",
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 3, 0.55, 10, 0.82, 14, 1.05],
+        "icon-anchor": "bottom",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+        visibility: state.enderecosAtivos ? "visible" : "none",
+      },
+    });
+
+    state.map.on("mouseenter", "enderecos-vendas-pins", () => {
+      state.map.getCanvas().style.cursor = "pointer";
+    });
+    state.map.on("mouseleave", "enderecos-vendas-pins", () => {
+      state.map.getCanvas().style.cursor = "";
+    });
+  }
+
   // Handler único de clique (card preto com SOMENTE Nome da Empresa + Cargas Finalizadas)
   if (!state.mapClickBound) {
     state.mapClickBound = true;
     state.map.on("click", (e) => {
       const candidateLayers = [
+        "enderecos-vendas-pins",
         "cobertura-2d-hotspots",
         "cobertura-city-sectors-fill",
         "rota-circles-fill",
@@ -1731,6 +1816,138 @@ function renderizarMapaEleitoral() {
   }
 
   pointSrc.setData({ type: "FeatureCollection", features: pointFeatures });
+  renderizarPinsEnderecosVendas();
+}
+
+async function carregarTodosEnderecosVendas(forcar = false) {
+  if (!state.sb || !state.empresaId) return [];
+  if (Array.isArray(state.todosEnderecosVendas) && !forcar) return state.todosEnderecosVendas;
+
+  const tamanhoPagina = 1000;
+  const acum = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await state.sb
+      .from("cargas_demandas")
+      .select("id, cliente, bairro, cidade, uf, latitude, longitude, status")
+      .eq("empresa_id", state.empresaId)
+      .order("data_criacao", { ascending: false })
+      .range(offset, offset + tamanhoPagina - 1);
+
+    if (error) break;
+    const rows = data || [];
+    for (const r of rows) {
+      const st = String(r.status || "").toLowerCase();
+      if (st === "concluido" || st === "concluído") {
+        acum.push(r);
+      }
+    }
+    if (rows.length < tamanhoPagina || acum.length >= 5000) break;
+    offset += tamanhoPagina;
+  }
+
+  state.todosEnderecosVendas = acum;
+  return acum;
+}
+
+function renderizarPinsEnderecosVendas() {
+  if (!state.map || !state.mapLoaded) return;
+  const src = state.map.getSource("enderecos-vendas");
+  const hasLayer = Boolean(state.map.getLayer("enderecos-vendas-pins"));
+
+  if (hasLayer) {
+    state.map.setLayoutProperty(
+      "enderecos-vendas-pins",
+      "visibility",
+      state.enderecosAtivos ? "visible" : "none",
+    );
+  }
+  if (!src) return;
+  if (!state.enderecosAtivos) {
+    src.setData({ type: "FeatureCollection", features: [] });
+    return;
+  }
+
+  const baseLista = Array.isArray(state.todosEnderecosVendas) && state.todosEnderecosVendas.length
+    ? state.todosEnderecosVendas
+    : state.cargasFinalizadas || [];
+
+  const searchBairro = normalizarTexto(document.getElementById("filtroBuscaBairro")?.value || "");
+  const features = [];
+
+  for (const item of baseLista) {
+    const cNome = String(item.cidade || "").trim();
+    const uNome = String(item.uf || state.fiscal?.uf || "").trim().toUpperCase();
+    const bNome = String(item.bairro || "Centro").trim();
+
+    if (state.selectedMunicipio !== "TODOS" && cNome) {
+      const munKey = `${normalizarTexto(cNome)}|${uNome}`;
+      if (munKey !== state.selectedMunicipio) continue;
+    }
+    if (searchBairro && !normalizarTexto(bNome).includes(searchBairro) && !normalizarTexto(cNome).includes(searchBairro)) {
+      continue;
+    }
+
+    let lat = item.latitude != null ? Number(item.latitude) : null;
+    let lng = item.longitude != null ? Number(item.longitude) : null;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      const fallback = resolveCoordsForBairro({ bairro: bNome, cidade: cNome, uf: uNome, lat: null, lng: null });
+      if (fallback) {
+        lat = fallback.lat;
+        lng = fallback.lng;
+      }
+    }
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+    features.push({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [lng, lat] },
+      properties: {
+        empresasTexto: String(item.cliente || "Empresa atendida").trim(),
+        finalizados: 1,
+      },
+    });
+  }
+
+  src.setData({ type: "FeatureCollection", features });
+}
+
+function atualizarVisualBotaoAtivarEndereco() {
+  const btn = document.getElementById("btnAtivarEnderecos");
+  if (!btn) return;
+  if (state.enderecosAtivos) {
+    btn.className =
+      "px-3 py-1.5 rounded-lg bg-rose-500 border border-rose-400 text-white text-[11px] font-black shadow-lg shadow-rose-500/25 hover:bg-rose-400 transition-all flex items-center gap-1.5";
+    btn.innerHTML = '<i class="fa-solid fa-location-dot text-white"></i><span>Ativar Endereço (Ativo)</span>';
+  } else {
+    btn.className =
+      "px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/40 text-rose-200 text-[11px] font-black hover:bg-rose-500/25 transition-all flex items-center gap-1.5";
+    btn.innerHTML = '<i class="fa-solid fa-location-dot text-[#ea4335]"></i><span>Ativar Endereço</span>';
+  }
+}
+
+async function alternarEnderecosVendasMapa() {
+  state.enderecosAtivos = !state.enderecosAtivos;
+  atualizarVisualBotaoAtivarEndereco();
+
+  if (state.enderecosAtivos) {
+    const btn = document.getElementById("btnAtivarEnderecos");
+    if (btn) btn.disabled = true;
+    try {
+      await carregarTodosEnderecosVendas();
+      renderizarPinsEnderecosVendas();
+      if (state.map && state.map.getZoom() < 7) {
+        focarRegioesNoMapa2D();
+      }
+      const total = (state.todosEnderecosVendas || state.cargasFinalizadas || []).length;
+      mostrarToast(`${total} ponto(s) de venda exibidos no mapa!`);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  } else {
+    renderizarPinsEnderecosVendas();
+  }
 }
 
 function getCoordsParaFocoRota(rota) {
@@ -2159,6 +2376,10 @@ async function carregarResumoCobertura({ skipAutoCnpjSync = false } = {}) {
     state.cargasFinalizadas = Array.isArray(data?.cargas_finalizadas) ? data.cargas_finalizadas : [];
     state.vendidosMes = Array.isArray(data?.vendidos_mes) ? data.vendidos_mes : [];
     state.vencendoMes = Array.isArray(data?.vencendo_mes) ? data.vencendo_mes : [];
+    state.todosEnderecosVendas = null;
+    if (state.enderecosAtivos) {
+      carregarTodosEnderecosVendas(true).then(() => renderizarPinsEnderecosVendas());
+    }
 
     renderizarTudo();
     processarFilaGeocodificacao();
@@ -2993,6 +3214,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     );
   });
 
+  document.getElementById("btnAtivarEnderecos")?.addEventListener("click", alternarEnderecosVendasMapa);
   document.getElementById("btnVisaoBrasil2D")?.addEventListener("click", () => {
     state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.7, pitch: 0, bearing: 0, duration: 900 });
   });

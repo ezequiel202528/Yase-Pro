@@ -86,6 +86,7 @@ const state = {
   topServedCity: null,
   cityBairrosOsmCache: {},
   cityContourCache: {},
+  cityCenterCache: {},
   cityBairrosOsmDone: {},
   cityBairrosPromises: {},
   initialAutoFitDone: false,
@@ -205,7 +206,8 @@ function switchCoberturaTab(tab) {
   }
 
   if (target === "mapa" && state.map) {
-    setTimeout(() => state.map.resize(), 60);
+    state.map.resize();
+    setTimeout(() => state.map?.resize(), 60);
   } else if (target === "rotas") {
     carregarMunicipiosIbgeRotas();
     renderizarViewRotas();
@@ -220,6 +222,7 @@ function switchCoberturaTab(tab) {
 function openGeoIdb() {
   return new Promise((resolve) => {
     if (!window.indexedDB) return resolve(null);
+    const timer = setTimeout(() => resolve(null), 700);
     try {
       const req = window.indexedDB.open("yase_cobertura_geo_db", 1);
       req.onupgradeneeded = () => {
@@ -227,9 +230,20 @@ function openGeoIdb() {
           req.result.createObjectStore("geojson");
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      req.onblocked = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
     } catch {
+      clearTimeout(timer);
       resolve(null);
     }
   });
@@ -239,12 +253,20 @@ async function readGeoIdb(key) {
   const db = await openGeoIdb();
   if (!db) return null;
   return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 700);
     try {
       const tx = db.transaction("geojson", "readonly");
       const req = tx.objectStore("geojson").get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        clearTimeout(timer);
+        resolve(req.result || null);
+      };
+      req.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
     } catch {
+      clearTimeout(timer);
       resolve(null);
     }
   });
@@ -407,8 +429,11 @@ async function geocodeLocation(query) {
 async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords = []) {
   if (!cityObj?.munKey) return [];
   const code = cityObj.munKey;
-  if (Array.isArray(state.cityBairrosOsmCache[code]) && state.cityBairrosOsmCache[code].length > 0) {
-    return state.cityBairrosOsmCache[code];
+  if (
+    (Array.isArray(state.cityBairrosOsmCache[code]) && state.cityBairrosOsmCache[code].length > 0) ||
+    (state.cityBairrosOsmDone[code] && state.cityContourCache[code])
+  ) {
+    return state.cityBairrosOsmCache[code] || [];
   }
   if (state.cityBairrosPromises[code]) {
     return state.cityBairrosPromises[code];
@@ -417,11 +442,15 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   const task = (async () => {
     const idbKey = `bairros_osm_v8_${code}`;
     const cached = await readGeoIdb(idbKey);
-    if (cached?.cells?.length > 0) {
-      state.cityBairrosOsmCache[code] = cached.cells;
-      if (cached.contour) state.cityContourCache[code] = cached.contour;
+    if (cached?.cells?.length > 0 || cached?.contour) {
+      if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
+      if (cached.contour) {
+        state.cityContourCache[code] = cached.contour;
+        const bb = getGeometryBbox(cached.contour);
+        if (bb) state.cityCenterCache[code] = { lat: bb.cy, lng: bb.cx };
+      }
       state.cityBairrosOsmDone[code] = true;
-      return cached.cells;
+      return cached.cells || [];
     }
 
     let minLat = Infinity;
@@ -441,8 +470,10 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       minLng = cityObj.center.lng - 0.06;
       maxLng = cityObj.center.lng + 0.06;
     } else if (!Number.isFinite(minLat)) {
-      const c = await geocodeLocation(`${cityObj.municipio}, ${cityObj.uf}, Brasil`);
+      const c = state.cityCenterCache[code] || (await geocodeLocation(`${cityObj.municipio}, ${cityObj.uf}, Brasil`));
       if (c) {
+        state.cityCenterCache[code] = c;
+        cityObj.center = c;
         minLat = c.lat - 0.07;
         maxLat = c.lat + 0.07;
         minLng = c.lng - 0.07;
@@ -469,18 +500,23 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
 
     let parsed = { cells: [], contour: null };
     for (const ep of endpoints) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
       try {
         const res = await fetch(ep, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
           body: `data=${encodeURIComponent(overpassQuery)}`,
+          signal: ctrl.signal,
         });
+        clearTimeout(timer);
         if (!res.ok) continue;
         const json = await res.json();
         if (json?.remark && /timed out|error/i.test(String(json.remark))) continue;
         parsed = parseOverpassBairrosJson(json, attendedNodes, cityRecords);
         if (Array.isArray(parsed.cells) && parsed.cells.length > 0) break;
       } catch {
+        clearTimeout(timer);
         // tenta próximo espelho
       }
     }
@@ -488,16 +524,20 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     state.cityBairrosOsmDone[code] = true;
     if (!parsed.contour && cityObj?.municipio) {
       try {
-        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&polygon_geojson=1&countrycodes=br&q=${encodeURIComponent(`${cityObj.municipio}, ${cityObj.uf}, Brasil`)}`;
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=5&polygon_geojson=1&countrycodes=br&q=${encodeURIComponent(`${cityObj.municipio}, ${cityObj.uf}, Brasil`)}`;
         const nomRes = await fetch(nomUrl, { headers: { Accept: "application/json" } });
         if (nomRes.ok) {
           const nomRows = await nomRes.json();
-          const poly = nomRows?.[0]?.geojson;
-          if (poly && (poly.type === "Polygon" || poly.type === "MultiPolygon")) {
+          const rowComPoly = (Array.isArray(nomRows) ? nomRows : []).find(
+            (r) => r?.geojson && (r.geojson.type === "Polygon" || r.geojson.type === "MultiPolygon"),
+          );
+          const poly = rowComPoly?.geojson;
+          if (poly) {
             parsed.contour = poly;
           }
-          if (!cityObj.center && nomRows?.[0]?.lat && nomRows?.[0]?.lon) {
-            cityObj.center = { lat: Number(nomRows[0].lat), lng: Number(nomRows[0].lon) };
+          const refRow = rowComPoly || nomRows?.[0];
+          if (!cityObj.center && refRow?.lat && refRow?.lon) {
+            cityObj.center = { lat: Number(refRow.lat), lng: Number(refRow.lon) };
           }
         }
       } catch {
@@ -507,11 +547,15 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
 
     if (parsed.cells.length > 0 || parsed.contour) {
       if (parsed.cells.length > 0) state.cityBairrosOsmCache[code] = parsed.cells;
-      if (parsed.contour) state.cityContourCache[code] = parsed.contour;
+      if (parsed.contour) {
+        state.cityContourCache[code] = parsed.contour;
+        const bb = getGeometryBbox(parsed.contour);
+        if (bb) state.cityCenterCache[code] = { lat: bb.cy, lng: bb.cx };
+      }
       writeGeoIdb(idbKey, parsed);
-      renderizarMapaCalorAutomatico();
+      renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code });
     } else {
-      renderizarMapaCalorAutomatico();
+      renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code });
     }
     return parsed.cells;
   })();
@@ -1296,6 +1340,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
   const allFeatures = [];
   const focusFeatures = [];
+  const focusContours = [];
   const contourFeatures = [];
   const allUniqueRecords = [];
   let totalCnpjsAll = 0;
@@ -1317,16 +1362,20 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
       const clientPts = cityRecords
         .filter((r) => r.latitude != null && r.longitude != null && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
         .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude) }));
-      contourGeom = buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
+      contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
     }
 
     if (contourGeom) {
-      contourFeatures.push({
+      const featContour = {
         type: "Feature",
         geometry: contourGeom,
         properties: { cidade: `${city.municipio}/${city.uf}` },
-      });
+      };
+      contourFeatures.push(featContour);
+      if (focusCity && city.munKey === focusCity.munKey) {
+        focusContours.push(featContour);
+      }
     }
 
     const agg = aggregateCnpjsForRotaAtiva({
@@ -1379,6 +1428,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     uniqueRecords: allUniqueRecords,
     features: allFeatures,
     focusFeatures,
+    focusContours,
     focusCity,
   };
 
@@ -1392,10 +1442,14 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
       features: contourFeatures,
     });
 
-    if ((fit || !state.initialAutoFitDone) && (focusFeatures.length > 0 || focusCity?.center)) {
-      state.initialAutoFitDone = true;
+    const cachedFocusCenter = focusCity ? (focusCity.center || state.cityCenterCache[focusCity.munKey] || null) : null;
+    if (fit || !state.initialAutoFitDone) {
       if (focusFeatures.length > 0) {
-        focarBairrosNoMapa(focusFeatures, focusCity?.center || null);
+        state.initialAutoFitDone = true;
+        focarBairrosNoMapa(focusFeatures, cachedFocusCenter);
+      } else if (focusContours.length > 0) {
+        state.initialAutoFitDone = true;
+        focarBairrosNoMapa(focusContours, cachedFocusCenter);
       } else {
         const focusNodes = buildAttendedBairroNodesFromRecords(
           (state.registrosReaisEmpresa || []).filter((r) =>
@@ -1405,7 +1459,19 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
         const nodeFeats = focusNodes.map((n) => ({
           geometry: { type: "Polygon", coordinates: [[[n.lng, n.lat], [n.lng, n.lat], [n.lng, n.lat], [n.lng, n.lat]]] },
         }));
-        focarBairrosNoMapa(nodeFeats, focusCity?.center || null);
+        if (nodeFeats.length > 0 || cachedFocusCenter) {
+          state.initialAutoFitDone = true;
+          focarBairrosNoMapa(nodeFeats, cachedFocusCenter);
+        } else if (fit && focusCity?.municipio) {
+          const munTarget = focusCity.munKey;
+          geocodeLocation(`${focusCity.municipio}, ${focusCity.uf}, Brasil`).then((c) => {
+            if (!c) return;
+            state.cityCenterCache[munTarget] = c;
+            if (state.selectedMunicipio === munTarget || state.ultimoResumoHeatmap?.focusCity?.munKey === munTarget) {
+              focarBairrosNoMapa([], c);
+            }
+          });
+        }
       }
     }
   }
@@ -2786,10 +2852,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("btnCentralizarMapa")?.addEventListener("click", () => {
     const r = state.ultimoResumoHeatmap;
-    focarBairrosNoMapa(
-      r?.focusFeatures?.length ? r.focusFeatures : r?.features || [],
-      r?.focusCity?.center || null,
-    );
+    const alvos = r?.focusFeatures?.length
+      ? r.focusFeatures
+      : r?.focusContours?.length
+        ? r.focusContours
+        : r?.features || [];
+    const centro = r?.focusCity?.center || (r?.focusCity?.munKey ? state.cityCenterCache[r.focusCity.munKey] : null) || null;
+    focarBairrosNoMapa(alvos, centro);
   });
 
   document.getElementById("formNovaArea")?.addEventListener("submit", salvarNovaArea);
@@ -2844,9 +2913,15 @@ window.addEventListener("DOMContentLoaded", async () => {
       switchCoberturaTab("mapa");
       renderizarMapaCalorAutomatico({ fit: true });
       const target = getTargetCitiesForMap()[0];
-      if (target && !state.cityContourCache[target.munKey]) {
-        carregarBairrosOsmCidade(target, [], []).then(() => {
-          renderizarMapaCalorAutomatico({ fit: true });
+      if (target) {
+        const cityRecords = (state.registrosReaisEmpresa || []).filter((r) =>
+          recordMatchesRotaAtiva(r, { municipio: target.municipio, uf: target.uf }),
+        );
+        const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
+        carregarBairrosOsmCidade(target, attendedNodes, cityRecords).then(() => {
+          if (state.selectedMunicipio === key) {
+            renderizarMapaCalorAutomatico({ fit: true });
+          }
         });
       }
       return;

@@ -1033,11 +1033,6 @@ function criarCamadaCoropleticaPersistente() {
     pSector.style.zIndex = "420";
     pSector.style.mixBlendMode = "multiply";
   }
-  if (!state.map.getPane("yaseLabelsPane")) {
-    const pLabels = state.map.createPane("yaseLabelsPane");
-    pLabels.style.zIndex = "455";
-    pLabels.style.pointerEvents = "none";
-  }
   if (!state.map.getPane("yasePinsPane")) {
     const pPins = state.map.createPane("yasePinsPane");
     pPins.style.zIndex = "620";
@@ -1121,13 +1116,6 @@ async function inicializarMapaEleicoes2D() {
     }).addTo(state.map);
 
     criarCamadaCoropleticaPersistente();
-
-    window.L.tileLayer("https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 19,
-      pane: "yaseLabelsPane",
-      opacity: 0.95,
-    }).addTo(state.map);
 
     state.mapLoaded = true;
 

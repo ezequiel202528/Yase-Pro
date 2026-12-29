@@ -1,7 +1,9 @@
 import {
   aggregateCnpjsForRotaAtiva,
   buildGreenLegendModel,
+  buildUrbanBairroCellsFromOsmNodes,
   formatCnpjDigits,
+  getGeometryBbox,
   isValidCnpjStrict,
   normalizarNomeBairro,
   normalizarSlugBairro,
@@ -90,7 +92,7 @@ const state = {
   cidadeAtivaGeom: null,
   cityContornosCache: {},
   cityBairrosCache: {},
-  cityBairrosLoading: new Set(),
+  cityBairrosPromises: {},
   realtimeChannel: null,
   dbRealtimeChannel: null,
   map: null,
@@ -261,42 +263,6 @@ function getEstadoUF(feature) {
   return BRAZIL_STATE_NAME_TO_UF[nome] || "";
 }
 
-function getGeometryBbox(geometry) {
-  if (!geometry?.coordinates) return null;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  const visitRing = (ring) => {
-    for (const pt of ring || []) {
-      const x = Number(pt[0]);
-      const y = Number(pt[1]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  };
-
-  if (geometry.type === "Polygon") {
-    visitRing(geometry.coordinates[0]);
-  } else if (geometry.type === "MultiPolygon") {
-    for (const poly of geometry.coordinates) visitRing(poly[0]);
-  }
-
-  if (!Number.isFinite(minX)) return null;
-  return {
-    minX,
-    maxX,
-    minY,
-    maxY,
-    cx: (minX + maxX) / 2,
-    cy: (minY + maxY) / 2,
-  };
-}
-
 function getPolygonCenter(geometry) {
   const bb = getGeometryBbox(geometry);
   return bb ? [bb.cx, bb.cy] : null;
@@ -362,12 +328,22 @@ function stitchOverpassWays(wayGeoms) {
 function parseOverpassBairrosJson(json, cityGeom) {
   const elements = Array.isArray(json?.elements) ? json.elements : [];
   const byNameMap = new Map();
+  const osmNodes = [];
 
   for (const el of elements) {
     const name = String(el?.tags?.name || "").trim();
     if (!name) continue;
     const slug = normalizarSlugBairro(name);
     if (!slug) continue;
+
+    if (el.type === "node" && Number.isFinite(Number(el.lat)) && Number.isFinite(Number(el.lon))) {
+      const lat = Number(el.lat);
+      const lng = Number(el.lon);
+      if (!cityGeom || pointInGeometry(lng, lat, cityGeom)) {
+        osmNodes.push({ name, slug, lat, lng });
+      }
+      continue;
+    }
 
     let geometry = null;
     if (el.type === "way" && Array.isArray(el.geometry) && el.geometry.length >= 4) {
@@ -393,18 +369,31 @@ function parseOverpassBairrosJson(json, cityGeom) {
     if (!bbox) continue;
     if (bbox.maxX - bbox.minX > 0.32 || bbox.maxY - bbox.minY > 0.32) continue;
 
-    // Garante que o bairro pertence ao município selecionado (sem vazar bairros de cidades vizinhas)
     if (cityGeom && !pointInGeometry(bbox.cx, bbox.cy, cityGeom)) {
       continue;
     }
 
     const prev = byNameMap.get(slug);
     if (!prev || el.type === "relation") {
-      byNameMap.set(slug, { name, slug, geometry, bbox });
+      byNameMap.set(slug, { name, slug, geometry, bbox, sourceType: "osm_official_polygon" });
     }
   }
 
-  return Array.from(byNameMap.values());
+  const officialPolys = Array.from(byNameMap.values());
+  if (officialPolys.length >= 3) {
+    return officialPolys;
+  }
+
+  // Quando a cidade (ex.: Cascavel/PR) possui os bairros cadastrados no OSM apenas como nós/pontos,
+  // gera as áreas urbanas contíguas a partir dos próprios pontos oficiais de bairro do OSM dentro da cidade.
+  if (osmNodes.length >= 2) {
+    const urbanCells = buildUrbanBairroCellsFromOsmNodes(osmNodes);
+    if (urbanCells.length >= 2) {
+      return urbanCells;
+    }
+  }
+
+  return officialPolys;
 }
 
 /* ============================================================================
@@ -521,17 +510,20 @@ async function carregarContornoIbgeMunicipio(rotaAtiva) {
 async function carregarBairrosOficiaisCidade(rotaAtiva, cityGeom) {
   if (!rotaAtiva?.codigo_ibge) return [];
   const code = String(rotaAtiva.codigo_ibge);
-  if (state.cityBairrosCache[code]) return state.cityBairrosCache[code];
-  if (state.cityBairrosLoading.has(code)) return [];
+  if (Array.isArray(state.cityBairrosCache[code]) && state.cityBairrosCache[code].length > 0) {
+    return state.cityBairrosCache[code];
+  }
+  if (state.cityBairrosPromises[code]) {
+    return state.cityBairrosPromises[code];
+  }
 
-  state.cityBairrosLoading.add(code);
-  const statusEl = document.getElementById("statusGeocodificacao");
-  if (statusEl) statusEl.textContent = `Carregando malha oficial de bairros para ${rotaAtiva.label}...`;
+  const task = (async () => {
+    const statusEl = document.getElementById("statusGeocodificacao");
+    if (statusEl) statusEl.textContent = `Carregando bairros oficiais para ${rotaAtiva.label}...`;
 
-  try {
-    const idbKey = `bairros_ibge_v3_${code}`;
+    const idbKey = `bairros_ibge_v4_${code}`;
     const cached = await readGeoIdb(idbKey);
-    if (Array.isArray(cached)) {
+    if (Array.isArray(cached) && cached.length > 0) {
       state.cityBairrosCache[code] = cached;
       return cached;
     }
@@ -540,7 +532,7 @@ async function carregarBairrosOficiaisCidade(rotaAtiva, cityGeom) {
     if (!bbox) {
       const c = await geocodeLocation(`${rotaAtiva.municipio}, ${rotaAtiva.uf}, Brasil`);
       if (c) {
-        bbox = { minX: c.lng - 0.12, maxX: c.lng + 0.12, minY: c.lat - 0.12, maxY: c.lat + 0.12, cx: c.lng, cy: c.lat };
+        bbox = { minX: c.lng - 0.14, maxX: c.lng + 0.14, minY: c.lat - 0.14, maxY: c.lat + 0.14, cx: c.lng, cy: c.lat };
       }
     }
     if (!bbox) return [];
@@ -551,7 +543,7 @@ async function carregarBairrosOficiaisCidade(rotaAtiva, cityGeom) {
     const west = (bbox.minX - pad).toFixed(5);
     const east = (bbox.maxX + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:20];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+    const overpassQuery = `[out:json][timeout:25];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -559,7 +551,6 @@ async function carregarBairrosOficiaisCidade(rotaAtiva, cityGeom) {
     ];
 
     let bairrosPolys = [];
-    let fetchedOk = false;
     for (const ep of endpoints) {
       try {
         const res = await fetch(ep, {
@@ -569,21 +560,26 @@ async function carregarBairrosOficiaisCidade(rotaAtiva, cityGeom) {
         });
         if (!res.ok) continue;
         const json = await res.json();
-        fetchedOk = true;
+        if (json?.remark && /timed out|error/i.test(String(json.remark))) continue;
         bairrosPolys = parseOverpassBairrosJson(json, cityGeom);
-        break;
+        if (Array.isArray(bairrosPolys) && bairrosPolys.length > 0) break;
       } catch {
         // tenta próximo espelho
       }
     }
 
-    if (fetchedOk) {
-      state.cityBairrosCache[code] = bairrosPolys;
+    state.cityBairrosCache[code] = bairrosPolys;
+    if (bairrosPolys.length > 0) {
       writeGeoIdb(idbKey, bairrosPolys);
     }
     return bairrosPolys;
+  })();
+
+  state.cityBairrosPromises[code] = task;
+  try {
+    return await task;
   } finally {
-    state.cityBairrosLoading.delete(code);
+    delete state.cityBairrosPromises[code];
   }
 }
 
@@ -842,18 +838,18 @@ function configurarCamadasMapaEleitoral() {
   if (!state.map) return;
 
   const styleLayers = state.map.getStyle()?.layers || [];
-  const roadOrSymbolLayer = styleLayers.find((l) => {
-    const lid = String(l.id || "").toLowerCase();
-    return (
-      l.type === "symbol" ||
-      lid.includes("road") ||
-      lid.includes("highway") ||
-      lid.includes("bridge") ||
-      lid.includes("tunnel") ||
-      lid.includes("transportation") ||
-      lid.includes("rail")
-    );
-  });
+  const roadOrSymbolLayer =
+    styleLayers.find((l) => {
+      const lid = String(l.id || "").toLowerCase();
+      return (
+        lid.includes("road") ||
+        lid.includes("highway") ||
+        lid.includes("street") ||
+        lid.includes("bridge") ||
+        lid.includes("tunnel") ||
+        lid.includes("transportation")
+      );
+    }) || styleLayers.find((l) => l.type === "symbol");
   const beforeRoadId = roadOrSymbolLayer ? roadOrSymbolLayer.id : undefined;
 
   if (!state.map.getSource("cidade-ativa-limite")) {

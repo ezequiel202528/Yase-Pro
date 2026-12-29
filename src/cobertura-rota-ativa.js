@@ -57,7 +57,8 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
     return recIbge === rotaIbge;
   }
 
-  const recCitySlug = normalizarSlugBairro(record.cidade || record.municipio);
+  const rawCity = String(record.cidade || record.municipio || "").replace(/\s*[/\-]\s*[A-Za-z]{2}\s*$/, "");
+  const recCitySlug = normalizarSlugBairro(rawCity);
   const rotaCitySlug = normalizarSlugBairro(rotaAtiva.municipio || rotaAtiva.nome);
   if (!recCitySlug || !rotaCitySlug || recCitySlug !== rotaCitySlug) return false;
 
@@ -235,9 +236,35 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
   }
 
   for (const rec of uniqueRecords) {
-    let matched = (rec.bairroNorm && byNorm.get(rec.bairroNorm)) || (rec.bairroSlug && bySlug.get(rec.bairroSlug)) || null;
+    let matched =
+      (rec.bairroNorm && byNorm.get(rec.bairroNorm)) ||
+      (rec.bairroSlug && bySlug.get(rec.bairroSlug)) ||
+      null;
+    if (!matched && rec.bairroSlug && rec.bairroSlug.length >= 4) {
+      matched =
+        buckets.find(
+          (b) =>
+            b.slug.length >= 4 &&
+            (b.slug.includes(rec.bairroSlug) || rec.bairroSlug.includes(b.slug)),
+        ) || null;
+    }
     if (!matched && rec.lat != null && rec.lng != null) {
       matched = buckets.find((b) => pointInGeometry(rec.lng, rec.lat, b.ob.geometry)) || null;
+    }
+    if (!matched && rec.lat != null && rec.lng != null) {
+      // Fallback próximo caso coordenada esteja na borda de um polígono urbano
+      let best = null;
+      let bestDist = Infinity;
+      for (const b of buckets) {
+        const bb = b.ob.bbox;
+        if (!bb) continue;
+        const d = Math.hypot((bb.cx ?? 0) - rec.lng, (bb.cy ?? 0) - rec.lat);
+        if (d < bestDist && d <= 0.035) {
+          bestDist = d;
+          best = b;
+        }
+      }
+      matched = best;
     }
     if (matched) {
       matched.cnpjSet.add(rec.cnpj14);
@@ -288,6 +315,202 @@ export function aggregateCnpjsForRotaAtiva({ records, rotaAtiva, bairrosOficiais
     uniqueRecords,
     features,
   };
+}
+
+export function getGeometryBbox(geometry) {
+  if (!geometry?.coordinates) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  const visitRing = (ring) => {
+    for (const pt of ring || []) {
+      const x = Number(pt[0]);
+      const y = Number(pt[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  };
+
+  if (geometry.type === "Polygon") {
+    visitRing(geometry.coordinates[0]);
+  } else if (geometry.type === "MultiPolygon") {
+    for (const poly of geometry.coordinates) visitRing(poly[0]);
+  }
+
+  if (!Number.isFinite(minX)) return null;
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+  };
+}
+
+function computeConvexHull(points) {
+  if (!Array.isArray(points) || points.length < 3) return points || [];
+  const sorted = points
+    .slice()
+    .sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  const hull = lower.concat(upper);
+  if (hull.length >= 3) hull.push([hull[0][0], hull[0][1]]);
+  return hull;
+}
+
+function clipRingLinearHalfPlane(ring, a, b, c) {
+  if (!Array.isArray(ring) || ring.length < 3) return [];
+  const open =
+    ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+      ? ring.slice(0, -1)
+      : ring.slice();
+  if (open.length < 3) return [];
+
+  const out = [];
+  let prev = open[open.length - 1];
+  let prevVal = a * prev[0] + b * prev[1] - c;
+
+  for (const curr of open) {
+    const currVal = a * curr[0] + b * curr[1] - c;
+    const prevIn = prevVal <= 1e-11;
+    const currIn = currVal <= 1e-11;
+    if (currIn) {
+      if (!prevIn) {
+        const denom = currVal - prevVal;
+        const t = Math.abs(denom) > 1e-14 ? -prevVal / denom : 0.5;
+        out.push([prev[0] + t * (curr[0] - prev[0]), prev[1] + t * (curr[1] - prev[1])]);
+      }
+      out.push(curr);
+    } else if (prevIn) {
+      const denom = currVal - prevVal;
+      const t = Math.abs(denom) > 1e-14 ? -prevVal / denom : 0.5;
+      out.push([prev[0] + t * (curr[0] - prev[0]), prev[1] + t * (curr[1] - prev[1])]);
+    }
+    prev = curr;
+    prevVal = currVal;
+  }
+
+  if (out.length < 3) return [];
+  out.push([out[0][0], out[0][1]]);
+  return out;
+}
+
+function buildUrbanEnvelopeFromNodes(nodes) {
+  if (!Array.isArray(nodes) || !nodes.length) return null;
+  const rKm = nodes.length <= 3 ? 2.1 : 1.25;
+  const cloud = [];
+  for (const s of nodes) {
+    const latDeg = rKm / 111.32;
+    const cosLat = Math.max(0.25, Math.cos((s.lat * Math.PI) / 180));
+    const lngDeg = rKm / (111.32 * cosLat);
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      cloud.push([s.lng + Math.cos(a) * lngDeg, s.lat + Math.sin(a) * latDeg]);
+    }
+  }
+  const hull = computeConvexHull(cloud);
+  return hull.length >= 4 ? { type: "Polygon", coordinates: [hull] } : null;
+}
+
+function buildVoronoiCellFromSites(envelopeGeom, site, allSites) {
+  if (!envelopeGeom?.coordinates || !site) return null;
+  let ring = envelopeGeom.coordinates[0];
+  if (!ring || ring.length < 4) return null;
+
+  for (const other of allSites) {
+    if (other === site) continue;
+    const dx = other.lng - site.lng;
+    const dy = other.lat - site.lat;
+    if (Math.hypot(dx, dy) < 1e-7) continue;
+    const c = (other.lng * other.lng + other.lat * other.lat - (site.lng * site.lng + site.lat * site.lat)) / 2;
+    ring = clipRingLinearHalfPlane(ring, dx, dy, c);
+    if (ring.length < 4) return null;
+  }
+  return ring.length >= 4 ? { type: "Polygon", coordinates: [ring] } : null;
+}
+
+/**
+ * Gera células urbanas de bairros (Voronoi) exclusivamente a partir de pontos oficiais
+ * (`node["place"~"suburb|neighbourhood|quarter"]`) cadastrados no OpenStreetMap dentro do município.
+ */
+export function buildUrbanBairroCellsFromOsmNodes(nodes) {
+  if (!Array.isArray(nodes) || nodes.length < 2) return [];
+
+  // Filtra apenas nós urbanos próximos à mancha principal da cidade (remove distritos rurais distantes)
+  let urbanNodes = nodes.slice();
+  if (urbanNodes.length >= 5) {
+    const lngs = urbanNodes.map((n) => n.lng).sort((a, b) => a - b);
+    const lats = urbanNodes.map((n) => n.lat).sort((a, b) => a - b);
+    const medLng = lngs[Math.floor(lngs.length / 2)];
+    const medLat = lats[Math.floor(lats.length / 2)];
+    const core = urbanNodes.filter((n) => Math.hypot(n.lng - medLng, n.lat - medLat) <= 0.16);
+    if (core.length >= 4) {
+      urbanNodes = core;
+    }
+  }
+
+  // Deduplica por slug e evita coordenadas exatamente sobrepostas
+  const deduped = [];
+  const seenSlugs = new Set();
+  for (const n of urbanNodes) {
+    const slug = normalizarSlugBairro(n.name);
+    if (!slug || seenSlugs.has(slug)) continue;
+    if (!Number.isFinite(n.lat) || !Number.isFinite(n.lng)) continue;
+    seenSlugs.add(slug);
+
+    let lat = Number(n.lat);
+    let lng = Number(n.lng);
+    if (deduped.some((d) => Math.hypot(d.lng - lng, d.lat - lat) < 0.0008)) {
+      const angle = deduped.length * 2.39996;
+      lat += Math.sin(angle) * 0.0014;
+      lng += Math.cos(angle) * 0.0014;
+    }
+    deduped.push({ name: n.name, slug, lat, lng });
+  }
+
+  if (deduped.length < 2) return [];
+  const envelope = buildUrbanEnvelopeFromNodes(deduped);
+  if (!envelope) return [];
+
+  const cells = [];
+  for (const site of deduped) {
+    const geom = buildVoronoiCellFromSites(envelope, site, deduped);
+    if (!geom) continue;
+    const bbox = getGeometryBbox(geom);
+    if (!bbox) continue;
+    cells.push({
+      name: site.name,
+      slug: site.slug,
+      geometry: geom,
+      bbox,
+      sourceType: "osm_nodes_voronoi",
+    });
+  }
+  return cells;
 }
 
 export function parseIbgeMunicipiosResponse(rows) {

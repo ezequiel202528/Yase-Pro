@@ -1385,3 +1385,275 @@ export function filterPointsInsideOfficialPerimeter(records, perimeterGeoJson, t
     return polyFeatures.some((feat) => pointInGeometry(lng, lat, feat.geometry));
   });
 }
+
+function signedRingArea(ring) {
+  let area = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  }
+  return area * 0.5;
+}
+
+/**
+ * Constrói uma máscara poligonal fiel aos limites exatos das ruas da cidade (Marching Squares + Chaikin),
+ * contornando onde terminam as ruas urbanas (sem vazar por rodovias rurais nem pintar matas/lagos sem ruas).
+ */
+export function buildStreetNetworkMaskFromLines({
+  residentialLines = [],
+  arterialLines = [],
+  landusePolys = [],
+  streetPoints = [],
+  clientPts = [],
+  vegetationPolys = [],
+  turfLib = null,
+} = {}) {
+  const resCoords = [];
+  const urbPts = [];
+
+  for (const line of residentialLines || []) {
+    if (!Array.isArray(line) || line.length < 2) continue;
+    resCoords.push(line);
+    for (let i = 0; i < line.length; i += Math.max(1, Math.floor(line.length / 3))) {
+      urbPts.push({ lng: Number(line[i][0]), lat: Number(line[i][1]) });
+    }
+  }
+
+  for (const lp of landusePolys || []) {
+    if (lp?.type === "Polygon" && Array.isArray(lp.coordinates?.[0])) {
+      for (const s of sampleUrbanPointsFromRing(lp.coordinates[0], 0.0018)) {
+        urbPts.push(s);
+      }
+    }
+  }
+
+  const hasResGeom = resCoords.length >= 12;
+  if (!hasResGeom && (streetPoints || []).length < 25) return null;
+
+  const activeLines = [...resCoords];
+  if (hasResGeom && Array.isArray(arterialLines) && arterialLines.length) {
+    // Inclui vias arteriais apenas quando passam dentro/junto às ruas residenciais (não estica por rodovias rurais)
+    for (const line of arterialLines) {
+      if (!Array.isArray(line) || line.length < 2) continue;
+      const clippedSegs = [];
+      for (let i = 0; i < line.length - 1; i += 1) {
+        const mx = (Number(line[i][0]) + Number(line[i + 1][0])) * 0.5;
+        const my = (Number(line[i][1]) + Number(line[i + 1][1])) * 0.5;
+        const nearUrban = urbPts.some((p) => Math.abs(p.lng - mx) <= 0.0038 && Math.abs(p.lat - my) <= 0.0038);
+        if (nearUrban) {
+          clippedSegs.push([line[i], line[i + 1]]);
+        }
+      }
+      for (const seg of clippedSegs) activeLines.push(seg);
+    }
+  }
+
+  // Coleta bounding box de todas as ruas urbanas + landuse + clientes reais
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const expand = (lng, lat) => {
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    if (lng < minX) minX = lng;
+    if (lng > maxX) maxX = lng;
+    if (lat < minY) minY = lat;
+    if (lat > maxY) maxY = lat;
+  };
+
+  for (const line of activeLines) {
+    for (const pt of line) expand(Number(pt[0]), Number(pt[1]));
+  }
+  for (const p of urbPts) expand(p.lng, p.lat);
+  if (!hasResGeom) {
+    for (const sp of streetPoints || []) expand(Number(sp.lng), Number(sp.lat));
+  }
+  for (const cp of clientPts || []) {
+    if (isValidBrazilCoordinate(cp.lat, cp.lng)) {
+      expand(Number(cp.lng), Number(cp.lat));
+    }
+  }
+
+  if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+
+  const span = Math.max(maxX - minX, maxY - minY);
+  const step = Math.max(0.00088, span / 172);
+  const pad = step * 3;
+  minX -= pad;
+  maxX += pad;
+  minY -= pad;
+  maxY += pad;
+
+  const cols = Math.min(185, Math.ceil((maxX - minX) / step) + 1);
+  const rows = Math.min(185, Math.ceil((maxY - minY) / step) + 1);
+  const stepX = (maxX - minX) / Math.max(1, cols - 1);
+  const stepY = (maxY - minY) / Math.max(1, rows - 1);
+  const grid = new Uint8Array(cols * rows);
+
+  const markBrush = (cx, cy, rad = 1) => {
+    const minC = Math.max(1, cx - rad);
+    const maxC = Math.min(cols - 2, cx + rad);
+    const minR = Math.max(1, cy - rad);
+    const maxR = Math.min(rows - 2, cy + rad);
+    for (let r = minR; r <= maxR; r += 1) {
+      for (let c = minC; c <= maxC; c += 1) {
+        grid[r * cols + c] = 1;
+      }
+    }
+  };
+
+  const rasterPoint = (lng, lat, rad = 1) => {
+    const c = Math.round((lng - minX) / stepX);
+    const r = Math.round((lat - minY) / stepY);
+    markBrush(c, r, rad);
+  };
+
+  for (const line of activeLines) {
+    for (let i = 0; i < line.length - 1; i += 1) {
+      const x0 = Number(line[i][0]);
+      const y0 = Number(line[i][1]);
+      const x1 = Number(line[i + 1][0]);
+      const y1 = Number(line[i + 1][1]);
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) continue;
+      const dist = Math.hypot((x1 - x0) / stepX, (y1 - y0) / stepY);
+      const subSteps = Math.max(1, Math.min(120, Math.ceil(dist * 2.2)));
+      for (let s = 0; s <= subSteps; s += 1) {
+        const t = s / subSteps;
+        rasterPoint(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 1);
+      }
+    }
+  }
+
+  for (const lp of landusePolys || []) {
+    if (lp?.type === "Polygon" && Array.isArray(lp.coordinates?.[0])) {
+      const bb = getGeometryBbox(lp);
+      if (!bb) continue;
+      const c0 = Math.max(1, Math.floor((bb.minX - minX) / stepX));
+      const c1 = Math.min(cols - 2, Math.ceil((bb.maxX - minX) / stepX));
+      const r0 = Math.max(1, Math.floor((bb.minY - minY) / stepY));
+      const r1 = Math.min(rows - 2, Math.ceil((bb.maxY - minY) / stepY));
+      for (let r = r0; r <= r1; r += 1) {
+        const lat = minY + r * stepY;
+        for (let c = c0; c <= c1; c += 1) {
+          const lng = minX + c * stepX;
+          if (pointInRing(lng, lat, lp.coordinates[0])) grid[r * cols + c] = 1;
+        }
+      }
+    }
+  }
+
+  if (!hasResGeom) {
+    for (const sp of streetPoints || []) rasterPoint(Number(sp.lng), Number(sp.lat), 1);
+  }
+  for (const cp of clientPts || []) {
+    if (isValidBrazilCoordinate(cp.lat, cp.lng)) {
+      rasterPoint(Number(cp.lng), Number(cp.lat), 1);
+    }
+  }
+
+  // Fecha pequenos miolos isolados (1 célula) entre ruas paralelas mantendo parques/lagos abertos
+  const filled = grid.slice();
+  for (let r = 1; r < rows - 1; r += 1) {
+    for (let c = 1; c < cols - 1; c += 1) {
+      const idx = r * cols + c;
+      if (grid[idx] === 0) {
+        const nCount =
+          grid[(r - 1) * cols + c] +
+          grid[(r + 1) * cols + c] +
+          grid[r * cols + (c - 1)] +
+          grid[r * cols + (c + 1)];
+        if (nCount === 4) filled[idx] = 1;
+      }
+    }
+  }
+
+  // Marching Squares: interior=1 fica sempre à ESQUERDA de cada segmento orientado (outer=CCW, hole=CW)
+  const edgeInfo = (c, r, e) => {
+    if (e === 0) return { key: `${c * 2 + 1},${r * 2}`, x: minX + (c + 0.5) * stepX, y: minY + r * stepY };
+    if (e === 1) return { key: `${(c + 1) * 2},${r * 2 + 1}`, x: minX + (c + 1) * stepX, y: minY + (r + 0.5) * stepY };
+    if (e === 2) return { key: `${c * 2 + 1},${(r + 1) * 2}`, x: minX + (c + 0.5) * stepX, y: minY + (r + 1) * stepY };
+    return { key: `${c * 2},${r * 2 + 1}`, x: minX + c * stepX, y: minY + (r + 0.5) * stepY };
+  };
+
+  const nextEdge = new Map();
+  const addSeg = (c, r, eFrom, eTo) => {
+    const a = edgeInfo(c, r, eFrom);
+    const b = edgeInfo(c, r, eTo);
+    nextEdge.set(a.key, { toKey: b.key, x: a.x, y: a.y });
+  };
+
+  const CASE_TABLE = [
+    [],
+    [[0, 3]],
+    [[1, 0]],
+    [[1, 3]],
+    [[2, 1]],
+    [[0, 1], [2, 3]],
+    [[2, 0]],
+    [[2, 3]],
+    [[3, 2]],
+    [[0, 2]],
+    [[3, 0], [1, 2]],
+    [[1, 2]],
+    [[3, 1]],
+    [[0, 1]],
+    [[3, 0]],
+    [],
+  ];
+
+  for (let r = 0; r < rows - 1; r += 1) {
+    for (let c = 0; c < cols - 1; c += 1) {
+      const v0 = filled[r * cols + c];
+      const v1 = filled[r * cols + c + 1];
+      const v2 = filled[(r + 1) * cols + c + 1];
+      const v3 = filled[(r + 1) * cols + c];
+      const cIdx = v0 | (v1 << 1) | (v2 << 2) | (v3 << 3);
+      for (const [eFrom, eTo] of CASE_TABLE[cIdx]) {
+        addSeg(c, r, eFrom, eTo);
+      }
+    }
+  }
+
+  const visited = new Set();
+  const outerRings = [];
+  const holeRings = [];
+
+  for (const startKey of nextEdge.keys()) {
+    if (visited.has(startKey)) continue;
+    const loop = [];
+    let cur = startKey;
+    while (cur && !visited.has(cur)) {
+      visited.add(cur);
+      const node = nextEdge.get(cur);
+      if (!node) break;
+      loop.push([node.x, node.y]);
+      cur = node.toKey;
+    }
+    if (loop.length < 6) continue;
+    loop.push([loop[0][0], loop[0][1]]);
+    const area = signedRingArea(loop);
+    if (area > 0 && Math.abs(area) >= stepX * stepY * 5) {
+      const smoothed = chaikinSmoothClosedRing(loop, 1);
+      if (smoothed.length >= 4) outerRings.push({ ring: smoothed, area });
+    } else if (area < 0 && Math.abs(area) >= stepX * stepY * 6) {
+      const smoothed = chaikinSmoothClosedRing(loop, 1);
+      if (smoothed.length >= 4) holeRings.push(smoothed);
+    }
+  }
+
+  if (!outerRings.length) return null;
+  outerRings.sort((a, b) => b.area - a.area);
+
+  const polys = outerRings.map((o) => [o.ring]);
+  for (const hole of holeRings) {
+    const pt = hole[0];
+    const hostIdx = outerRings.findIndex((o) => pointInRing(pt[0], pt[1], o.ring));
+    if (hostIdx >= 0) polys[hostIdx].push(hole);
+  }
+
+  const rawMask = polys.length === 1
+    ? { type: "Polygon", coordinates: polys[0] }
+    : { type: "MultiPolygon", coordinates: polys };
+
+  const allStreetCheck = urbPts.length >= 5 ? urbPts : streetPoints;
+  return subtractVegetationFromGeometry(rawMask, vegetationPolys, turfLib, allStreetCheck);
+}

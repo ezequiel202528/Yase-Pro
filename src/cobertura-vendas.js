@@ -4,6 +4,7 @@ import {
   buildConcaveUrbanContourFromPoints,
   buildGreenLegendModel,
   buildLanduseClippedBairrosFromOsm,
+  buildStreetNetworkMaskFromLines,
   buildUrbanBairroCellsFromOsmNodes,
   buildUrbanFallbackPolygon,
   buildUrbanMaskWithoutVegetation,
@@ -371,6 +372,8 @@ function parseOverpassBairrosJson(
   const landusePolys = [];
   const vegetationPolys = [];
   const roadLines = [];
+  const residentialLines = [];
+  const arterialLines = [];
   const seenPolySlugs = new Set();
   const streetPoints = [];
   const inUrbanRadius = (lat, lng) => {
@@ -481,15 +484,29 @@ function parseOverpassBairrosJson(
     }
 
     if (el.type === "way" && tags.highway) {
+      const hw = String(tags.highway);
       if (Array.isArray(el.geometry) && el.geometry.length >= 2) {
         const coords = el.geometry.map((pt) => [Number(pt.lon), Number(pt.lat)]);
         const mid = coords[Math.floor(coords.length / 2)];
         if (mid && inUrbanRadius(mid[1], mid[0])) {
-          roadLines.push({
-            type: "Feature",
-            geometry: { type: "LineString", coordinates: coords },
-            properties: { highway: String(tags.highway) },
-          });
+          if (/^(motorway|trunk|primary|secondary)$/i.test(hw)) {
+            roadLines.push({
+              type: "Feature",
+              geometry: { type: "LineString", coordinates: coords },
+              properties: { highway: hw },
+            });
+          }
+          if (/^(residential|living_street)$/i.test(hw)) {
+            residentialLines.push(coords);
+          } else if (/^unclassified$/i.test(hw)) {
+            const firstPt = coords[0];
+            const lastPt = coords[coords.length - 1];
+            if (Math.hypot(lastPt[0] - firstPt[0], lastPt[1] - firstPt[1]) <= 0.015) {
+              residentialLines.push(coords);
+            }
+          } else if (/^(tertiary|secondary|primary)$/i.test(hw)) {
+            arterialLines.push(coords);
+          }
           for (let k = 0; k < coords.length; k += Math.max(1, Math.floor(coords.length / 4))) {
             streetPoints.push({ lat: coords[k][1], lng: coords[k][0] });
           }
@@ -564,8 +581,32 @@ function parseOverpassBairrosJson(
     }
   }
 
-  // Aplica máscara urbana cobrindo todos os loteamentos e ruas da cidade, excluindo apenas matas/lagos/aeroporto sem ruas
+  // Prioridade máxima: contorno exato gerado diretamente sobre a malha geométrica real das ruas da cidade
   const turfLib = window.turf || null;
+  if (residentialLines.length >= 12 || (streetPoints.length >= 40 && !officialGeomOverride)) {
+    const streetMask = buildStreetNetworkMaskFromLines({
+      residentialLines,
+      arterialLines,
+      landusePolys,
+      streetPoints,
+      clientPts,
+      vegetationPolys,
+      turfLib,
+    });
+    if (streetMask && sitesBase.length >= 2) {
+      const streetCells = buildUrbanBairroCellsFromOsmNodes(sitesBase, streetMask, turfLib);
+      if (streetCells.length >= 2) {
+        return {
+          cells: streetCells,
+          contour: streetMask,
+          roads: roadLines,
+          sourceQuality: "osm_street_mask",
+        };
+      }
+    }
+  }
+
+  // Fallback urbano (quando não veio geometria de ruas residenciais): máscara côncava + clusters sem vegetação
   const hasUrbanVectors = streetPoints.length >= 30 || landusePolys.length >= 8 || vegetationPolys.length > 0;
   if (hasUrbanVectors) {
     const maskedUrban = buildUrbanMaskWithoutVegetation({
@@ -701,12 +742,13 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v17_${code}`;
+    const idbKey = `bairros_osm_v18_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
       if (Array.isArray(cached.roads) && cached.roads.length > 0) state.cityRoadsCache[code] = cached.roads;
-      const contourChosen = (cached.sourceQuality === "osm_urban_masked" ? cached.contour : null) || officialGeom || cached.contour;
+      const ehMaskPrecisa = cached.sourceQuality === "osm_street_mask" || cached.sourceQuality === "osm_urban_masked";
+      const contourChosen = (ehMaskPrecisa ? cached.contour : null) || officialGeom || cached.contour;
       if (contourChosen) {
         state.cityContourCache[code] = contourChosen;
         const bb = getGeometryBbox(contourChosen);
@@ -801,10 +843,14 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       officialSites,
     );
 
-    // Etapa 2: busca todas as ruas e bairros urbanos da cidade (até 8000 vias) + matas/lagos/aeroporto para cobrir todos os loteamentos
-    if (parsed.sourceQuality !== "osm_urban_masked") {
-      const queryUrbana = `[out:json][timeout:18];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education|civic_admin|forest"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"park|nature_reserve"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east});way["highway"~"motorway|trunk|primary|secondary"](${south},${west},${north},${east});)->.areas;.areas out geom;way["highway"~"residential|living_street|tertiary|unclassified"](${south},${west},${north},${east});out qt center 8000;`;
-      const extraElements = await execOverpass(queryUrbana, 18000);
+    // Etapa 2: busca geometria completa das ruas reais para contornar exatamente onde terminam as ruas da cidade (com fallback leve para metrópoles gigantes)
+    if (parsed.sourceQuality !== "osm_street_mask") {
+      const queryUrbanaGeom = `[out:json][timeout:22];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street|tertiary|secondary|primary|trunk|motorway|unclassified"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education|civic_admin|forest"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"park|nature_reserve"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east}););out geom qt;`;
+      let extraElements = await execOverpass(queryUrbanaGeom, 22000);
+      if (!extraElements.length) {
+        const queryUrbanaLite = `[out:json][timeout:18];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education|civic_admin|forest"](${south},${west},${north},${east});way["natural"~"wood|water"](${south},${west},${north},${east});way["leisure"~"park|nature_reserve"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east});way["highway"~"motorway|trunk|primary|secondary"](${south},${west},${north},${east});)->.areas;.areas out geom;way["highway"~"residential|living_street|tertiary|unclassified"](${south},${west},${north},${east});out qt center 8000;`;
+        extraElements = await execOverpass(queryUrbanaLite, 18000);
+      }
       if (extraElements.length > 0) {
         const prevBest = parsed;
         parsed = parseOverpassBairrosJson(
@@ -857,7 +903,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.040);
     }
 
-    if (officialGeom && parsed.sourceQuality !== "osm_urban_masked") {
+    if (officialGeom && parsed.sourceQuality !== "osm_urban_masked" && parsed.sourceQuality !== "osm_street_mask") {
       parsed.contour = officialGeom;
       const ehLanduseClipped = parsed.cells?.[0]?.sourceType === "osm_landuse_voronoi";
       const ehAdminPoly = parsed.cells?.[0]?.sourceType === "osm_admin_polygon";
@@ -906,7 +952,12 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
         const bb = getGeometryBbox(parsed.contour);
         if (bb) state.cityCenterCache[code] = { lat: bb.cy, lng: bb.cx };
       }
-      writeGeoIdb(idbKey, parsed);
+      writeGeoIdb(idbKey, {
+        cells: parsed.cells,
+        contour: parsed.contour,
+        roads: parsed.roads,
+        sourceQuality: parsed.sourceQuality,
+      });
       renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code });
     } else {
       renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code });

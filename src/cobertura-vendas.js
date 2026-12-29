@@ -94,7 +94,7 @@ const state = {
   cityBairrosOsmDone: {},
   cityBairrosPromises: {},
   officialPerimeterCache: {},
-  isolarPerimetroOficial: true,
+  isolarPerimetroOficial: false,
   initialAutoFitDone: false,
   realtimeChannel: null,
   dbRealtimeChannel: null,
@@ -468,12 +468,34 @@ function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = [], an
     .filter((n) => inUrbanRadius(n.lat, n.lng))
     .map((n) => ({ ...n }));
 
-  // O perímetro urbano nasce da união dos bairros oficiais, landuse urbano e vias residenciais
-  const contour = buildConcaveUrbanContourFromPoints([
-    ...streetPoints,
-    ...clientPts,
-    ...sitesBase,
-  ]);
+  // O perímetro oficial nasce da união topológica via Turf.js dos polígonos oficiais de bairros, ou do hull côncavo Turf.js sem degraus
+  let contour = null;
+  if (
+    osmPolygons.length >= 3 &&
+    window.turf &&
+    typeof window.turf.union === "function" &&
+    typeof window.turf.featureCollection === "function"
+  ) {
+    try {
+      const polyFeatures = osmPolygons.map((p) => ({
+        type: "Feature",
+        properties: {},
+        geometry: p.geometry,
+      }));
+      const merged = window.turf.union(window.turf.featureCollection(polyFeatures));
+      if (merged?.geometry && (merged.geometry.type === "Polygon" || merged.geometry.type === "MultiPolygon")) {
+        contour = merged.geometry;
+      }
+    } catch {
+      contour = null;
+    }
+  }
+  if (!contour) {
+    contour = buildConcaveUrbanContourFromPoints(
+      [...streetPoints, ...clientPts, ...sitesBase],
+      window.turf || null,
+    );
+  }
 
   if (osmPolygons.length >= 4) {
     return { cells: osmPolygons, contour };
@@ -568,7 +590,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v12_${code}`;
+    const idbKey = `bairros_osm_v13_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -1116,10 +1138,10 @@ function getTargetCitiesForMap() {
   }
 
   if (state.selectedMunicipio === "TODOS") {
-    return merged.slice(0, 12);
+    return merged;
   }
   const hit = merged.find((c) => c.munKey === state.selectedMunicipio);
-  return hit ? [hit] : merged.slice(0, 1);
+  return hit ? [hit] : merged;
 }
 
 function focarBairrosNoMapa(features, fallbackCenter = null) {
@@ -1278,7 +1300,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
       const clientPts = cityRecords
         .filter((r) => !anchorCenter || Math.hypot(r.lng - anchorCenter.lng, r.lat - anchorCenter.lat) <= 0.11)
         .map((r) => ({ lat: r.lat, lng: r.lng }));
-      contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
+      contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes], window.turf || null);
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
     }
 
@@ -1363,9 +1385,9 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
   if (state.map && state.mapLoaded) {
     const secSig = allFeatures
-      .map((f) => `${f.id}:${f.properties?.bairroNome}:${f.properties?.cnpjsCount}:${f.properties?.fillColor}`)
+      .map((f) => `${f.id}:${f.properties?.bairroNome}:${f.properties?.cnpjsCount}:${f.properties?.fillColor}:${f.properties?.fillOpacity}`)
       .join("|");
-    if (state.sectorsLayer && secSig !== state.lastSectorsSignature && (allFeatures.length > 0 || state.lastSectorsSignature !== "")) {
+    if (state.sectorsLayer && secSig !== state.lastSectorsSignature && (allFeatures.length > 0 || !state.lastSectorsSignature)) {
       state.lastSectorsSignature = secSig;
       state.sectorsLayer.clearLayers();
       if (allFeatures.length > 0) {
@@ -1374,7 +1396,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     }
 
     const perSig = contourFeatures.map((f) => f.properties?.cidade).join("|");
-    if (state.perimeterLayer && perSig !== state.lastPerimeterSignature) {
+    if (state.perimeterLayer && perSig !== state.lastPerimeterSignature && (contourFeatures.length > 0 || !state.lastPerimeterSignature)) {
       state.lastPerimeterSignature = perSig;
       state.perimeterLayer.clearLayers();
       if (contourFeatures.length > 0) {
@@ -1384,12 +1406,15 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
 
     const cachedFocusCenter = focusCity ? (focusCity.center || state.cityCenterCache[focusCity.munKey] || null) : null;
     if (fit || !state.initialAutoFitDone) {
-      if (focusContours.length > 0) {
+      const targetViewFeatures =
+        state.isolarPerimetroOficial && focusContours.length > 0
+          ? focusContours
+          : contourFeatures.length > 0
+            ? contourFeatures
+            : focusFeatures;
+      if (targetViewFeatures.length > 0) {
         state.initialAutoFitDone = true;
-        focarBairrosNoMapa(focusContours, cachedFocusCenter);
-      } else if (focusFeatures.length > 0) {
-        state.initialAutoFitDone = true;
-        focarBairrosNoMapa(focusFeatures, cachedFocusCenter);
+        focarBairrosNoMapa(targetViewFeatures, cachedFocusCenter);
       } else if (renderRecords.length > 0) {
         const ptFeats = renderRecords.map((r) => ({
           type: "Feature",
@@ -1505,11 +1530,11 @@ function atualizarVisualBotaoPerimetroOficial() {
   if (state.isolarPerimetroOficial) {
     btn.className =
       "px-3 py-1.5 rounded-lg bg-indigo-500 border border-indigo-400 text-white text-[11px] font-black shadow-lg shadow-indigo-500/25 hover:bg-indigo-400 transition-all flex items-center gap-1.5";
-    btn.innerHTML = '<i class="fa-solid fa-draw-polygon text-white"></i><span>Perímetro Oficial (Isolado)</span>';
+    btn.innerHTML = '<i class="fa-solid fa-draw-polygon text-white"></i><span>Foco Isolado (Ativo)</span>';
   } else {
     btn.className =
       "px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/40 text-indigo-200 text-[11px] font-black hover:bg-indigo-500/25 transition-all flex items-center gap-1.5";
-    btn.innerHTML = '<i class="fa-solid fa-draw-polygon"></i><span>Isolar Perímetro Oficial</span>';
+    btn.innerHTML = '<i class="fa-solid fa-draw-polygon"></i><span>Isolar Foco Oficial</span>';
   }
 }
 
@@ -1782,7 +1807,7 @@ async function sincronizarCargasFinalizadasPorCnpj({ manual = false } = {}) {
 
   let atualizados = 0;
   try {
-    for (const carga of pendentesGeo.slice(0, 10)) {
+    for (const carga of pendentesGeo.slice(0, 25)) {
       const digits = sanitizeCnpjDigits(carga.cnpj);
       state.cnpjsJaSincronizados.add(digits);
       try {

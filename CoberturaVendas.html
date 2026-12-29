@@ -361,18 +361,18 @@
                 <span id="tituloMapaRotaAtiva" class="text-sky-300">—</span>
               </h2>
               <p class="text-[11px] text-slate-400 mt-0.5 hidden sm:block">
-                Mapa coroplético alimentado exclusivamente pelos pedidos finalizados em Cargas (Leaflet + Turf.js) com perímetro oficial.
+                Mapa coroplético alimentado exclusivamente por pedidos concluídos de Cargas (Leaflet + Turf.js) sem limitação por cidade.
               </p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 id="btnTogglePerimetroOficial"
-                class="px-3 py-1.5 rounded-lg bg-indigo-500 border border-indigo-400 text-white text-[11px] font-black shadow-lg shadow-indigo-500/25 hover:bg-indigo-400 transition-all flex items-center gap-1.5"
-                title="Alternar isolamento estrito pelo GeoJSON de perímetro oficial via Turf.js"
+                class="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/40 text-indigo-200 text-[11px] font-black hover:bg-indigo-500/25 transition-all flex items-center gap-1.5"
+                title="Isolar apenas a cidade principal no perímetro oficial via Turf.js"
               >
-                <i class="fa-solid fa-draw-polygon text-white"></i>
-                <span>Perímetro Oficial (Ativo)</span>
+                <i class="fa-solid fa-draw-polygon"></i>
+                <span>Isolar Foco Oficial</span>
               </button>
               <button
                 type="button"

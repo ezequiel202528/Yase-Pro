@@ -85,7 +85,7 @@ export function getChoroplethStyleForVolume(count, maxCount) {
   if (qtd <= 0 || !Number.isFinite(qtd)) {
     return {
       fillColor: "#dc2626",
-      fillOpacity: 0.45,
+      fillOpacity: 0.4,
       strokeColor: "#b91c1c",
     };
   }
@@ -93,11 +93,11 @@ export function getChoroplethStyleForVolume(count, maxCount) {
   const maxVal = Math.max(1, Number(maxCount || 1));
   const ratio = Math.min(1, qtd / maxVal);
 
-  if (ratio >= 0.8) return { fillColor: "#1e3a8a", fillOpacity: 0.82, strokeColor: "#172554" };
-  if (ratio >= 0.6) return { fillColor: "#1d4ed8", fillOpacity: 0.72, strokeColor: "#1e40af" };
-  if (ratio >= 0.4) return { fillColor: "#3b82f6", fillOpacity: 0.62, strokeColor: "#1d4ed8" };
-  if (ratio >= 0.2) return { fillColor: "#60a5fa", fillOpacity: 0.52, strokeColor: "#2563eb" };
-  return { fillColor: "#93c5fd", fillOpacity: 0.42, strokeColor: "#3b82f6" };
+  if (ratio >= 0.8) return { fillColor: "#1e3a8a", fillOpacity: 0.78, strokeColor: "#172554" };
+  if (ratio >= 0.6) return { fillColor: "#1d4ed8", fillOpacity: 0.68, strokeColor: "#1e40af" };
+  if (ratio >= 0.4) return { fillColor: "#3b82f6", fillOpacity: 0.58, strokeColor: "#1d4ed8" };
+  if (ratio >= 0.2) return { fillColor: "#60a5fa", fillOpacity: 0.48, strokeColor: "#2563eb" };
+  return { fillColor: "#93c5fd", fillOpacity: 0.38, strokeColor: "#3b82f6" };
 }
 
 export function getElectoralHeatmapColor(count, maxCount) {
@@ -545,16 +545,16 @@ function chaikinSmoothClosedRing(ring, passes = 2) {
 }
 
 /**
- * Constrói o contorno côncavo exato da mancha urbana da cidade (a partir dos pontos das ruas reais do OSM
- * ou coordenadas de clientes), fechando buracos internos e eliminando pontos rurais isolados.
+ * Constrói o contorno côncavo natural do perímetro urbano usando Turf.js (concave hull) quando disponível,
+ * ou envelope polar angular contínuo (72 setores) sem degraus quadriculados/retangulares.
  */
-export function buildConcaveUrbanContourFromPoints(points) {
+export function buildConcaveUrbanContourFromPoints(points, turfLib = null) {
   const valid = (points || []).filter(
     (p) => Number.isFinite(Number(p?.lat)) && Number.isFinite(Number(p?.lng)),
   );
   if (valid.length < 12) return null;
 
-  // Remove outliers rurais distantes do centro urbano (ex: rodovias e distritos rurais a >10 km)
+  // Remove outliers rurais distantes do centro urbano
   const lngs = valid.map((p) => Number(p.lng)).sort((a, b) => a - b);
   const lats = valid.map((p) => Number(p.lat)).sort((a, b) => a - b);
   const medLng = lngs[Math.floor(lngs.length / 2)];
@@ -565,246 +565,89 @@ export function buildConcaveUrbanContourFromPoints(points) {
     .filter((p) => Math.hypot(p.lng - medLng, p.lat - medLat) <= maxUrbanRadiusDeg);
   if (pts.length < 10) pts = valid.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
 
-  let minLng = Infinity;
-  let maxLng = -Infinity;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  for (const p of pts) {
-    if (p.lng < minLng) minLng = p.lng;
-    if (p.lng > maxLng) maxLng = p.lng;
-    if (p.lat < minLat) minLat = p.lat;
-    if (p.lat > maxLat) maxLat = p.lat;
-  }
-
-  const span = Math.max(maxLng - minLng, maxLat - minLat);
-  if (span < 0.005) return null;
-
-  const targetDiv = pts.length >= 450 ? 36 : 26;
-  const cellDeg = Math.max(0.0026, Math.min(0.0056, span / targetDiv));
-  const pad = 2;
-  const cols = Math.ceil((maxLng - minLng) / cellDeg) + 1 + pad * 2;
-  const rows = Math.ceil((maxLat - minLat) / cellDeg) + 1 + pad * 2;
-  if (cols > 180 || rows > 180) return null;
-
-  const grid = Array.from({ length: rows }, () => new Uint8Array(cols));
-  const cellHits = Array.from({ length: rows }, () => new Uint16Array(cols));
-  for (const p of pts) {
-    const c = pad + Math.floor((p.lng - minLng) / cellDeg);
-    const r = pad + Math.floor((p.lat - minLat) / cellDeg);
-    if (r >= 1 && r < rows - 1 && c >= 1 && c < cols - 1) {
-      grid[r][c] = 1;
-      cellHits[r][c] += 1;
-    }
-  }
-
-  // Quando há malha viária/landuse muito densa (Overpass), limpa células rurais solitárias
-  if (pts.length >= 1800) {
-    const toClear = [];
-    for (let r = 1; r < rows - 1; r += 1) {
-      for (let c = 1; c < cols - 1; c += 1) {
-        if (!grid[r][c] || cellHits[r][c] >= 2) continue;
-        let neighHits = 0;
-        for (let dr = -1; dr <= 1; dr += 1) {
-          for (let dc = -1; dc <= 1; dc += 1) {
-            if (dr === 0 && dc === 0) continue;
-            neighHits += cellHits[r + dr][c + dc];
+  // 1) Se Turf.js estiver carregado, calcula hull côncavo natural diretamente dos vértices reais (zero degraus de grade)
+  if (
+    turfLib &&
+    typeof turfLib.point === "function" &&
+    typeof turfLib.featureCollection === "function" &&
+    typeof turfLib.concave === "function"
+  ) {
+    try {
+      const samplePts =
+        pts.length > 900
+          ? pts.filter((_, idx) => idx % Math.ceil(pts.length / 900) === 0)
+          : pts;
+      const fc = turfLib.featureCollection(samplePts.map((p) => turfLib.point([p.lng, p.lat])));
+      for (const maxEdgeKm of [2.0, 3.0, 4.2]) {
+        const hull = turfLib.concave(fc, { maxEdge: maxEdgeKm, units: "kilometers" });
+        if (hull?.geometry && (hull.geometry.type === "Polygon" || hull.geometry.type === "MultiPolygon")) {
+          if (hull.geometry.type === "Polygon") {
+            return hull.geometry;
           }
-        }
-        if (neighHits < 2) toClear.push([r, c]);
-      }
-    }
-    for (const [r, c] of toClear) grid[r][c] = 0;
-  }
-
-  // Fecha pequenas lacunas internas (avenidas/praças/lagos) preservando o desenho real do perímetro urbano
-  const closingPasses = pts.length >= 1200 ? 2 : 3;
-  for (let pass = 0; pass < closingPasses; pass += 1) {
-    const addList = [];
-    for (let r = 1; r < rows - 1; r += 1) {
-      for (let c = 1; c < cols - 1; c += 1) {
-        if (grid[r][c]) continue;
-        const n = grid[r + 1][c];
-        const s = grid[r - 1][c];
-        const e = grid[r][c + 1];
-        const w = grid[r][c - 1];
-        const diag =
-          grid[r + 1][c + 1] + grid[r + 1][c - 1] + grid[r - 1][c + 1] + grid[r - 1][c - 1];
-        if ((n && s) || (e && w) || n + s + e + w + diag >= 4) {
-          addList.push([r, c]);
-        }
-      }
-    }
-    for (const [r, c] of addList) grid[r][c] = 1;
-  }
-
-  // Coleta componentes urbanos do município e descarta ilhas rurais distantes
-  const visited = Array.from({ length: rows }, () => new Uint8Array(cols));
-  const components = [];
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (!grid[r][c] || visited[r][c]) continue;
-      const comp = [];
-      let hitsSum = 0;
-      const queue = [[r, c]];
-      visited[r][c] = 1;
-      for (let q = 0; q < queue.length; q += 1) {
-        const [cr, cc] = queue[q];
-        comp.push([cr, cc]);
-        hitsSum += cellHits[cr][cc];
-        for (const [dr, dc] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ]) {
-          const nr = cr + dr;
-          const nc = cc + dc;
-          if (nr >= 1 && nr < rows - 1 && nc >= 1 && nc < cols - 1 && grid[nr][nc] && !visited[nr][nc]) {
-            visited[nr][nc] = 1;
-            queue.push([nr, nc]);
+          const largest = hull.geometry.coordinates
+            .slice()
+            .sort((a, b) => (b?.[0]?.length || 0) - (a?.[0]?.length || 0))[0];
+          if (largest?.[0]?.length >= 4) {
+            return { type: "Polygon", coordinates: largest };
           }
         }
       }
-      components.push({ comp, hitsSum });
-    }
-  }
-  if (!components.length) return null;
-
-  components.sort((a, b) => b.comp.length - a.comp.length);
-  let kept = pts.length >= 1800 ? components.filter((item) => item.comp.length >= 2 || item.hitsSum >= 2) : components;
-  if (!kept.length) kept = [components[0]];
-
-  // Unifica somente os núcleos urbanos próximos da mancha principal (sem esticar para vilas/fazendas distantes)
-  const compGrid = Array.from({ length: rows }, () => new Uint8Array(cols));
-  const ext = Array.from({ length: rows }, () => new Uint8Array(cols));
-  const unifiedCells = [];
-
-  for (const [r, c] of kept[0].comp) {
-    compGrid[r][c] = 1;
-    unifiedCells.push([r, c]);
-  }
-
-  for (let i = 1; i < kept.length; i += 1) {
-    const subComp = kept[i].comp;
-    const subHits = kept[i].hitsSum;
-    let bestA = unifiedCells[0];
-    let bestB = subComp[0];
-    let bestDist = Infinity;
-    for (const a of unifiedCells) {
-      for (const b of subComp) {
-        const d = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-        if (d < bestDist) {
-          bestDist = d;
-          bestA = a;
-          bestB = b;
-        }
-      }
-    }
-    if (bestDist * cellDeg > 0.020) continue;
-    if (pts.length >= 1800 && subComp.length < 3 && subHits < 4) continue;
-    for (const [r, c] of subComp) {
-      compGrid[r][c] = 1;
-      unifiedCells.push([r, c]);
-    }
-    let cr = bestA[0];
-    let cc = bestA[1];
-    while (cr !== bestB[0]) {
-      cr += bestB[0] > cr ? 1 : -1;
-      if (!compGrid[cr][cc]) {
-        compGrid[cr][cc] = 1;
-        unifiedCells.push([cr, cc]);
-      }
-    }
-    while (cc !== bestB[1]) {
-      cc += bestB[1] > cc ? 1 : -1;
-      if (!compGrid[cr][cc]) {
-        compGrid[cr][cc] = 1;
-        unifiedCells.push([cr, cc]);
-      }
+    } catch {
+      // segue para o envelope polar sem degraus
     }
   }
 
-  // Elimina cantos diagonais tocando apenas em 1 vértice (garante contorno externo único e simples)
-  for (let pass = 0; pass < 2; pass += 1) {
-    for (let r = 1; r < rows - 2; r += 1) {
-      for (let c = 1; c < cols - 2; c += 1) {
-        if (compGrid[r][c] && compGrid[r + 1][c + 1] && !compGrid[r + 1][c] && !compGrid[r][c + 1]) {
-          compGrid[r + 1][c] = 1;
-        }
-        if (compGrid[r + 1][c] && compGrid[r][c + 1] && !compGrid[r][c] && !compGrid[r + 1][c + 1]) {
-          compGrid[r][c] = 1;
-        }
-      }
+  // 2) Fallback geométrico puro: envelope polar côncavo por setores angulares (traçado diagonal contínuo sem degraus)
+  const sectorsCount = 60;
+  const maxDistPerSector = new Float64Array(sectorsCount);
+  const sectorPt = new Array(sectorsCount).fill(null);
+
+  for (const p of pts) {
+    const dx = p.lng - medLng;
+    const dy = p.lat - medLat;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1e-6) continue;
+    let ang = Math.atan2(dy, dx);
+    if (ang < 0) ang += Math.PI * 2;
+    const idx = Math.min(sectorsCount - 1, Math.floor((ang / (Math.PI * 2)) * sectorsCount));
+    if (dist > maxDistPerSector[idx]) {
+      maxDistPerSector[idx] = dist;
+      sectorPt[idx] = { lat: p.lat, lng: p.lng, dist };
     }
   }
 
-  // Preenche buracos internos via flood-fill a partir da borda externa (0,0)
-  for (let r = 0; r < rows; r += 1) ext[r].fill(0);
-  const extQ = [[0, 0]];
-  ext[0][0] = 1;
-  for (let q = 0; q < extQ.length; q += 1) {
-    const [cr, cc] = extQ[q];
-    for (const [dr, dc] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const nr = cr + dr;
-      const nc = cc + dc;
-      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !ext[nr][nc] && !compGrid[nr][nc]) {
-        ext[nr][nc] = 1;
-        extQ.push([nr, nc]);
-      }
+  // Preenche setores sem ponto interpolando radialmente apenas entre vizinhos válidos adjacentes
+  const radii = new Float64Array(sectorsCount);
+  for (let i = 0; i < sectorsCount; i += 1) {
+    if (maxDistPerSector[i] > 0) {
+      radii[i] = maxDistPerSector[i];
+      continue;
     }
-  }
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (!ext[r][c]) compGrid[r][c] = 1;
+    let prevDist = 0;
+    let nextDist = 0;
+    for (let step = 1; step < sectorsCount; step += 1) {
+      const pIdx = (i - step + sectorsCount) % sectorsCount;
+      if (!prevDist && maxDistPerSector[pIdx] > 0) prevDist = maxDistPerSector[pIdx];
+      const nIdx = (i + step) % sectorsCount;
+      if (!nextDist && maxDistPerSector[nIdx] > 0) nextDist = maxDistPerSector[nIdx];
+      if (prevDist && nextDist) break;
     }
+    radii[i] = Math.max(0.004, ((prevDist || nextDist || 0.01) + (nextDist || prevDist || 0.01)) * 0.48);
   }
 
-  // Extrai o loop fechado único do contorno externo da cidade
-  const edgeNext = new Map();
-  let startKey = null;
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (!compGrid[r][c]) continue;
-      if (!compGrid[r - 1][c]) {
-        const k = `${c},${r}`;
-        edgeNext.set(k, `${c + 1},${r}`);
-        if (!startKey) startKey = k;
-      }
-      if (!compGrid[r][c + 1]) {
-        const k = `${c + 1},${r}`;
-        edgeNext.set(k, `${c + 1},${r + 1}`);
-        if (!startKey) startKey = k;
-      }
-      if (!compGrid[r + 1][c]) {
-        const k = `${c + 1},${r + 1}`;
-        edgeNext.set(k, `${c},${r + 1}`);
-        if (!startKey) startKey = k;
-      }
-      if (!compGrid[r][c - 1]) {
-        const k = `${c},${r + 1}`;
-        edgeNext.set(k, `${c},${r}`);
-        if (!startKey) startKey = k;
-      }
-    }
-  }
-  if (!startKey || edgeNext.size < 4) return null;
-
+  // Garante margem externa mínima (0.0022°) para que os sites urbanos internos nunca fiquem exatamente sobre a linha de corte
+  const padDeg = 0.0022;
   const rawRing = [];
-  let curr = startKey;
-  const maxSteps = edgeNext.size + 4;
-  for (let step = 0; step < maxSteps; step += 1) {
-    const [gxStr, gyStr] = curr.split(",");
-    const gx = Number(gxStr);
-    const gy = Number(gyStr);
-    rawRing.push([minLng + (gx - pad) * cellDeg, minLat + (gy - pad) * cellDeg]);
-    const nxt = edgeNext.get(curr);
-    if (!nxt || nxt === startKey) break;
-    curr = nxt;
+  for (let i = 0; i < sectorsCount; i += 1) {
+    const a = ((i + 0.5) / sectorsCount) * Math.PI * 2;
+    const sp = sectorPt[i];
+    if (sp && sp.dist >= radii[i] - 1e-6) {
+      const scale = (sp.dist + padDeg) / sp.dist;
+      rawRing.push([medLng + (sp.lng - medLng) * scale, medLat + (sp.lat - medLat) * scale]);
+    } else {
+      const r = radii[i] + padDeg;
+      rawRing.push([medLng + Math.cos(a) * r, medLat + Math.sin(a) * r]);
+    }
   }
   if (rawRing.length < 4) return null;
   rawRing.push([rawRing[0][0], rawRing[0][1]]);

@@ -71,17 +71,17 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
 }
 
 /**
- * Escala estilo mapa eleitoral da referência (Azul marinho -> Azul médio -> Rosa/Coral -> Vermelho):
+ * Escala estilo mapa eleitoral da referência (Azul marinho -> Azul médio -> Rosa/Coral):
  * - >= 80%:  #26328c (Azul marinho intenso - Líder máximo)
  * - >= 58%:  #4254b8 (Azul royal forte)
  * - >= 36%:  #7e8cd1 (Azul médio suave)
  * - >= 18%:  #f09ea7 (Rosa claro)
  * - > 0%:    #e65560 (Coral suave)
- * - 0 CNPJs: #dc2626 (Vermelho - Sem vendas)
+ * - 0 CNPJs: null (não pinta regiões sem vendas)
  */
 export function getElectoralHeatmapColor(count, maxCount) {
   const qtd = Number(count || 0);
-  if (qtd <= 0 || !Number.isFinite(qtd)) return "#dc2626";
+  if (qtd <= 0 || !Number.isFinite(qtd)) return null;
 
   const maxVal = Math.max(1, Number(maxCount || 1));
   const ratio = Math.min(1, qtd / maxVal);
@@ -121,7 +121,6 @@ export function buildGreenLegendModel(maxCount, totalCnpjs, bairrosComVenda, rot
       medio: maxVal > tMedio ? `${tMedio} – ${Math.max(tMedio, tForte - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
       baixo: maxVal > tBaixo ? `${tBaixo} – ${Math.max(tBaixo, tMedio - 1)}` : maxVal > 0 ? `${maxVal}` : "—",
       menor: maxVal > 0 ? `1 – ${Math.max(1, tBaixo - 1)}` : "—",
-      semVenda: "0",
     },
   };
 }
@@ -806,7 +805,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
 /**
  * Gera um perímetro urbano compacto quando o polígono administrativo rural excede a mancha urbana.
  */
-export function buildUrbanFallbackPolygon(centerLat, centerLng, radiusDeg = 0.032) {
+export function buildUrbanFallbackPolygon(centerLat, centerLng, radiusDeg = 0.040) {
   const lat = Number(centerLat);
   const lng = Number(centerLng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;

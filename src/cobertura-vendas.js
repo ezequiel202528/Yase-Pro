@@ -72,6 +72,7 @@ const state = {
   empresaId: null,
   user: null,
   activeTab: "mapa",
+  mapViewMode: "cobertura", // "cobertura" (pinta vendas) | "rota_contorno" (apenas contorno da rota)
   fiscal: {},
   areasAtendimento: [],
   bairrosHeatmap: [],
@@ -459,7 +460,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v10_${code}`;
+    const idbKey = `bairros_osm_v11_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -565,9 +566,9 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
             const spanLng = bb ? bb.maxX - bb.minX : 0;
             const spanLat = bb ? bb.maxY - bb.minY : 0;
             // Evita polígono administrativo rural gigante (fazendas); usa perímetro urbano compacto
-            if (bb && (spanLng > 0.095 || spanLat > 0.095)) {
+            if (bb && (spanLng > 0.11 || spanLat > 0.11)) {
               const centerRef = anchorCenter || cityObj.center || { lat: bb.cy, lng: bb.cx };
-              parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.028);
+              parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.040);
             } else {
               parsed.contour = poly;
             }
@@ -579,7 +580,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     }
     if (!parsed.contour && (anchorCenter || cityObj?.center)) {
       const centerRef = anchorCenter || cityObj.center;
-      parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.028);
+      parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.040);
     }
 
     if (parsed.cells.length > 0 || parsed.contour) {
@@ -1395,6 +1396,11 @@ function focarBairrosNoMapa(features, fallbackCenter = null) {
 }
 
 function atualizarLegendaDinamicaMapa(focusCity, resumo) {
+  const legendCard = document.getElementById("mapaLegendaDinamica");
+  if (legendCard) {
+    legendCard.classList.toggle("hidden", state.mapViewMode === "rota_contorno");
+  }
+
   const legend = buildGreenLegendModel(
     resumo?.maxCnpjsBairro || 0,
     resumo?.totalCnpjs || 0,
@@ -1408,7 +1414,6 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   const fMedioEl = document.getElementById("legendaFaixaMedio");
   const fBaixoEl = document.getElementById("legendaFaixaBaixo");
   const fMenorEl = document.getElementById("legendaFaixaMenor");
-  const fSemVendaEl = document.getElementById("legendaFaixaSemVenda");
   const resEl = document.getElementById("legendaRotaResumo");
 
   if (titEl) titEl.textContent = focusCity ? `${focusCity.municipio} (${focusCity.uf})` : "Cobertura por Bairro";
@@ -1417,7 +1422,6 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   if (fMedioEl) fMedioEl.textContent = legend.faixas.medio;
   if (fBaixoEl) fBaixoEl.textContent = legend.faixas.baixo;
   if (fMenorEl) fMenorEl.textContent = legend.faixas.menor;
-  if (fSemVendaEl) fSemVendaEl.textContent = legend.faixas.semVenda || "0";
   if (resEl) {
     resEl.textContent = `${legend.totalCnpjs} CNPJ(s) • ${legend.bairrosComVenda} bairro(s) atendido(s)`;
   }
@@ -1472,21 +1476,6 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
     }
 
-    if ((!Array.isArray(meshBairros) || !meshBairros.length) && contourGeom) {
-      const bbContour = getGeometryBbox(contourGeom);
-      if (bbContour) {
-        meshBairros = [
-          {
-            name: city.municipio,
-            slug: city.munSlug || normalizarSlugBairro(city.municipio),
-            geometry: contourGeom,
-            bbox: bbContour,
-            sourceType: "city_contour_fallback",
-          },
-        ];
-      }
-    }
-
     if (contourGeom) {
       const featContour = {
         type: "Feature",
@@ -1510,32 +1499,34 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     if (agg.maxCnpjsBairro > maxCnpjsAll) maxCnpjsAll = agg.maxCnpjsBairro;
     allUniqueRecords.push(...agg.uniqueRecords);
 
-    for (const feat of agg.features) {
-      const bNome = feat.properties?.bairroNome || "";
-      if (
-        searchFiltro &&
-        !normalizarNomeBairro(bNome).includes(searchFiltro) &&
-        !normalizarNomeBairro(city.municipio).includes(searchFiltro)
-      ) {
-        continue;
-      }
+    if (state.mapViewMode !== "rota_contorno") {
+      for (const feat of agg.features) {
+        const bNome = feat.properties?.bairroNome || "";
+        if (
+          searchFiltro &&
+          !normalizarNomeBairro(bNome).includes(searchFiltro) &&
+          !normalizarNomeBairro(city.municipio).includes(searchFiltro)
+        ) {
+          continue;
+        }
 
-      const cloned = {
-        ...feat,
-        id: fidSeq++,
-        properties: {
-          ...feat.properties,
-          cidadeLabel: `${city.municipio}${city.uf ? `/${city.uf}` : ""}`,
-        },
-      };
-      allFeatures.push(cloned);
-      if (focusCity && city.munKey === focusCity.munKey) {
-        focusFeatures.push(cloned);
-      }
+        const cloned = {
+          ...feat,
+          id: fidSeq++,
+          properties: {
+            ...feat.properties,
+            cidadeLabel: `${city.municipio}${city.uf ? `/${city.uf}` : ""}`,
+          },
+        };
+        allFeatures.push(cloned);
+        if (focusCity && city.munKey === focusCity.munKey) {
+          focusFeatures.push(cloned);
+        }
 
-      const qtd = Number(feat.properties?.cnpjsCount || 0);
-      if (qtd > 0 && (!bairroLider || qtd > bairroLider.qtd)) {
-        bairroLider = { nome: bNome, cidade: city.municipio, qtd };
+        const qtd = Number(feat.properties?.cnpjsCount || 0);
+        if (qtd > 0 && (!bairroLider || qtd > bairroLider.qtd)) {
+          bairroLider = { nome: bNome, cidade: city.municipio, qtd };
+        }
       }
     }
   }
@@ -1604,10 +1595,12 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   const statusEl = document.getElementById("statusGeocodificacao");
   if (statusEl) {
     statusEl.textContent = focusCity
-      ? totalCnpjsAll > 0
-        ? `Foco principal: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • ${totalCnpjsAll} CNPJ(s) único(s) em ${bairrosComVendaAll} bairro(s) atendido(s) (regiões sem venda em vermelho).`
-        : `Foco: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • Sem vendas registradas (regiões destacadas em vermelho no mapa).`
-      : "Aguardando registros com CNPJ válido ou cidade na rota para gerar a cobertura.";
+      ? state.mapViewMode === "rota_contorno"
+        ? `Contorno da rota: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • Clique em "Cobertura de Vendas" no menu ao lado para ver o mapa pintado.`
+        : totalCnpjsAll > 0
+          ? `Foco principal: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • ${totalCnpjsAll} CNPJ(s) único(s) em ${bairrosComVendaAll} bairro(s) com vendas finalizadas.`
+          : `Foco: ${focusCity.municipio}${focusCity.uf ? `/${focusCity.uf}` : ""} • Aguardando vendas finalizadas para pintar o mapa.`
+      : "Aguardando demandas finalizadas em Cargas ou cidade selecionada em Rotas.";
   }
 }
 
@@ -3012,6 +3005,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("selectFiltroUfRotas")?.addEventListener("change", () => renderizarListaIbgeRotas());
   document.getElementById("inputBuscaCidadeBrasil")?.addEventListener("input", () => renderizarListaIbgeRotas());
   document.getElementById("btnVerTodasRotasMapa")?.addEventListener("click", () => {
+    state.mapViewMode = "rota_contorno";
     state.selectedMunicipio = "TODOS";
     switchCoberturaTab("mapa");
     renderizarMapaCalorAutomatico({ fit: true });
@@ -3047,6 +3041,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     const verRotaBtn = e.target.closest("[data-ver-rota-key]");
     if (verRotaBtn) {
       const key = verRotaBtn.getAttribute("data-ver-rota-key") || "TODOS";
+      state.mapViewMode = "rota_contorno";
       state.selectedMunicipio = key;
       switchCoberturaTab("mapa");
       renderizarMapaCalorAutomatico({ fit: true });
@@ -3067,7 +3062,15 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     const tabBtn = e.target.closest("[data-cobertura-tab]");
     if (tabBtn) {
-      switchCoberturaTab(tabBtn.getAttribute("data-cobertura-tab"));
+      const tab = tabBtn.getAttribute("data-cobertura-tab");
+      if (tab === "mapa") {
+        state.mapViewMode = "cobertura";
+        state.selectedMunicipio = "TODOS";
+        switchCoberturaTab("mapa");
+        renderizarMapaCalorAutomatico({ fit: true });
+      } else {
+        switchCoberturaTab(tab);
+      }
       return;
     }
 

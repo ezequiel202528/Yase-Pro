@@ -3,13 +3,51 @@
  */
 const getSupa = () => window._supabase || null;
 
+const MAX_TENTATIVAS_SYNC = 10;
 let _syncSelosInFlight = null;
+let _empresaIdPreferida = "";
 
-function obterEmpresaRastreabilidade() {
-  if (window.YaseSession?.getUnitEmpresaId) {
-    return window.YaseSession.getUnitEmpresaId() || "";
+function normalizarEmpresaId(valor) {
+  const texto = String(valor ?? "").trim();
+  if (!texto || texto === "null" || texto === "undefined") return "";
+  return texto;
+}
+
+function obterEmpresaRastreabilidade(empresaIdOverride = "") {
+  const override = normalizarEmpresaId(empresaIdOverride);
+  if (override) {
+    _empresaIdPreferida = override;
+    return override;
   }
-  return String(window.sessionStorage.getItem("empresa_id") || "").trim();
+  if (window.YaseSession?.getUnitEmpresaId) {
+    const daSessao = normalizarEmpresaId(window.YaseSession.getUnitEmpresaId());
+    if (daSessao) return daSessao;
+  }
+  const doStorage = normalizarEmpresaId(window.sessionStorage?.getItem("empresa_id"));
+  if (doStorage) return doStorage;
+  return normalizarEmpresaId(_empresaIdPreferida);
+}
+
+async function resolverEmpresaIdRastreabilidade(_supabase, empresaIdOverride = "") {
+  const direta = obterEmpresaRastreabilidade(empresaIdOverride);
+  if (direta) return direta;
+
+  if (_supabase?.auth?.getSession) {
+    try {
+      const { data } = await _supabase.auth.getSession();
+      const jwtEmpresaId = normalizarEmpresaId(
+        data?.session?.user?.app_metadata?.empresa_id,
+      );
+      if (jwtEmpresaId) {
+        _empresaIdPreferida = jwtEmpresaId;
+        return jwtEmpresaId;
+      }
+    } catch (err) {
+      console.warn("⚠️ Falha ao ler empresa_id da sessão Supabase:", err);
+    }
+  }
+
+  return obterEmpresaRastreabilidade(empresaIdOverride);
 }
 
 function obterSupabase() {
@@ -33,16 +71,21 @@ async function obterLoteAbertoAtivo(_supabase, empresaId) {
     .order("created_at", { ascending: false })
     .limit(1);
 
-  if (error) {
+  if (error || !Array.isArray(data) || data.length === 0) {
     const fallback = await _supabase
       .from("rem_essas")
       .select("*")
       .eq("empresa_id", empresaId)
-      .limit(20);
-    if (fallback.error) throw fallback.error;
-    data = (fallback.data || []).filter(
-      (r) => String(r?.status_lote || "").trim().toUpperCase() === "ABERTO",
-    );
+      .limit(50);
+    if (fallback.error && error) throw fallback.error;
+    if (fallback.error && !error) return null;
+    data = (fallback.data || [])
+      .filter((r) => String(r?.status_lote || "").trim().toUpperCase() === "ABERTO")
+      .sort((a, b) => {
+        const ta = new Date(a?.created_at || 0).getTime() || Number(a?.id || 0);
+        const tb = new Date(b?.created_at || 0).getTime() || Number(b?.id || 0);
+        return tb - ta;
+      });
   }
 
   return Array.isArray(data) && data.length > 0 ? data[0] : null;
@@ -92,24 +135,37 @@ async function buscarSelosUsadosDoLote(_supabase, empresaId, prefixo, seloInicio
  * Consulta o banco de dados para encontrar o lote de selos aberto e o próximo número disponível.
  * Atualiza o painel visual de selos na interface.
  */
-async function executarSincronizacaoPainelSelos() {
-  const _supabase = obterSupabase();
-  if (!_supabase) {
-    setTimeout(() => sincronizarPainelSelos(), 500);
-    return;
-  }
-
+async function executarSincronizacaoPainelSelos(empresaIdOverride = "", tentativa = 0) {
   const elLote = document.getElementById("lote_documento");
   const elSeloProx = document.getElementById("proximo_selo_num");
   const elQtd = document.getElementById("qtd_restante_texto");
   const barra = document.getElementById("barra_progresso_selo");
 
-  try {
-    const empresaId = obterEmpresaRastreabilidade();
-    if (!empresaId) {
-      // Aguarda requireTenantSession preencher empresa_id antes de acusar falta de lote
-      setTimeout(() => sincronizarPainelSelos(), 500);
+  const _supabase = obterSupabase();
+  if (!_supabase) {
+    if (tentativa < MAX_TENTATIVAS_SYNC) {
+      setTimeout(() => sincronizarPainelSelos(empresaIdOverride, tentativa + 1), 500);
       return;
+    }
+    if (elLote && elLote.innerText.includes("---")) {
+      elLote.innerText = "ERRO DE CONEXÃO";
+    }
+    if (elQtd && elQtd.innerText.trim() === "---") {
+      elQtd.innerText = "!";
+      elQtd.title = "Supabase não inicializado";
+    }
+    return;
+  }
+
+  try {
+    const empresaId = await resolverEmpresaIdRastreabilidade(_supabase, empresaIdOverride);
+    if (!empresaId) {
+      if (tentativa < MAX_TENTATIVAS_SYNC) {
+        // Aguarda requireTenantSession preencher empresa_id antes de acusar falta de sessão
+        setTimeout(() => sincronizarPainelSelos(empresaIdOverride, tentativa + 1), 500);
+        return;
+      }
+      throw new Error("Não foi possível identificar a empresa da sessão.");
     }
 
     const lote = await obterLoteAbertoAtivo(_supabase, empresaId);
@@ -168,10 +224,13 @@ async function executarSincronizacaoPainelSelos() {
   }
 }
 
-function sincronizarPainelSelos() {
+function sincronizarPainelSelos(empresaIdOverride = "", tentativa = 0) {
+  if (normalizarEmpresaId(empresaIdOverride)) {
+    _empresaIdPreferida = normalizarEmpresaId(empresaIdOverride);
+  }
   if (_syncSelosInFlight) return _syncSelosInFlight;
   _syncSelosInFlight = Promise.resolve()
-    .then(() => executarSincronizacaoPainelSelos())
+    .then(() => executarSincronizacaoPainelSelos(empresaIdOverride, tentativa))
     .finally(() => {
       _syncSelosInFlight = null;
     });
@@ -253,9 +312,13 @@ function aplicarBloqueioSistema(quantidade, totalLoteBase = 100) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => {
+    sincronizarPainelSelos();
+  });
+} else {
   sincronizarPainelSelos();
-});
+}
 
 /**
  * Verifica a disponibilidade de selos em tempo real diretamente no banco.
@@ -265,7 +328,7 @@ async function verificarDisponibilidadeSeloRealtime() {
     const _supabase = obterSupabase();
     if (!_supabase) return { podeGravar: false, motivo: "Supabase não inicializado." };
 
-    const empresaId = obterEmpresaRastreabilidade();
+    const empresaId = await resolverEmpresaIdRastreabilidade(_supabase);
     if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
 
     const lote = await obterLoteAbertoAtivo(_supabase, empresaId);

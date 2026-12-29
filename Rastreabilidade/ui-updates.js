@@ -5,14 +5,16 @@ let timerSyncSelos = null;
 function agendarSyncPainelSelos() {
   if (timerSyncSelos) clearTimeout(timerSyncSelos);
   timerSyncSelos = setTimeout(() => {
-    sincronizarPainelSelos();
+    if (typeof window.sincronizarPainelSelos === "function") {
+      window.sincronizarPainelSelos();
+    }
   }, 400);
 }
 
 window.addEventListener("load", () => {
   const iniciarSincronizacao = () => {
-    if (window._supabase) {
-      sincronizarPainelSelos();
+    if (window._supabase && typeof window.sincronizarPainelSelos === "function") {
+      window.sincronizarPainelSelos();
     } else {
       setTimeout(iniciarSincronizacao, 500);
     }

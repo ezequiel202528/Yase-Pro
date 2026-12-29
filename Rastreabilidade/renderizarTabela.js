@@ -342,7 +342,11 @@ function renderItens(itens) {
 
   const gerenciadorColunas = window.ColunasTabelaManager;
   if (gerenciadorColunas && typeof gerenciadorColunas.aplicar === "function") {
-    gerenciadorColunas.aplicar();
+    try {
+      gerenciadorColunas.aplicar();
+    } catch (err) {
+      console.warn("⚠️ Falha ao aplicar configuração de colunas:", err);
+    }
   }
 }
 

@@ -169,14 +169,27 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   console.log("📥 Carregando itens do Supabase...");
 
+  // Inicia a sincronização de selos em paralelo com a listagem para não depender da tabela
+  const syncSelosPromise =
+    typeof window.sincronizarPainelSelos === "function"
+      ? window.sincronizarPainelSelos(empresaIdAtiva).catch((err) => {
+          console.error("Erro ao sincronizar selos no boot:", err);
+        })
+      : Promise.resolve();
+
   // Tenta carregar imediatamente e novamente após um pequeno delay para garantir
-  if (typeof window.carregarItens === "function") await window.carregarItens();
+  if (typeof window.carregarItens === "function") {
+    try {
+      await window.carregarItens();
+    } catch (err) {
+      console.error("Erro ao carregar itens na inicialização:", err);
+    }
+  }
   setTimeout(() => {
     if (typeof window.carregarItens === "function") window.carregarItens();
   }, 1000);
 
-  if (typeof window.sincronizarPainelSelos === "function")
-    await window.sincronizarPainelSelos();
+  await syncSelosPromise;
   if (typeof window.carregarTipos === "function") await window.carregarTipos();
   if (typeof window.carregarNBRs === "function") await window.carregarNBRs();
   if (typeof window.carregarCapacidades === "function")

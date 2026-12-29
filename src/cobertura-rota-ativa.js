@@ -400,6 +400,18 @@ function clipRingLinearHalfPlane(ring, a, b, c) {
       : ring.slice();
   if (open.length < 3) return [];
 
+  // Fast-path: evita alocações se todo o polígono já estiver dentro ou fora do semiplano
+  let allIn = true;
+  let allOut = true;
+  for (let i = 0; i < open.length; i += 1) {
+    const val = a * open[i][0] + b * open[i][1] - c;
+    if (val > 1e-11) allIn = false;
+    else allOut = false;
+    if (!allIn && !allOut) break;
+  }
+  if (allOut) return [];
+  if (allIn) return ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring : [...open, [open[0][0], open[0][1]]];
+
   const out = [];
   let prev = open[open.length - 1];
   let prevVal = a * prev[0] + b * prev[1] - c;
@@ -535,6 +547,130 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes) {
     });
   }
   return cells;
+}
+
+/**
+ * Recorta os polígonos reais de uso do solo urbano (landuse residencial/comercial/industrial/universidades
+ * vindos do OpenStreetMap) pela divisão de bairros, para que as cores sigam o contorno exato da cidade
+ * sem nunca transbordar para áreas rurais ou vazios fora das ruas.
+ */
+export function buildLanduseClippedBairrosFromOsm({ landusePolys, sites }) {
+  if (!Array.isArray(landusePolys) || landusePolys.length < 3) return [];
+  if (!Array.isArray(sites) || !sites.length) return [];
+
+  // Deduplica sites urbanos próximos ao núcleo da cidade
+  let urbanSites = sites.slice();
+  if (urbanSites.length >= 5) {
+    const lngs = urbanSites.map((s) => s.lng).sort((a, b) => a - b);
+    const lats = urbanSites.map((s) => s.lat).sort((a, b) => a - b);
+    const medLng = lngs[Math.floor(lngs.length / 2)];
+    const medLat = lats[Math.floor(lats.length / 2)];
+    const core = urbanSites.filter((s) => Math.hypot(s.lng - medLng, s.lat - medLat) <= 0.16);
+    if (core.length >= 3) urbanSites = core;
+  }
+
+  const dedupedSites = [];
+  const seenSlugs = new Set();
+  for (const s of urbanSites) {
+    const slug = normalizarSlugBairro(s.name);
+    if (!slug || seenSlugs.has(slug)) continue;
+    if (!Number.isFinite(Number(s.lat)) || !Number.isFinite(Number(s.lng))) continue;
+    seenSlugs.add(slug);
+
+    let lat = Number(s.lat);
+    let lng = Number(s.lng);
+    if (dedupedSites.some((d) => Math.hypot(d.lng - lng, d.lat - lat) < 0.0008)) {
+      const angle = dedupedSites.length * 2.39996;
+      lat += Math.sin(angle) * 0.0014;
+      lng += Math.cos(angle) * 0.0014;
+    }
+    dedupedSites.push({ name: s.name, slug, lat, lng });
+  }
+  if (!dedupedSites.length) return [];
+
+  // Extrai anéis exteriores válidos de polígonos urbanos dentro do perímetro dos sites
+  let sMinX = Infinity;
+  let sMaxX = -Infinity;
+  let sMinY = Infinity;
+  let sMaxY = -Infinity;
+  for (const s of dedupedSites) {
+    if (s.lng < sMinX) sMinX = s.lng;
+    if (s.lng > sMaxX) sMaxX = s.lng;
+    if (s.lat < sMinY) sMinY = s.lat;
+    if (s.lat > sMaxY) sMaxY = s.lat;
+  }
+  const margin = 0.032;
+
+  const landuseRings = [];
+  for (const geom of landusePolys) {
+    if (!geom?.coordinates) continue;
+    const rings =
+      geom.type === "Polygon"
+        ? [geom.coordinates[0]]
+        : geom.type === "MultiPolygon"
+          ? geom.coordinates.map((p) => p[0])
+          : [];
+    for (const r of rings) {
+      if (!Array.isArray(r) || r.length < 4) continue;
+      let rMinX = Infinity;
+      let rMaxX = -Infinity;
+      let rMinY = Infinity;
+      let rMaxY = -Infinity;
+      for (const pt of r) {
+        if (pt[0] < rMinX) rMinX = pt[0];
+        if (pt[0] > rMaxX) rMaxX = pt[0];
+        if (pt[1] < rMinY) rMinY = pt[1];
+        if (pt[1] > rMaxY) rMaxY = pt[1];
+      }
+      // Ignora blocos fora do envelope urbano ou polígonos rurais gigantes
+      if (rMaxX - rMinX > 0.22 || rMaxY - rMinY > 0.22) continue;
+      if (rMaxX < sMinX - margin || rMinX > sMaxX + margin || rMaxY < sMinY - margin || rMinY > sMaxY + margin) {
+        continue;
+      }
+      landuseRings.push(r);
+    }
+  }
+
+  if (landuseRings.length < 3) return [];
+
+  const result = [];
+  for (const site of dedupedSites) {
+    const coordsForSite = [];
+    for (const baseRing of landuseRings) {
+      let clipped = baseRing;
+      for (const other of dedupedSites) {
+        if (other === site) continue;
+        const dx = other.lng - site.lng;
+        const dy = other.lat - site.lat;
+        if (Math.hypot(dx, dy) < 1e-7) continue;
+        const c = (other.lng * other.lng + other.lat * other.lat - (site.lng * site.lng + site.lat * site.lat)) / 2;
+        clipped = clipRingLinearHalfPlane(clipped, dx, dy, c);
+        if (clipped.length < 4) break;
+      }
+      if (clipped.length >= 4) {
+        coordsForSite.push([clipped]);
+      }
+    }
+
+    if (coordsForSite.length > 0) {
+      const geometry =
+        coordsForSite.length === 1
+          ? { type: "Polygon", coordinates: coordsForSite[0] }
+          : { type: "MultiPolygon", coordinates: coordsForSite };
+      const bbox = getGeometryBbox(geometry);
+      if (bbox) {
+        result.push({
+          name: site.name,
+          slug: site.slug,
+          geometry,
+          bbox,
+          sourceType: "osm_landuse_voronoi",
+        });
+      }
+    }
+  }
+
+  return result;
 }
 
 /**

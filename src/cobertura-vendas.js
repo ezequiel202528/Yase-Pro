@@ -1062,9 +1062,9 @@ async function inicializarMapaEleicoes2D() {
 
     window.L.control.zoom({ position: "topright" }).addTo(state.map);
 
-    window.L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      subdomains: "abc",
       maxZoom: 19,
     }).addTo(state.map);
 

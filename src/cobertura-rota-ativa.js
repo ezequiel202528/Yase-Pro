@@ -458,9 +458,8 @@ function buildUrbanEnvelopeFromNodes(nodes) {
   return hull.length >= 4 ? { type: "Polygon", coordinates: [hull] } : null;
 }
 
-function buildVoronoiCellFromSites(envelopeGeom, site, allSites, useRadialLimit = true) {
-  if (!envelopeGeom?.coordinates || !site) return null;
-  let ring = envelopeGeom.coordinates[0];
+function clipSingleRingVoronoi(baseRing, site, allSites, useRadialLimit) {
+  let ring = baseRing;
   if (!ring || ring.length < 4) return null;
 
   if (useRadialLimit) {
@@ -488,7 +487,30 @@ function buildVoronoiCellFromSites(envelopeGeom, site, allSites, useRadialLimit 
     ring = clipRingLinearHalfPlane(ring, dx, dy, c);
     if (ring.length < 4) return null;
   }
-  return ring.length >= 4 ? { type: "Polygon", coordinates: [ring] } : null;
+  return ring.length >= 4 ? ring : null;
+}
+
+function buildVoronoiCellFromSites(envelopeGeom, site, allSites, useRadialLimit = true) {
+  if (!envelopeGeom?.coordinates || !site) return null;
+  const baseRings =
+    envelopeGeom.type === "MultiPolygon"
+      ? envelopeGeom.coordinates.map((poly) => poly?.[0]).filter((r) => Array.isArray(r) && r.length >= 4)
+      : envelopeGeom.type === "Polygon"
+        ? [envelopeGeom.coordinates[0]].filter((r) => Array.isArray(r) && r.length >= 4)
+        : [];
+  if (!baseRings.length) return null;
+
+  const clippedPolys = [];
+  for (const baseRing of baseRings) {
+    const clipped = clipSingleRingVoronoi(baseRing, site, allSites, useRadialLimit);
+    if (clipped && clipped.length >= 4) {
+      clippedPolys.push([clipped]);
+    }
+  }
+  if (!clippedPolys.length) return null;
+  return clippedPolys.length === 1
+    ? { type: "Polygon", coordinates: clippedPolys[0] }
+    : { type: "MultiPolygon", coordinates: clippedPolys };
 }
 
 function chaikinSmoothClosedRing(ring, passes = 2) {
@@ -545,23 +567,25 @@ export function buildConcaveUrbanContourFromPoints(points) {
   const span = Math.max(maxLng - minLng, maxLat - minLat);
   if (span < 0.005) return null;
 
-  const cellDeg = Math.max(0.0028, Math.min(0.0052, span / 32));
+  const cellDeg = Math.max(0.0034, Math.min(0.0062, span / 26));
   const pad = 2;
   const cols = Math.ceil((maxLng - minLng) / cellDeg) + 1 + pad * 2;
   const rows = Math.ceil((maxLat - minLat) / cellDeg) + 1 + pad * 2;
   if (cols > 180 || rows > 180) return null;
 
   const grid = Array.from({ length: rows }, () => new Uint8Array(cols));
+  const cellHits = Array.from({ length: rows }, () => new Uint16Array(cols));
   for (const p of pts) {
     const c = pad + Math.floor((p.lng - minLng) / cellDeg);
     const r = pad + Math.floor((p.lat - minLat) / cellDeg);
     if (r >= 1 && r < rows - 1 && c >= 1 && c < cols - 1) {
       grid[r][c] = 1;
+      cellHits[r][c] += 1;
     }
   }
 
-  // Fecha pequenas lacunas internas (praças, vias expressas ou parques cercados por quadras)
-  for (let pass = 0; pass < 2; pass += 1) {
+  // Fecha pequenas lacunas internas (avenidas, praças, vias expressas ou parques entre bairros)
+  for (let pass = 0; pass < 3; pass += 1) {
     const addList = [];
     for (let r = 1; r < rows - 1; r += 1) {
       for (let c = 1; c < cols - 1; c += 1) {
@@ -572,7 +596,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
         const w = grid[r][c - 1];
         const diag =
           grid[r + 1][c + 1] + grid[r + 1][c - 1] + grid[r - 1][c + 1] + grid[r - 1][c - 1];
-        if ((n && s) || (e && w) || n + s + e + w + diag >= 5) {
+        if ((n && s) || (e && w) || n + s + e + w + diag >= 4) {
           addList.push([r, c]);
         }
       }
@@ -580,18 +604,20 @@ export function buildConcaveUrbanContourFromPoints(points) {
     for (const [r, c] of addList) grid[r][c] = 1;
   }
 
-  // Mantém apenas o maior componente conexo (a mancha urbana principal da cidade)
+  // Coleta TODOS os componentes urbanos reais do município (evitando cortar bairros periféricos separados por parques/rodovias)
   const visited = Array.from({ length: rows }, () => new Uint8Array(cols));
-  let bestComp = [];
+  const components = [];
   for (let r = 1; r < rows - 1; r += 1) {
     for (let c = 1; c < cols - 1; c += 1) {
       if (!grid[r][c] || visited[r][c]) continue;
       const comp = [];
+      let hitsSum = 0;
       const queue = [[r, c]];
       visited[r][c] = 1;
       for (let q = 0; q < queue.length; q += 1) {
         const [cr, cc] = queue[q];
         comp.push([cr, cc]);
+        hitsSum += cellHits[cr][cc];
         for (const [dr, dc] of [
           [1, 0],
           [-1, 0],
@@ -606,99 +632,114 @@ export function buildConcaveUrbanContourFromPoints(points) {
           }
         }
       }
-      if (comp.length > bestComp.length) bestComp = comp;
+      components.push({ comp, hitsSum });
     }
   }
-  if (!bestComp.length) return null;
+  if (!components.length) return null;
 
-  for (let r = 0; r < rows; r += 1) grid[r].fill(0);
-  for (const [r, c] of bestComp) grid[r][c] = 1;
+  components.sort((a, b) => b.comp.length - a.comp.length);
+  let kept = components.filter((item) => item.comp.length >= 2 || item.hitsSum >= 2);
+  if (!kept.length) kept = [components[0]];
 
-  // Elimina cantos diagonais tocando apenas em 1 vértice (garante contorno simples)
-  for (let r = 1; r < rows - 2; r += 1) {
-    for (let c = 1; c < cols - 2; c += 1) {
-      if (grid[r][c] && grid[r + 1][c + 1] && !grid[r + 1][c] && !grid[r][c + 1]) {
-        grid[r + 1][c] = 1;
-      }
-      if (grid[r + 1][c] && grid[r][c + 1] && !grid[r][c] && !grid[r + 1][c + 1]) {
-        grid[r][c] = 1;
-      }
-    }
-  }
-
-  // Preenche buracos internos via flood-fill a partir da borda externa (0,0)
+  const smoothRings = [];
+  const compGrid = Array.from({ length: rows }, () => new Uint8Array(cols));
   const ext = Array.from({ length: rows }, () => new Uint8Array(cols));
-  const extQ = [[0, 0]];
-  ext[0][0] = 1;
-  for (let q = 0; q < extQ.length; q += 1) {
-    const [cr, cc] = extQ[q];
-    for (const [dr, dc] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const nr = cr + dr;
-      const nc = cc + dc;
-      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !ext[nr][nc] && !grid[nr][nc]) {
-        ext[nr][nc] = 1;
-        extQ.push([nr, nc]);
+
+  for (const { comp } of kept) {
+    for (let r = 0; r < rows; r += 1) compGrid[r].fill(0);
+    for (const [r, c] of comp) compGrid[r][c] = 1;
+
+    // Elimina cantos diagonais tocando apenas em 1 vértice (garante contorno simples)
+    for (let r = 1; r < rows - 2; r += 1) {
+      for (let c = 1; c < cols - 2; c += 1) {
+        if (compGrid[r][c] && compGrid[r + 1][c + 1] && !compGrid[r + 1][c] && !compGrid[r][c + 1]) {
+          compGrid[r + 1][c] = 1;
+        }
+        if (compGrid[r + 1][c] && compGrid[r][c + 1] && !compGrid[r][c] && !compGrid[r + 1][c + 1]) {
+          compGrid[r][c] = 1;
+        }
       }
     }
-  }
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (!ext[r][c]) grid[r][c] = 1;
-    }
-  }
 
-  // Extrai o loop fechado do contorno externo
-  const edgeNext = new Map();
-  let startKey = null;
-  for (let r = 1; r < rows - 1; r += 1) {
-    for (let c = 1; c < cols - 1; c += 1) {
-      if (!grid[r][c]) continue;
-      if (!grid[r - 1][c]) {
-        const k = `${c},${r}`;
-        edgeNext.set(k, `${c + 1},${r}`);
-        if (!startKey) startKey = k;
-      }
-      if (!grid[r][c + 1]) {
-        const k = `${c + 1},${r}`;
-        edgeNext.set(k, `${c + 1},${r + 1}`);
-        if (!startKey) startKey = k;
-      }
-      if (!grid[r + 1][c]) {
-        const k = `${c + 1},${r + 1}`;
-        edgeNext.set(k, `${c},${r + 1}`);
-        if (!startKey) startKey = k;
-      }
-      if (!grid[r][c - 1]) {
-        const k = `${c},${r + 1}`;
-        edgeNext.set(k, `${c},${r}`);
-        if (!startKey) startKey = k;
+    // Preenche buracos internos via flood-fill a partir da borda externa (0,0)
+    for (let r = 0; r < rows; r += 1) ext[r].fill(0);
+    const extQ = [[0, 0]];
+    ext[0][0] = 1;
+    for (let q = 0; q < extQ.length; q += 1) {
+      const [cr, cc] = extQ[q];
+      for (const [dr, dc] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const nr = cr + dr;
+        const nc = cc + dc;
+        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !ext[nr][nc] && !compGrid[nr][nc]) {
+          ext[nr][nc] = 1;
+          extQ.push([nr, nc]);
+        }
       }
     }
-  }
-  if (!startKey || edgeNext.size < 4) return null;
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (!ext[r][c]) compGrid[r][c] = 1;
+      }
+    }
 
-  const rawRing = [];
-  let curr = startKey;
-  const maxSteps = edgeNext.size + 4;
-  for (let step = 0; step < maxSteps; step += 1) {
-    const [gxStr, gyStr] = curr.split(",");
-    const gx = Number(gxStr);
-    const gy = Number(gyStr);
-    rawRing.push([minLng + (gx - pad) * cellDeg, minLat + (gy - pad) * cellDeg]);
-    const nxt = edgeNext.get(curr);
-    if (!nxt || nxt === startKey) break;
-    curr = nxt;
-  }
-  if (rawRing.length < 4) return null;
-  rawRing.push([rawRing[0][0], rawRing[0][1]]);
+    // Extrai o loop fechado do contorno externo do componente
+    const edgeNext = new Map();
+    let startKey = null;
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (!compGrid[r][c]) continue;
+        if (!compGrid[r - 1][c]) {
+          const k = `${c},${r}`;
+          edgeNext.set(k, `${c + 1},${r}`);
+          if (!startKey) startKey = k;
+        }
+        if (!compGrid[r][c + 1]) {
+          const k = `${c + 1},${r}`;
+          edgeNext.set(k, `${c + 1},${r + 1}`);
+          if (!startKey) startKey = k;
+        }
+        if (!compGrid[r + 1][c]) {
+          const k = `${c + 1},${r + 1}`;
+          edgeNext.set(k, `${c},${r + 1}`);
+          if (!startKey) startKey = k;
+        }
+        if (!compGrid[r][c - 1]) {
+          const k = `${c},${r + 1}`;
+          edgeNext.set(k, `${c},${r}`);
+          if (!startKey) startKey = k;
+        }
+      }
+    }
+    if (!startKey || edgeNext.size < 4) continue;
 
-  const smooth = chaikinSmoothClosedRing(rawRing, 1);
-  return { type: "Polygon", coordinates: [smooth] };
+    const rawRing = [];
+    let curr = startKey;
+    const maxSteps = edgeNext.size + 4;
+    for (let step = 0; step < maxSteps; step += 1) {
+      const [gxStr, gyStr] = curr.split(",");
+      const gx = Number(gxStr);
+      const gy = Number(gyStr);
+      rawRing.push([minLng + (gx - pad) * cellDeg, minLat + (gy - pad) * cellDeg]);
+      const nxt = edgeNext.get(curr);
+      if (!nxt || nxt === startKey) break;
+      curr = nxt;
+    }
+    if (rawRing.length < 4) continue;
+    rawRing.push([rawRing[0][0], rawRing[0][1]]);
+
+    const smooth = chaikinSmoothClosedRing(rawRing, 1);
+    if (smooth.length >= 4) smoothRings.push(smooth);
+  }
+
+  if (!smoothRings.length) return null;
+  return smoothRings.length === 1
+    ? { type: "Polygon", coordinates: [smoothRings[0]] }
+    : { type: "MultiPolygon", coordinates: smoothRings.map((r) => [r]) };
 }
 
 /**
@@ -742,7 +783,10 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
   }
 
   if (deduped.length < 2) return [];
-  const hasContour = Boolean(urbanContourGeometry?.coordinates?.[0]?.length >= 4);
+  const hasContour = Boolean(
+    (urbanContourGeometry?.type === "Polygon" && urbanContourGeometry?.coordinates?.[0]?.length >= 4) ||
+    (urbanContourGeometry?.type === "MultiPolygon" && urbanContourGeometry?.coordinates?.length >= 1),
+  );
   const envelope = hasContour ? urbanContourGeometry : buildUrbanEnvelopeFromNodes(deduped);
   if (!envelope) return [];
 

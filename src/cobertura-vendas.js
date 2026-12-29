@@ -400,7 +400,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v7_${code}`;
+    const idbKey = `bairros_osm_v8_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0) {
       state.cityBairrosOsmCache[code] = cached.cells;

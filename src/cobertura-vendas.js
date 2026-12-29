@@ -11,6 +11,7 @@ import {
   normalizarNomeBairro,
   normalizarSlugBairro,
   normalizarTextoBasico,
+  parseIbgeMunicipiosResponse,
   pointInGeometry,
   recordMatchesRotaAtiva,
   sanitizeCnpjDigits,
@@ -101,6 +102,9 @@ const state = {
   enderecosAtivos: false,
   streetViewMode: false,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
+  ibgeMunicipios: [],
+  ibgeCarregando: false,
+  ibgeErro: "",
   autoCnpjSyncRunning: false,
   cnpjsJaSincronizados: new Set(),
   ultimoResumoHeatmap: null,
@@ -183,17 +187,28 @@ function setModalOpen(modalId, open) {
 }
 
 function switchCoberturaTab(tab) {
-  const target = tab === "recorrencia" ? "recorrencia" : "mapa";
+  const target =
+    tab === "recorrencia" ? "recorrencia" : tab === "rotas" ? "rotas" : "mapa";
   state.activeTab = target;
 
   document.getElementById("viewMapaCobertura")?.classList.toggle("hidden", target !== "mapa");
+  document.getElementById("viewRotasCobertura")?.classList.toggle("hidden", target !== "rotas");
   document.getElementById("viewRecorrenciaAnual")?.classList.toggle("hidden", target !== "recorrencia");
 
   document.getElementById("btnAsideMapaCobertura")?.classList.toggle("nav-link-active", target === "mapa");
+  document.getElementById("btnAsideRotas")?.classList.toggle("nav-link-active", target === "rotas");
   document.getElementById("btnAsideRecorrenciaAnual")?.classList.toggle("nav-link-active", target === "recorrencia");
+
+  const btnToggleCards = document.getElementById("btnToggleCardsCobertura");
+  if (btnToggleCards) {
+    btnToggleCards.classList.toggle("lg:flex", target === "mapa");
+  }
 
   if (target === "mapa" && state.map) {
     setTimeout(() => state.map.resize(), 60);
+  } else if (target === "rotas") {
+    carregarMunicipiosIbgeRotas();
+    renderizarViewRotas();
   }
   window.alternarAside(false);
 }
@@ -471,8 +486,27 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     }
 
     state.cityBairrosOsmDone[code] = true;
-    if (parsed.cells.length > 0) {
-      state.cityBairrosOsmCache[code] = parsed.cells;
+    if (!parsed.contour && cityObj?.municipio) {
+      try {
+        const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&limit=1&polygon_geojson=1&countrycodes=br&q=${encodeURIComponent(`${cityObj.municipio}, ${cityObj.uf}, Brasil`)}`;
+        const nomRes = await fetch(nomUrl, { headers: { Accept: "application/json" } });
+        if (nomRes.ok) {
+          const nomRows = await nomRes.json();
+          const poly = nomRows?.[0]?.geojson;
+          if (poly && (poly.type === "Polygon" || poly.type === "MultiPolygon")) {
+            parsed.contour = poly;
+          }
+          if (!cityObj.center && nomRows?.[0]?.lat && nomRows?.[0]?.lon) {
+            cityObj.center = { lat: Number(nomRows[0].lat), lng: Number(nomRows[0].lon) };
+          }
+        }
+      } catch {
+        // fallback silencioso
+      }
+    }
+
+    if (parsed.cells.length > 0 || parsed.contour) {
+      if (parsed.cells.length > 0) state.cityBairrosOsmCache[code] = parsed.cells;
       if (parsed.contour) state.cityContourCache[code] = parsed.contour;
       writeGeoIdb(idbKey, parsed);
       renderizarMapaCalorAutomatico();
@@ -1136,10 +1170,38 @@ function configurarCamadasMapaEleitoral() {
 
 function getTargetCitiesForMap() {
   const cities = state.cidadesAtendidas || [];
-  if (state.selectedMunicipio === "TODOS") {
-    return cities.slice(0, 8);
+  const merged = [];
+  const seen = new Set();
+
+  for (const c of cities) {
+    if (!c?.munKey || seen.has(c.munKey)) continue;
+    seen.add(c.munKey);
+    merged.push(c);
   }
-  const hit = cities.find((c) => c.munKey === state.selectedMunicipio);
+  for (const a of state.areasAtendimento || []) {
+    if (a.ativo === false) continue;
+    const slug = normalizarSlugBairro(a.municipio);
+    const uf = String(a.uf || "").trim().toUpperCase();
+    if (!slug) continue;
+    const munKey = `${slug}|${uf}`;
+    if (seen.has(munKey)) continue;
+    seen.add(munKey);
+    merged.push({
+      munKey,
+      munSlug: slug,
+      municipio: a.municipio,
+      uf,
+      cnpjCount: 0,
+      bairrosCount: 0,
+      totalScore: 0,
+      center: null,
+    });
+  }
+
+  if (state.selectedMunicipio === "TODOS") {
+    return merged.slice(0, 12);
+  }
+  const hit = merged.find((c) => c.munKey === state.selectedMunicipio);
   if (hit) return [hit];
 
   const [slug, uf] = state.selectedMunicipio.split("|");
@@ -1160,7 +1222,7 @@ function getTargetCitiesForMap() {
       },
     ];
   }
-  return cities.slice(0, 1);
+  return merged.slice(0, 1);
 }
 
 function focarBairrosNoMapa(features, fallbackCenter = null) {
@@ -1800,6 +1862,7 @@ function renderizarTudo() {
   renderizarPillsMunicipios();
   renderizarTabelaRecorrencia();
   renderizarModalAreas();
+  renderizarViewRotas();
 }
 
 function renderizarKpis() {
@@ -2242,6 +2305,215 @@ function renderizarModalAreas() {
 }
 
 /* ============================================================================
+ * MENU ROTAS (BUSCA IBGE BRASIL + CIDADES DE ATENDIMENTO)
+ * ========================================================================== */
+
+const IBGE_MUNICIPIOS_CACHE_KEY = "yase_ibge_municipios_v1";
+
+async function carregarMunicipiosIbgeRotas() {
+  if (state.ibgeMunicipios.length > 0 || state.ibgeCarregando) {
+    renderizarListaIbgeRotas();
+    return;
+  }
+
+  const cached = loadJsonCache(IBGE_MUNICIPIOS_CACHE_KEY);
+  if (Array.isArray(cached?.rows) && cached.rows.length > 5000) {
+    state.ibgeMunicipios = cached.rows;
+    renderizarListaIbgeRotas();
+    return;
+  }
+
+  state.ibgeCarregando = true;
+  state.ibgeErro = "";
+  renderizarListaIbgeRotas();
+
+  try {
+    const res = await fetch("https://servicodados.ibge.gov.br/api/v1/localidades/municipios?orderBy=nome");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const raw = await res.json();
+    const parsed = parseIbgeMunicipiosResponse(raw);
+    state.ibgeMunicipios = parsed;
+    saveJsonCache(IBGE_MUNICIPIOS_CACHE_KEY, { rows: parsed, ts: Date.now() });
+  } catch (err) {
+    console.warn("Falha ao carregar lista IBGE:", err);
+    state.ibgeErro = "Não foi possível carregar a lista do IBGE agora.";
+  } finally {
+    state.ibgeCarregando = false;
+    renderizarListaIbgeRotas();
+  }
+}
+
+function getChavesRotasConfiguradas() {
+  const keys = new Set();
+  for (const a of state.areasAtendimento || []) {
+    const slug = normalizarSlugBairro(a.municipio);
+    const uf = String(a.uf || "").trim().toUpperCase();
+    if (slug) keys.add(`${slug}|${uf}`);
+  }
+  return keys;
+}
+
+function renderizarListaIbgeRotas() {
+  const container = document.getElementById("listaCidadesBrasilRotas");
+  const contador = document.getElementById("contadorCidadesIbge");
+  if (!container) return;
+
+  if (state.ibgeCarregando) {
+    if (contador) contador.textContent = "Carregando IBGE...";
+    container.innerHTML = '<p class="text-xs text-slate-400 text-center py-8">Carregando municípios do Brasil (IBGE)...</p>';
+    return;
+  }
+
+  if (state.ibgeErro && !state.ibgeMunicipios.length) {
+    if (contador) contador.textContent = "Indisponível";
+    container.innerHTML = `<p class="text-xs text-rose-300 text-center py-8">${esc(state.ibgeErro)}</p>`;
+    return;
+  }
+
+  const ufFiltro = String(document.getElementById("selectFiltroUfRotas")?.value || "").trim().toUpperCase();
+  const busca = normalizarTextoBasico(document.getElementById("inputBuscaCidadeBrasil")?.value || "");
+  const chavesAtivas = getChavesRotasConfiguradas();
+
+  const filtrados = state.ibgeMunicipios.filter((m) => {
+    if (ufFiltro && m.uf !== ufFiltro) return false;
+    if (busca && !m.searchKey.includes(busca)) return false;
+    return true;
+  });
+
+  if (contador) {
+    contador.textContent = `${filtrados.length.toLocaleString("pt-BR")} cidade(s)`;
+  }
+
+  const exibir = filtrados.slice(0, 60);
+  if (!exibir.length) {
+    container.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">Nenhuma cidade encontrada com este filtro.</p>';
+    return;
+  }
+
+  container.innerHTML = exibir
+    .map((m) => {
+      const key = `${normalizarSlugBairro(m.municipio)}|${m.uf}`;
+      const jaAdicionada = chavesAtivas.has(key);
+      return `
+        <div class="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-950/60 px-4 py-2.5 text-xs">
+          <div class="min-w-0">
+            <p class="font-bold text-white truncate">${esc(m.municipio)} <span class="text-amber-300">/ ${esc(m.uf)}</span></p>
+            <p class="text-[10px] text-slate-500">IBGE: ${esc(m.codigo_ibge)}</p>
+          </div>
+          ${
+            jaAdicionada
+              ? `<span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-black text-[10px] uppercase shrink-0"><i class="fa-solid fa-check mr-1"></i>Na Rota</span>`
+              : `<button type="button" data-add-rota-municipio="${esc(m.municipio)}" data-add-rota-uf="${esc(m.uf)}" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] uppercase shrink-0 transition-all"><i class="fa-solid fa-plus mr-1"></i>Atender</button>`
+          }
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderizarViewRotas() {
+  const fiscalEl = document.getElementById("rotasSedeFiscalTexto");
+  if (fiscalEl) {
+    fiscalEl.textContent = state.fiscal?.cidade
+      ? `${state.fiscal.cidade} / ${state.fiscal.uf || "-"}`
+      : "Configure cidade e UF em Minha Empresa";
+  }
+
+  const contador = document.getElementById("contadorRotasAtivas");
+  const ativasCount = (state.areasAtendimento || []).filter((a) => a.ativo !== false).length;
+  if (contador) {
+    contador.textContent = `${ativasCount} ${ativasCount === 1 ? "cidade ativa" : "cidades ativas"}`;
+  }
+
+  renderizarListaIbgeRotas();
+
+  const lista = document.getElementById("listaRotasConfiguradas");
+  if (!lista) return;
+
+  if (!state.areasAtendimento.length) {
+    lista.innerHTML = '<p class="text-xs text-slate-500 py-8 text-center">Escolha cidades do Brasil ao lado para adicionar à sua rota de atendimento.</p>';
+    return;
+  }
+
+  lista.innerHTML = state.areasAtendimento
+    .map((a) => {
+      const slug = normalizarSlugBairro(a.municipio);
+      const uf = String(a.uf || "").trim().toUpperCase();
+      const key = `${slug}|${uf}`;
+      const cityStats = (state.cidadesAtendidas || []).find((c) => c.munKey === key);
+      const cnpjs = Number(cityStats?.cnpjCount || 0);
+      const ativo = a.ativo !== false;
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-slate-950/60 px-4 py-3 text-xs">
+          <div class="min-w-0">
+            <p class="font-bold text-white">${esc(a.municipio)} / <span class="text-amber-300">${esc(uf)}</span></p>
+            <p class="text-[11px] ${cnpjs > 0 ? "text-emerald-300 font-semibold" : "text-slate-400"}">
+              ${cnpjs > 0 ? `${cnpjs} CNPJ(s) com venda — Contornada e pintada no mapa` : "Sem vendas ainda — Contornada no mapa"}
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              data-ver-rota-key="${esc(key)}"
+              class="rounded-lg border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1.5 text-[10px] font-black uppercase text-sky-200 transition-all"
+              title="Focar esta cidade no mapa"
+            >
+              <i class="fa-solid fa-map-location-dot mr-1"></i>Ver no Mapa
+            </button>
+            <button
+              type="button"
+              data-toggle-area-id="${esc(a.id)}"
+              class="rounded-lg border px-2.5 py-1.5 text-[10px] font-black uppercase ${
+                ativo
+                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                  : "border-slate-600 bg-slate-800 text-slate-400"
+              }"
+            >
+              ${ativo ? "Ativa" : "Inativa"}
+            </button>
+            <button
+              type="button"
+              data-delete-area-id="${esc(a.id)}"
+              class="rounded-lg border border-rose-500/25 px-2.5 py-1.5 text-rose-400 hover:bg-rose-500/15"
+              title="Remover cidade da rota"
+            >
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function adicionarCidadeRota(municipio, uf) {
+  const mun = String(municipio || "").trim();
+  const u = String(uf || "").trim().toUpperCase();
+  const slug = normalizarSlugBairro(mun);
+  if (!slug || !/^[A-Z]{2}$/.test(u)) return;
+
+  if (getChavesRotasConfiguradas().has(`${slug}|${u}`)) {
+    mostrarToast(`${mun}/${u} já está na sua rota.`, "info");
+    return;
+  }
+
+  try {
+    const { error } = await state.sb.from("areas_atendimento").insert([
+      { empresa_id: state.empresaId, uf: u, municipio: mun, bairros_foco: [], ativo: true },
+    ]);
+    if (error) throw error;
+
+    state.realtimeChannel?.send({ type: "broadcast", event: "area_atualizada", payload: { uf: u, municipio: mun } });
+    await carregarResumoCobertura({ skipAutoCnpjSync: true });
+    carregarBairrosOsmCidade({ munKey: `${slug}|${u}`, municipio: mun, uf: u, center: null }, [], []);
+    mostrarToast(`${mun}/${u} adicionada à rota!`);
+  } catch (err) {
+    mostrarToast(err?.message || "Erro ao adicionar cidade à rota.", "erro");
+  }
+}
+
+/* ============================================================================
  * ATUALIZAÇÃO INCREMENTAL EM TEMPO REAL
  * ========================================================================== */
 
@@ -2530,6 +2802,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("filtroBuscaBairro")?.addEventListener("input", () => renderizarMapaCalorAutomatico());
+  document.getElementById("selectFiltroUfRotas")?.addEventListener("change", () => renderizarListaIbgeRotas());
+  document.getElementById("inputBuscaCidadeBrasil")?.addEventListener("input", () => renderizarListaIbgeRotas());
+  document.getElementById("btnVerTodasRotasMapa")?.addEventListener("click", () => {
+    state.selectedMunicipio = "TODOS";
+    switchCoberturaTab("mapa");
+    renderizarMapaCalorAutomatico({ fit: true });
+  });
   document.getElementById("selectRecorrenciaMes")?.addEventListener("change", () =>
     carregarResumoCobertura({ skipAutoCnpjSync: true }),
   );
@@ -2546,6 +2825,30 @@ window.addEventListener("DOMContentLoaded", async () => {
       state.selectedMunicipio = munBtn.getAttribute("data-mun-filter") || "TODOS";
       renderizarPillsMunicipios();
       renderizarMapaCalorAutomatico({ fit: true });
+      return;
+    }
+
+    const addRotaBtn = e.target.closest("[data-add-rota-municipio]");
+    if (addRotaBtn) {
+      addRotaBtn.disabled = true;
+      const mun = addRotaBtn.getAttribute("data-add-rota-municipio");
+      const uf = addRotaBtn.getAttribute("data-add-rota-uf");
+      await adicionarCidadeRota(mun, uf);
+      return;
+    }
+
+    const verRotaBtn = e.target.closest("[data-ver-rota-key]");
+    if (verRotaBtn) {
+      const key = verRotaBtn.getAttribute("data-ver-rota-key") || "TODOS";
+      state.selectedMunicipio = key;
+      switchCoberturaTab("mapa");
+      renderizarMapaCalorAutomatico({ fit: true });
+      const target = getTargetCitiesForMap()[0];
+      if (target && !state.cityContourCache[target.munKey]) {
+        carregarBairrosOsmCidade(target, [], []).then(() => {
+          renderizarMapaCalorAutomatico({ fit: true });
+        });
+      }
       return;
     }
 

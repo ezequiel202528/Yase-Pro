@@ -2,7 +2,6 @@ import {
   aggregateCnpjsForRotaAtiva,
   buildAttendedBairroNodesFromRecords,
   buildGreenLegendModel,
-  buildLanduseClippedBairrosFromOsm,
   buildUrbanBairroCellsFromOsmNodes,
   detectTopServedCitiesFromRecords,
   formatCnpjDigits,
@@ -318,14 +317,10 @@ function parseOverpassBairrosJson(json, fallbackNodes = []) {
   const elements = Array.isArray(json?.elements) ? json.elements : [];
   const byNameMap = new Map();
   const osmNodes = [];
-  const landusePolys = [];
 
   for (const el of elements) {
     const tags = el?.tags || {};
-    const isLanduseBlock =
-      Boolean(tags.landuse) || tags.amenity === "university" || tags.amenity === "college";
-
-    if (el.type === "node" && !isLanduseBlock) {
+    if (el.type === "node") {
       const name = String(tags.name || "").trim();
       const slug = normalizarSlugBairro(name);
       if (name && slug && Number.isFinite(Number(el.lat)) && Number.isFinite(Number(el.lon))) {
@@ -358,11 +353,6 @@ function parseOverpassBairrosJson(json, fallbackNodes = []) {
     if (!bbox) continue;
     if (bbox.maxX - bbox.minX > 0.32 || bbox.maxY - bbox.minY > 0.32) continue;
 
-    if (isLanduseBlock) {
-      landusePolys.push(geometry);
-      continue;
-    }
-
     const name = String(tags.name || "").trim();
     const slug = normalizarSlugBairro(name);
     if (!name || !slug) continue;
@@ -373,9 +363,15 @@ function parseOverpassBairrosJson(json, fallbackNodes = []) {
     }
   }
 
-  // Prioridade 1: Recorta a malha exata de blocos urbanos (landuse residencial/comercial/industrial)
-  // pelos bairros reais atendidos, garantindo que a pintura contorne apenas a cidade (zero transbordo rural).
-  const sitesBase = [...(fallbackNodes || [])];
+  // Prioridade 1: Limites administrativos oficiais completos de bairro (quando a cidade possui >= 4 polígonos)
+  const officialPolys = Array.from(byNameMap.values());
+  if (officialPolys.length >= 4) {
+    return officialPolys;
+  }
+
+  // Prioridade 2: Mantém TODOS os bairros atendidos do banco enriquecidos com os pontos oficiais do OSM
+  // (nunca substitui a cidade por blocos esparsos de landuse)
+  const sitesBase = (fallbackNodes || []).map((n) => ({ ...n }));
   const seenFallback = new Set(sitesBase.map((s) => normalizarSlugBairro(s.name)));
   for (const s of sitesBase) {
     const matchOsm = osmNodes.find((o) => o.slug === normalizarSlugBairro(s.name));
@@ -384,32 +380,15 @@ function parseOverpassBairrosJson(json, fallbackNodes = []) {
       s.lng = matchOsm.lng;
     }
   }
-  if (sitesBase.length < 3) {
-    for (const o of osmNodes) {
-      if (!seenFallback.has(o.slug)) {
-        seenFallback.add(o.slug);
-        sitesBase.push(o);
-      }
+  for (const o of osmNodes) {
+    if (!seenFallback.has(o.slug)) {
+      seenFallback.add(o.slug);
+      sitesBase.push(o);
     }
   }
 
-  if (sitesBase.length >= 2 && landusePolys.length >= 3) {
-    const clippedUrban = buildLanduseClippedBairrosFromOsm({ landusePolys, sites: sitesBase });
-    if (clippedUrban.length >= Math.max(2, Math.floor(sitesBase.length * 0.6))) {
-      return clippedUrban;
-    }
-  }
-
-  // Prioridade 2: Limites administrativos oficiais de bairro caso disponíveis
-  const officialPolys = Array.from(byNameMap.values());
-  if (officialPolys.length >= 3) {
-    return officialPolys;
-  }
-
-  // Prioridade 3: Tesselação pelos pontos oficiais de bairro do OSM + pontos atendidos
-  const combinedNodes = [...sitesBase, ...osmNodes];
-  if (combinedNodes.length >= 2) {
-    const urbanCells = buildUrbanBairroCellsFromOsmNodes(combinedNodes);
+  if (sitesBase.length >= 2) {
+    const urbanCells = buildUrbanBairroCellsFromOsmNodes(sitesBase);
     if (urbanCells.length >= 2) {
       return urbanCells;
     }
@@ -451,7 +430,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v5_${code}`;
+    const idbKey = `bairros_osm_v6_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (Array.isArray(cached) && cached.length > 0) {
       state.cityBairrosOsmCache[code] = cached;
@@ -495,7 +474,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:22];(way["landuse"~"residential|commercial|industrial|retail|institutional|education"](${south},${west},${north},${east});relation["landuse"~"residential|commercial|industrial|retail|institutional"](${south},${west},${north},${east});way["amenity"~"university|college|hospital"](${south},${west},${north},${east});node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+    const overpassQuery = `[out:json][timeout:20];(relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -712,16 +691,16 @@ async function carregarEstiloMapaVetorialOuFallback() {
                 ...layer,
                 paint: {
                   ...(layer.paint || {}),
-                  "line-color": isTrunkOrMotorway || isPrimary ? "#d97757" : "#cbd5e1",
+                  "line-color": isTrunkOrMotorway ? "#e08e79" : "#cbd5e1",
                 },
               };
             }
             const naturalRoadColor = isTrunkOrMotorway
               ? "#f2998e"
               : isPrimary
-                ? "#fbd6a8"
+                ? "#fef3c7"
                 : isSecondaryOrTertiary
-                  ? "#fef9ec"
+                  ? "#fafaf9"
                   : "#ffffff";
             return {
               ...layer,

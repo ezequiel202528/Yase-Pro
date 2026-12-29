@@ -443,7 +443,7 @@ function clipRingLinearHalfPlane(ring, a, b, c) {
 
 function buildUrbanEnvelopeFromNodes(nodes) {
   if (!Array.isArray(nodes) || !nodes.length) return null;
-  const rKm = nodes.length <= 3 ? 1.4 : nodes.length <= 7 ? 0.85 : 0.62;
+  const rKm = nodes.length <= 3 ? 1.2 : nodes.length <= 7 ? 0.72 : 0.48;
   const cloud = [];
   for (const s of nodes) {
     const latDeg = rKm / 111.32;
@@ -464,7 +464,7 @@ function buildVoronoiCellFromSites(envelopeGeom, site, allSites) {
   if (!ring || ring.length < 4) return null;
 
   // Limita o alcance radial de cada bairro periférico para não vazar sobre áreas rurais/pastagens
-  const maxKm = allSites.length >= 12 ? 1.95 : 2.6;
+  const maxKm = allSites.length >= 12 ? 1.65 : 2.3;
   const latDeg = maxKm / 111.32;
   const cosLat = Math.max(0.25, Math.cos((site.lat * Math.PI) / 180));
   const lngDeg = maxKm / (111.32 * cosLat);

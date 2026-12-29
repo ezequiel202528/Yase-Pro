@@ -181,16 +181,6 @@
 
             <button
               type="button"
-              id="btnAsideRotas"
-              data-cobertura-tab="rotas"
-              class="nav-link-item"
-            >
-              <i class="fa-solid fa-route w-4 text-center"></i>
-              <span>Rotas</span>
-            </button>
-
-            <button
-              type="button"
               id="btnAsideRecorrenciaAnual"
               data-cobertura-tab="recorrencia"
               class="nav-link-item"
@@ -463,106 +453,7 @@
         </section>
       </div>
 
-      <!-- VIEW 2 (MENU ROTAS NO ASIDE): ESCOLHER CIDADES DO BRASIL PARA CONTORNAR E PINTAR -->
-      <div id="viewRotasCobertura" class="hidden flex-1 min-h-0 overflow-y-auto custom-scroll space-y-5 pr-1">
-        <header class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div class="flex items-center gap-4">
-            <button
-              type="button"
-              onclick="alternarAside(true)"
-              class="lg:hidden w-11 h-11 bg-slate-900/90 hover:bg-slate-800 border border-white/10 rounded-2xl flex items-center justify-center text-amber-400 shrink-0"
-            >
-              <i class="fa-solid fa-bars"></i>
-            </button>
-            <div>
-              <h1 class="text-2xl md:text-3xl font-black tracking-tight text-white">
-                Rotas de Atendimento — Brasil
-              </h1>
-              <p class="text-xs text-slate-400 mt-1">
-                Escolha quaisquer municípios do Brasil que a empresa vai atender. As cidades selecionadas são contornadas no mapa e pintadas automaticamente quando tiverem vendas.
-              </p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2.5">
-            <button
-              type="button"
-              id="btnVerTodasRotasMapa"
-              class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wide shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2"
-            >
-              <i class="fa-solid fa-map-location-dot"></i>
-              Ver Rotas no Mapa
-            </button>
-          </div>
-        </header>
-
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
-          <!-- Buscador IBGE (Todas as Cidades do Brasil) -->
-          <section class="xl:col-span-6 glass-card rounded-3xl p-5 flex flex-col space-y-4">
-            <div class="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <p class="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">Base Oficial IBGE</p>
-                <h2 class="text-base font-black text-white">Escolher Cidades do Brasil</h2>
-              </div>
-              <span id="contadorCidadesIbge" class="text-[11px] font-bold text-slate-400">Carregando IBGE...</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-              <div class="sm:col-span-4">
-                <select id="selectFiltroUfRotas" class="login-input w-full rounded-xl px-3 py-2.5 text-xs font-bold">
-                  <option value="">Todos os Estados (UF)</option>
-                  <option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option>
-                  <option value="AM">AM</option><option value="BA">BA</option><option value="CE">CE</option>
-                  <option value="DF">DF</option><option value="ES">ES</option><option value="GO">GO</option>
-                  <option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option>
-                  <option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option>
-                  <option value="PR">PR</option><option value="PE">PE</option><option value="PI">PI</option>
-                  <option value="RJ">RJ</option><option value="RN">RN</option><option value="RS">RS</option>
-                  <option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option>
-                  <option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option>
-                </select>
-              </div>
-              <div class="sm:col-span-8">
-                <input
-                  id="inputBuscaCidadeBrasil"
-                  type="search"
-                  placeholder="Digite o nome da cidade (ex.: Toledo, Maringá, Curitiba)..."
-                  class="login-input w-full rounded-xl px-3.5 py-2.5 text-xs"
-                />
-              </div>
-            </div>
-
-            <div id="listaCidadesBrasilRotas" class="max-h-[55vh] overflow-y-auto custom-scroll space-y-2 pr-1">
-              <p class="text-xs text-slate-400 text-center py-8">Carregando municípios do Brasil (IBGE)...</p>
-            </div>
-          </section>
-
-          <!-- Cidades Escolhidas para Atendimento -->
-          <section class="xl:col-span-6 glass-card rounded-3xl p-5 flex flex-col space-y-4">
-            <div class="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <p class="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">Território da Empresa</p>
-                <h2 class="text-base font-black text-white">Cidades que Vamos Atender</h2>
-              </div>
-              <span id="contadorRotasAtivas" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-black text-xs">0 cidades</span>
-            </div>
-
-            <div class="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-slate-200 flex items-center justify-between gap-3">
-              <div>
-                <span class="text-[10px] font-black uppercase text-amber-400 block">Sede Fiscal (Base)</span>
-                <strong id="rotasSedeFiscalTexto" class="text-sm text-white">—</strong>
-              </div>
-              <span class="px-2.5 py-1 rounded-lg bg-amber-400/20 text-amber-300 font-black text-[10px]">SEDE</span>
-            </div>
-
-            <div id="listaRotasConfiguradas" class="max-h-[55vh] overflow-y-auto custom-scroll space-y-2 pr-1">
-              <p class="text-xs text-slate-400 text-center py-8">Nenhuma cidade adicionada à rota ainda.</p>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <!-- VIEW 3 (MENU SEPARADO NO ASIDE): ALERTA DE RECORRÊNCIA ANUAL — EXTINTORES DO MÊS -->
+      <!-- VIEW 2 (MENU SEPARADO NO ASIDE): ALERTA DE RECORRÊNCIA ANUAL — EXTINTORES DO MÊS -->
       <div id="viewRecorrenciaAnual" class="hidden flex-1 min-h-0 overflow-y-auto custom-scroll space-y-5 pr-1">
         <header class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div class="flex items-center gap-4">

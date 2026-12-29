@@ -569,7 +569,8 @@ export function buildConcaveUrbanContourFromPoints(points) {
   const span = Math.max(maxLng - minLng, maxLat - minLat);
   if (span < 0.005) return null;
 
-  const cellDeg = Math.max(0.0034, Math.min(0.0062, span / 26));
+  const targetDiv = pts.length >= 450 ? 36 : 26;
+  const cellDeg = Math.max(0.0026, Math.min(0.0056, span / targetDiv));
   const pad = 2;
   const cols = Math.ceil((maxLng - minLng) / cellDeg) + 1 + pad * 2;
   const rows = Math.ceil((maxLat - minLat) / cellDeg) + 1 + pad * 2;
@@ -586,8 +587,8 @@ export function buildConcaveUrbanContourFromPoints(points) {
     }
   }
 
-  // Quando há malha viária densa, remove células isoladas de baixa densidade (ruas/chacaras rurais fora da cidade)
-  if (pts.length >= 80) {
+  // Quando há malha viária/landuse muito densa (Overpass), limpa células rurais solitárias
+  if (pts.length >= 1800) {
     const toClear = [];
     for (let r = 1; r < rows - 1; r += 1) {
       for (let c = 1; c < cols - 1; c += 1) {
@@ -605,8 +606,9 @@ export function buildConcaveUrbanContourFromPoints(points) {
     for (const [r, c] of toClear) grid[r][c] = 0;
   }
 
-  // Fecha pequenas lacunas internas (avenidas, praças, vias expressas ou parques entre bairros)
-  for (let pass = 0; pass < 3; pass += 1) {
+  // Fecha pequenas lacunas internas (avenidas/praças/lagos) preservando o desenho real do perímetro urbano
+  const closingPasses = pts.length >= 1200 ? 2 : 3;
+  for (let pass = 0; pass < closingPasses; pass += 1) {
     const addList = [];
     for (let r = 1; r < rows - 1; r += 1) {
       for (let c = 1; c < cols - 1; c += 1) {
@@ -659,7 +661,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
   if (!components.length) return null;
 
   components.sort((a, b) => b.comp.length - a.comp.length);
-  let kept = components.filter((item) => item.comp.length >= 2 || item.hitsSum >= 2);
+  let kept = pts.length >= 1800 ? components.filter((item) => item.comp.length >= 2 || item.hitsSum >= 2) : components;
   if (!kept.length) kept = [components[0]];
 
   // Unifica somente os núcleos urbanos próximos da mancha principal (sem esticar para vilas/fazendas distantes)
@@ -688,8 +690,8 @@ export function buildConcaveUrbanContourFromPoints(points) {
         }
       }
     }
-    if (bestDist > 4) continue;
-    if (pts.length >= 80 && subComp.length < 3 && subHits < 4) continue;
+    if (bestDist * cellDeg > 0.020) continue;
+    if (pts.length >= 1800 && subComp.length < 3 && subHits < 4) continue;
     for (const [r, c] of subComp) {
       compGrid[r][c] = 1;
       unifiedCells.push([r, c]);
@@ -803,7 +805,57 @@ export function buildConcaveUrbanContourFromPoints(points) {
 }
 
 /**
- * Gera um perímetro urbano compacto quando o polígono administrativo rural excede a mancha urbana.
+ * Amostra pontos da borda e do interior de um anel fechado (ex.: polígono oficial de bairro/landuse do OSM)
+ * para compor o contorno do perímetro urbano fiel aos limites reais da cidade.
+ */
+export function sampleUrbanPointsFromRing(ring, stepDeg = 0.0022) {
+  if (!Array.isArray(ring) || ring.length < 4) return [];
+  const pts = [];
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    const a = ring[i];
+    const b = ring[i + 1];
+    if (!Array.isArray(a) || !Array.isArray(b)) continue;
+    const ax = Number(a[0]);
+    const ay = Number(a[1]);
+    const bx = Number(b[0]);
+    const by = Number(b[1]);
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by)) continue;
+    if (ax < minX) minX = ax;
+    if (ax > maxX) maxX = ax;
+    if (ay < minY) minY = ay;
+    if (ay > maxY) maxY = ay;
+
+    pts.push({ lat: ay, lng: ax });
+    const dist = Math.hypot(bx - ax, by - ay);
+    if (dist > stepDeg) {
+      const steps = Math.min(25, Math.ceil(dist / stepDeg));
+      for (let s = 1; s < steps; s += 1) {
+        const t = s / steps;
+        pts.push({ lat: ay + (by - ay) * t, lng: ax + (bx - ax) * t });
+      }
+    }
+  }
+
+  if (Number.isFinite(minX) && maxX - minX > stepDeg * 0.8 && maxY - minY > stepDeg * 0.8) {
+    const scanStep = Math.max(stepDeg, Math.max(maxX - minX, maxY - minY) / 14);
+    for (let lat = minY + scanStep * 0.5; lat < maxY; lat += scanStep) {
+      for (let lng = minX + scanStep * 0.5; lng < maxX; lng += scanStep) {
+        if (pointInRing(lng, lat, ring)) {
+          pts.push({ lat, lng });
+        }
+      }
+    }
+  }
+  return pts;
+}
+
+/**
+ * Gera um perímetro urbano compacto quando não há resposta do Overpass/OSM.
  */
 export function buildUrbanFallbackPolygon(centerLat, centerLng, radiusDeg = 0.040) {
   const lat = Number(centerLat);

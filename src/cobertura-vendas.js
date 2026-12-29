@@ -15,6 +15,7 @@ import {
   parseIbgeMunicipiosResponse,
   pointInGeometry,
   recordMatchesRotaAtiva,
+  sampleUrbanPointsFromRing,
   sanitizeCnpjDigits,
 } from "./cobertura-rota-ativa.js";
 
@@ -357,10 +358,12 @@ function stitchOverpassWays(wayGeoms) {
 function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = [], anchorCenter = null) {
   const elements = Array.isArray(json?.elements) ? json.elements : [];
   const osmNodes = [];
+  const osmPolygons = [];
+  const seenPolySlugs = new Set();
   const streetPoints = [];
   const inUrbanRadius = (lat, lng) => {
     if (!anchorCenter) return true;
-    return Math.hypot(Number(lng) - anchorCenter.lng, Number(lat) - anchorCenter.lat) <= 0.11;
+    return Math.hypot(Number(lng) - anchorCenter.lng, Number(lat) - anchorCenter.lat) <= 0.105;
   };
 
   for (const el of elements) {
@@ -372,6 +375,75 @@ function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = [], an
       const lng = Number(el.lon);
       if (name && slug && Number.isFinite(lat) && Number.isFinite(lng) && inUrbanRadius(lat, lng)) {
         osmNodes.push({ name, slug, lat, lng });
+      }
+      continue;
+    }
+
+    // Polígonos oficiais de bairros (admin_level=9/10 ou place=suburb|neighbourhood|quarter)
+    const ehBairroPoly =
+      (tags.boundary === "administrative" && (tags.admin_level === "9" || tags.admin_level === "10")) ||
+      /^(suburb|neighbourhood|quarter)$/i.test(String(tags.place || ""));
+    if (ehBairroPoly && (el.type === "way" || el.type === "relation")) {
+      const name = String(tags.name || "").trim();
+      const slug = normalizarSlugBairro(name);
+      const rawGeoms =
+        el.type === "way" && Array.isArray(el.geometry)
+          ? [el.geometry]
+          : el.type === "relation" && Array.isArray(el.members)
+            ? el.members
+                .filter((m) => m?.type === "way" && m.role !== "inner" && Array.isArray(m.geometry))
+                .map((m) => m.geometry)
+            : [];
+      const rings = stitchOverpassWays(rawGeoms);
+      if (rings.length && name && slug && !seenPolySlugs.has(slug)) {
+        const geometry =
+          rings.length === 1
+            ? { type: "Polygon", coordinates: [rings[0]] }
+            : { type: "MultiPolygon", coordinates: rings.map((r) => [r]) };
+        const bbox = getGeometryBbox(geometry);
+        if (
+          bbox &&
+          bbox.maxX - bbox.minX <= 0.11 &&
+          bbox.maxY - bbox.minY <= 0.11 &&
+          inUrbanRadius(bbox.cy, bbox.cx)
+        ) {
+          seenPolySlugs.add(slug);
+          osmPolygons.push({
+            name,
+            slug,
+            geometry,
+            bbox,
+            sourceType: "osm_admin_polygon",
+          });
+          osmNodes.push({ name, slug, lat: bbox.cy, lng: bbox.cx });
+          for (const r of rings) {
+            streetPoints.push(...sampleUrbanPointsFromRing(r, 0.0022));
+          }
+          continue;
+        }
+      }
+    }
+
+    // Zonas urbanas consolidadas (residencial, comercial, industrial, aeroporto)
+    const ehLanduseUrbano =
+      /^(residential|commercial|industrial|retail|institutional|education)$/i.test(String(tags.landuse || "")) ||
+      tags.aeroway === "aerodrome";
+    if (ehLanduseUrbano && el.type === "way") {
+      if (Array.isArray(el.geometry) && el.geometry.length >= 3) {
+        const ring = el.geometry.map((pt) => [Number(pt.lon), Number(pt.lat)]);
+        const first = ring[0];
+        const last = ring[ring.length - 1];
+        if (first && last && (first[0] !== last[0] || first[1] !== last[1])) ring.push([first[0], first[1]]);
+        const bb = getGeometryBbox({ type: "Polygon", coordinates: [ring] });
+        if (bb && bb.maxX - bb.minX <= 0.08 && bb.maxY - bb.minY <= 0.08 && inUrbanRadius(bb.cy, bb.cx)) {
+          streetPoints.push(...sampleUrbanPointsFromRing(ring, 0.0022));
+        }
+      } else if (el.center) {
+        const lat = Number(el.center.lat);
+        const lng = Number(el.center.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && inUrbanRadius(lat, lng)) {
+          streetPoints.push({ lat, lng });
+        }
       }
       continue;
     }
@@ -397,12 +469,16 @@ function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = [], an
     .filter((n) => inUrbanRadius(n.lat, n.lng))
     .map((n) => ({ ...n }));
 
-  // O contorno urbano nasce apenas da malha de ruas residenciais + pontos reais dentro da cidade
+  // O perímetro urbano nasce da união dos bairros oficiais, landuse urbano e vias residenciais
   const contour = buildConcaveUrbanContourFromPoints([
     ...streetPoints,
     ...clientPts,
     ...sitesBase,
   ]);
+
+  if (osmPolygons.length >= 4) {
+    return { cells: osmPolygons, contour };
+  }
 
   const seenFallback = new Set(sitesBase.map((s) => normalizarSlugBairro(s.name)));
   for (const s of sitesBase) {
@@ -460,7 +536,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v11_${code}`;
+    const idbKey = `bairros_osm_v12_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -484,7 +560,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
     }
 
     const urbanNodes = (attendedNodes || []).filter(
-      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.11,
+      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.105,
     );
 
     let minLat = Infinity;
@@ -498,51 +574,72 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       if (n.lng > maxLng) maxLng = n.lng;
     }
 
-    if (!Number.isFinite(minLat) && anchorCenter) {
-      minLat = anchorCenter.lat - 0.055;
-      maxLat = anchorCenter.lat + 0.055;
-      minLng = anchorCenter.lng - 0.055;
-      maxLng = anchorCenter.lng + 0.055;
+    if (anchorCenter) {
+      minLat = Math.min(minLat, anchorCenter.lat - 0.068);
+      maxLat = Math.max(maxLat, anchorCenter.lat + 0.068);
+      minLng = Math.min(minLng, anchorCenter.lng - 0.078);
+      maxLng = Math.max(maxLng, anchorCenter.lng + 0.078);
     }
     if (!Number.isFinite(minLat)) {
       state.cityBairrosOsmDone[code] = true;
       return [];
     }
 
-    const pad = 0.015;
+    const pad = 0.012;
     const south = (minLat - pad).toFixed(5);
     const north = (maxLat + pad).toFixed(5);
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
-
-    // Busca estritamente ruas residenciais (não rodovias rurais/estaduais) e bairros urbanos oficiais
-    const overpassQuery = `[out:json][timeout:20];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street"](${south},${west},${north},${east}););out center;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
       "https://overpass.kumi.systems/api/interpreter",
     ];
 
-    let parsed = { cells: [], contour: null };
-    for (const ep of endpoints) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 8000);
-      try {
-        const res = await fetch(ep, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-          body: `data=${encodeURIComponent(overpassQuery)}`,
-          signal: ctrl.signal,
-        });
-        clearTimeout(timer);
-        if (!res.ok) continue;
-        const json = await res.json();
-        if (json?.remark && /timed out|error/i.test(String(json.remark))) continue;
-        parsed = parseOverpassBairrosJson(json, urbanNodes, cityRecords, anchorCenter);
-        if (Array.isArray(parsed.cells) && parsed.cells.length > 0) break;
-      } catch {
-        clearTimeout(timer);
-        // tenta próximo espelho
+    const execOverpass = async (queryStr, timeoutMs = 15000) => {
+      for (const ep of endpoints) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: `data=${encodeURIComponent(queryStr)}`,
+            signal: ctrl.signal,
+          });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const json = await res.json();
+          if (json?.remark && /timed out|error/i.test(String(json.remark))) continue;
+          if (Array.isArray(json?.elements) && json.elements.length > 0) {
+            return json.elements;
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+      }
+      return [];
+    };
+
+    // Etapa 1: limites oficiais de bairros (admin_level=9/10 e place=suburb/neighbourhood) com geometria real
+    const queryPoligonosBairros = `[out:json][timeout:14];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});relation["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});way["boundary"="administrative"]["admin_level"~"9|10"](${south},${west},${north},${east});relation["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east}););out geom;`;
+    const mergedElements = await execOverpass(queryPoligonosBairros, 14000);
+    let parsed = parseOverpassBairrosJson({ elements: mergedElements }, urbanNodes, cityRecords, anchorCenter);
+
+    // Etapa 2: se faltarem polígonos oficiais completos ou contorno contínuo, complementa com landuse urbano + vias residenciais (amostragem rápida)
+    if (!parsed.contour || !parsed.cells?.length || parsed.cells[0]?.sourceType !== "osm_admin_polygon") {
+      const queryUrbana = `[out:json][timeout:16];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["landuse"~"residential|commercial|industrial|retail|institutional|education"](${south},${west},${north},${east});way["aeroway"="aerodrome"](${south},${west},${north},${east});way["highway"~"residential|living_street"](${south},${west},${north},${east}););out qt center 3500;`;
+      const extraElements = await execOverpass(queryUrbana, 16000);
+      if (extraElements.length > 0) {
+        const prevBest = parsed;
+        parsed = parseOverpassBairrosJson(
+          { elements: [...mergedElements, ...extraElements] },
+          urbanNodes,
+          cityRecords,
+          anchorCenter,
+        );
+        if (!parsed.contour && prevBest.contour) parsed.contour = prevBest.contour;
+        if (!parsed.cells?.length && prevBest.cells?.length) parsed.cells = prevBest.cells;
       }
     }
 
@@ -1127,9 +1224,8 @@ function configurarCamadasMapaEleitoral() {
           type: "line",
           source: "cidade-urbana-contorno",
           paint: {
-            "line-color": "#ef4444",
-            "line-width": 2.3,
-            "line-dasharray": [4, 1.5],
+            "line-color": "#dc2626",
+            "line-width": 2.6,
             "line-opacity": 0.96,
           },
         },

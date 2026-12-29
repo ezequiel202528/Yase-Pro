@@ -227,7 +227,7 @@
       >
         <i class="fa-solid fa-triangle-exclamation text-rose-400 text-base mt-0.5"></i>
         <div>
-          <p class="font-black uppercase tracking-wider text-rose-300">Migration SQL pendente no Supabase</p>
+          <p class="font-black uppercase tracking-wider text-rose-300">Migração SQL pendente no Supabase</p>
           <p class="mt-1 text-slate-300">
             Execute o script <code class="px-1.5 py-0.5 rounded bg-slate-900 text-amber-300">supabase/migrations/20261228200000_cobertura_vendas_realtime_perf.sql</code> no SQL Editor do Supabase.
           </p>
@@ -288,29 +288,29 @@
           </div>
         </header>
 
-        <!-- KPIs da Rota Ativa -->
+        <!-- KPIs Automáticos por CNPJ -->
         <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <article class="glass-card rounded-2xl p-5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-400">CNPJs Reais na Rota Ativa</span>
+              <span class="text-xs font-bold text-slate-400">Cargas Finalizadas / CNPJs</span>
               <i class="fa-solid fa-circle-check text-emerald-400"></i>
             </div>
             <p id="kpiCargasFinalizadas" class="mt-3 text-3xl font-black text-emerald-300">0</p>
-            <p id="kpiCargasFinalizadasSub" class="mt-1 text-[11px] text-slate-400 truncate">Idempotente (únicos na cidade)</p>
+            <p id="kpiCargasFinalizadasSub" class="mt-1 text-[11px] text-slate-400 truncate">Detectados automaticamente pelos CNPJs</p>
           </article>
 
           <article class="glass-card rounded-2xl p-5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-400">Bairros Oficiais (Rota Ativa)</span>
+              <span class="text-xs font-bold text-slate-400">Regiões / Bairros Mapeados</span>
               <i class="fa-solid fa-layer-group text-emerald-400"></i>
             </div>
             <p id="kpiBairrosMapeados" class="mt-3 text-3xl font-black text-white">0</p>
-            <p id="kpiBairroLider" class="mt-1 text-[11px] text-slate-400 truncate">Aguardando malha oficial...</p>
+            <p id="kpiBairroLider" class="mt-1 text-[11px] text-slate-400 truncate">Aguardando dados...</p>
           </article>
 
           <article class="glass-card rounded-2xl p-5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-400">Município / IBGE (Rota Ativa)</span>
+              <span class="text-xs font-bold text-slate-400">Local Mais Atendido</span>
               <i class="fa-solid fa-map-pin text-emerald-400"></i>
             </div>
             <p id="kpiMunicipiosCobertos" class="mt-3 text-xl font-black text-emerald-200 truncate">—</p>
@@ -318,91 +318,41 @@
           </article>
         </section>
 
-        <!-- Seletor de Cidades do Brasil (Rota Ativa IBGE) & Filtros -->
-        <section class="glass-card rounded-2xl p-4 space-y-3 relative z-30">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div class="relative flex-1 max-w-2xl" id="seletorCidadeBrasilBox">
-              <label for="inputSeletorCidadeBrasil" class="text-[10px] font-black uppercase tracking-widest text-emerald-300 mb-1 block">
-                <i class="fa-solid fa-location-crosshairs mr-1"></i>Seletor de Cidades do Brasil (Define a Rota Ativa — IBGE)
-              </label>
-              <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                <div class="relative flex-1 min-w-[240px]">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-xs"></i>
-                  <input
-                    id="inputSeletorCidadeBrasil"
-                    type="text"
-                    autocomplete="off"
-                    placeholder="Carregando municípios do IBGE..."
-                    class="login-input w-full rounded-xl pl-9 pr-9 py-2 text-xs font-semibold border-emerald-500/30 focus:border-emerald-400"
-                  />
-                  <button
-                    type="button"
-                    id="btnLimparBuscaCidadeBrasil"
-                    title="Limpar busca"
-                    class="hidden absolute right-2.5 top-2 text-slate-400 hover:text-white px-1 py-0.5 text-xs"
-                  >
-                    <i class="fa-solid fa-xmark"></i>
-                  </button>
-
-                  <div
-                    id="dropdownCidadesBrasil"
-                    class="hidden absolute left-0 right-0 mt-1.5 max-h-64 overflow-y-auto custom-scroll rounded-2xl border border-white/15 bg-slate-900/95 backdrop-blur-xl shadow-2xl z-[80] divide-y divide-white/5"
-                  ></div>
-                </div>
-
-                <span
-                  id="badgeRotaAtiva"
-                  class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs font-black whitespace-nowrap flex items-center gap-1.5"
-                >
-                  <i class="fa-solid fa-route text-emerald-400"></i>
-                  <span id="badgeRotaAtivaTexto">Sem rota selecionada</span>
-                </span>
+        <!-- Filtro Automático de Território & Busca -->
+        <section class="glass-card rounded-2xl p-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                <i class="fa-solid fa-filter text-emerald-400 mr-1"></i>Território (Automático por CNPJ):
+              </span>
+              <div id="pillsMunicipios" class="flex items-center gap-2 flex-wrap">
+                <button type="button" data-mun-filter="TODOS" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">
+                  Todas as áreas
+                </button>
               </div>
             </div>
-
-            <div class="flex flex-col sm:items-end gap-1.5 shrink-0">
-              <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Filtrar Bairro na Rota</span>
+            <div class="flex items-center gap-2 shrink-0">
               <input
                 id="filtroBuscaBairro"
                 type="search"
-                placeholder="Buscar bairro oficial..."
+                placeholder="Filtrar cidade ou bairro..."
                 class="login-input rounded-xl px-3.5 py-2 text-xs w-full sm:w-56"
               />
             </div>
           </div>
-
-          <!-- Atalhos rápidos (Sede Fiscal + Áreas Adicionais cadastradas) -->
-          <div class="pt-2.5 border-t border-white/10 flex items-center gap-2 flex-wrap">
-            <span class="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
-              <i class="fa-solid fa-bolt text-amber-400 mr-1"></i>Atalhos:
-            </span>
-            <div id="pillsMunicipios" class="flex items-center gap-2 flex-wrap"></div>
-          </div>
         </section>
 
-        <!-- Aviso caso o município selecionado não possua malha oficial de bairros -->
-        <div
-          id="avisoSemMalhaBairros"
-          class="hidden glass-card rounded-2xl border border-amber-400/40 bg-amber-950/35 px-4 py-3 text-xs text-amber-100 flex items-start gap-3"
-        >
-          <i class="fa-solid fa-circle-info text-amber-400 text-base mt-0.5 shrink-0"></i>
-          <div>
-            <p class="font-black uppercase tracking-wide text-amber-300">Malha oficial de bairros indisponível para esta cidade</p>
-            <p id="avisoSemMalhaBairrosTexto" class="mt-0.5 text-slate-200"></p>
-          </div>
-        </div>
-
-        <!-- MAPA DE CALOR POR BAIRROS (DEGRADÊ DE VERDE ISOLADO POR ROTA ATIVA) -->
+        <!-- MAPA DE CALOR POR BAIRROS (DETECÇÃO AUTOMÁTICA POR CNPJ EM DEGRADÊ DE VERDE) -->
         <section class="glass-card rounded-3xl overflow-hidden flex flex-col">
           <div class="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
                 <i class="fa-solid fa-map-location-dot text-emerald-400"></i>
-                Mapa de Calor por Bairros — Rota Ativa:
+                Mapa de Calor por Bairros — Foco Principal:
                 <span id="tituloMapaRotaAtiva" class="text-emerald-300">—</span>
               </h2>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                Exibe exclusivamente os bairros oficiais e CNPJs reais da rota ativa selecionada, em escala degradê de verde.
+                O sistema identifica automaticamente pelos CNPJs atendidos a cidade e os bairros com maior cobertura em degradê de verde.
               </p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
@@ -426,15 +376,14 @@
           <div class="relative w-full h-[480px] sm:h-[560px]">
             <div id="mapaCalorBairros" class="w-full h-full"></div>
 
-            <!-- Legenda dinâmica flutuante no mapa (escala verde recalculada por rota ativa) -->
+            <!-- Legenda dinâmica flutuante no mapa -->
             <div
               id="mapaLegendaDinamica"
               class="absolute top-3 left-3 z-10 w-56 rounded-2xl border border-slate-900/15 bg-white/95 text-slate-900 shadow-xl backdrop-blur-md p-3 text-[11px] pointer-events-auto"
             >
-              <p id="legendaRotaTitulo" class="font-black uppercase tracking-tight text-xs text-slate-900 truncate">
-                Selecione uma cidade
+              <p id="legendaRotaTitulo" class="font-black uppercase tracking-tight text-xs text-slate-900 truncate mb-2">
+                Cobertura por Bairros
               </p>
-              <p id="legendaRotaIbge" class="text-[10px] font-bold text-slate-500 mb-2">IBGE —</p>
               <div class="space-y-1 font-semibold">
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border border-slate-300 bg-[#E5E7EB]"></span>Sem cobertura</span>
@@ -454,13 +403,13 @@
                 </div>
               </div>
               <p id="legendaRotaResumo" class="mt-2 pt-1.5 border-t border-slate-200 text-[10px] font-bold text-slate-600">
-                0 CNPJs reais • 0 bairro(s)
+                0 CNPJs • 0 bairro(s)
               </p>
             </div>
           </div>
 
           <div class="px-5 py-3 border-t border-white/10 bg-slate-950/60 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-300">
-            <span id="statusGeocodificacao">Selecione um município para carregar a malha oficial de bairros e CNPJs reais.</span>
+            <span id="statusGeocodificacao">Identificando automaticamente cidades e bairros atendidos pelos CNPJs...</span>
             <div class="flex items-center gap-3 text-[10px] font-bold flex-wrap">
               <span class="text-slate-400 uppercase tracking-wider">Escala Verde:</span>
               <span class="inline-flex items-center gap-1.5 text-rose-300"><i class="fa-solid fa-location-dot text-[#ea4335]"></i>Endereços</span>

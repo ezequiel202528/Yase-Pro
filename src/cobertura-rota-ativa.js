@@ -513,6 +513,113 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes) {
   return cells;
 }
 
+/**
+ * Agrupa registros reais por cidade/UF, deduplica CNPJs válidos e retorna as cidades ordenadas
+ * pelo maior volume de atendimento (o primeiro item é o local mais atendido).
+ */
+export function detectTopServedCitiesFromRecords(records, fallbackUf = "") {
+  const citiesMap = new Map();
+
+  for (const rec of records || []) {
+    const rawCity = String(rec?.cidade || rec?.municipio || "")
+      .replace(/\s*[/\-]\s*[A-Za-z]{2}\s*$/, "")
+      .trim();
+    const munSlug = normalizarSlugBairro(rawCity);
+    if (!munSlug) continue;
+
+    const uf = String(rec?.uf || fallbackUf || "").trim().toUpperCase();
+    const munKey = `${munSlug}|${uf}`;
+
+    if (!citiesMap.has(munKey)) {
+      citiesMap.set(munKey, {
+        munKey,
+        munSlug,
+        municipio: rawCity,
+        uf,
+        cnpjSet: new Set(),
+        bairrosSet: new Set(),
+        totalScore: 0,
+        latSum: 0,
+        lngSum: 0,
+        coordCount: 0,
+      });
+    }
+
+    const bucket = citiesMap.get(munKey);
+    const cnpj14 = sanitizeCnpjDigits(rec?.cnpj || rec?.cpf_cnpj || rec?.cliente_cnpj);
+    if (isValidCnpjStrict(cnpj14)) {
+      bucket.cnpjSet.add(cnpj14);
+    }
+
+    const bSlug = normalizarSlugBairro(rec?.bairro);
+    if (bSlug && !bSlug.includes("naoinformado")) {
+      bucket.bairrosSet.add(bSlug);
+    }
+
+    const score = Number(rec?.score_calor || rec?.total_finalizados || 1);
+    bucket.totalScore += Number.isFinite(score) && score > 0 ? score : 1;
+
+    const lat = Number(rec?.latitude ?? rec?.lat);
+    const lng = Number(rec?.longitude ?? rec?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && (rec?.latitude != null || rec?.lat != null)) {
+      bucket.latSum += lat;
+      bucket.lngSum += lng;
+      bucket.coordCount += 1;
+    }
+  }
+
+  return Array.from(citiesMap.values())
+    .map((c) => ({
+      munKey: c.munKey,
+      munSlug: c.munSlug,
+      municipio: c.municipio,
+      uf: c.uf,
+      cnpjCount: c.cnpjSet.size,
+      bairrosCount: c.bairrosSet.size,
+      totalScore: c.totalScore,
+      center:
+        c.coordCount > 0
+          ? { lat: c.latSum / c.coordCount, lng: c.lngSum / c.coordCount }
+          : null,
+    }))
+    .sort((a, b) => {
+      if (b.cnpjCount !== a.cnpjCount) return b.cnpjCount - a.cnpjCount;
+      return b.totalScore - a.totalScore;
+    });
+}
+
+/**
+ * Extrai os nós reais de bairros atendidos a partir dos registros do banco (lat/lng reais),
+ * permitindo pintura imediata do mapa mesmo antes ou na ausência da consulta Overpass.
+ */
+export function buildAttendedBairroNodesFromRecords(records) {
+  const bySlug = new Map();
+  for (const rec of records || []) {
+    const name = String(rec?.bairro || "").trim();
+    const slug = normalizarSlugBairro(name);
+    if (!slug || slug.includes("naoinformado")) continue;
+
+    const lat = Number(rec?.latitude ?? rec?.lat);
+    const lng = Number(rec?.longitude ?? rec?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (rec?.latitude == null && rec?.lat == null)) continue;
+
+    if (!bySlug.has(slug)) {
+      bySlug.set(slug, { name, slug, latSum: 0, lngSum: 0, count: 0 });
+    }
+    const entry = bySlug.get(slug);
+    entry.latSum += lat;
+    entry.lngSum += lng;
+    entry.count += 1;
+  }
+
+  return Array.from(bySlug.values()).map((e) => ({
+    name: e.name,
+    slug: e.slug,
+    lat: e.latSum / e.count,
+    lng: e.lngSum / e.count,
+  }));
+}
+
 export function parseIbgeMunicipiosResponse(rows) {
   if (!Array.isArray(rows)) return [];
   const parsed = [];

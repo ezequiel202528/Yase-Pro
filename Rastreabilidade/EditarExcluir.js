@@ -165,6 +165,13 @@ function obterSupabase() {
 // Variável global para controlar se estamos editando um item existente
 window.editandoID = null;
 
+function obterEmpresaIdEdicao() {
+  if (window.YaseSession?.getUnitEmpresaId) {
+    return window.YaseSession.getUnitEmpresaId() || "";
+  }
+  return String(window.sessionStorage?.getItem("empresa_id") || "").trim();
+}
+
 /**
  * PREPARAR EDIÇÃO: Busca dados no Supabase e preenche o formulário
  */
@@ -176,11 +183,15 @@ async function prepararEdicao(id) {
   }
 
   try {
-    const { data, error } = await _supabase
+    const empresaId = obterEmpresaIdEdicao();
+    let query = _supabase
       .from("itens_os")
       .select("*")
-      .eq("id", id)
-      .single();
+      .eq("id", id);
+    if (empresaId) {
+      query = query.eq("empresa_id", empresaId);
+    }
+    const { data, error } = await query.single();
 
     if (error) throw error;
 
@@ -255,8 +266,8 @@ async function prepararEdicao(id) {
       if (el) el.value = valor || "";
     });
 
-    if (data.nivel_manutencao && typeof setLevel === "function") {
-      setLevel(parseInt(data.nivel_manutencao));
+    if (data.nivel_manutencao && typeof window.setLevel === "function") {
+      window.setLevel(parseInt(data.nivel_manutencao, 10));
     }
 
     if (typeof window.atualizarChecklistPneumaticoCO2 === "function") {
@@ -264,6 +275,10 @@ async function prepararEdicao(id) {
     }
     if (typeof window.atualizarCapacidadesPorTipo === "function") {
       window.atualizarCapacidadesPorTipo();
+      const capEl = document.getElementById("capacidade");
+      if (capEl && data.capacidade) {
+        capEl.value = data.capacidade;
+      }
     }
 
     const btnReg = document.querySelector('button[onclick="registrarItem()"]');
@@ -277,8 +292,8 @@ async function prepararEdicao(id) {
     // 5. Scroll suave para o topo para o técnico editar
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    if (typeof calcularDatasAutomaticas === "function") {
-      calcularDatasAutomaticas();
+    if (typeof window.calcularDatasAutomaticas === "function") {
+      window.calcularDatasAutomaticas();
     }
 
     if (typeof window.avaliarConformidadeEnsaios === "function") {
@@ -316,7 +331,11 @@ window.deletarItem = async function (id) {
 
   btnConfirmar.onclick = async () => {
     await executarExclusao(id);
-    fecharConfirmacaoGeral();
+    if (typeof window.fecharConfirmacao === "function") {
+      window.fecharConfirmacao();
+    } else if (typeof window.fecharConfirmacaoGeral === "function") {
+      window.fecharConfirmacaoGeral();
+    }
   };
 };
 
@@ -331,11 +350,16 @@ async function executarExclusao(id) {
   }
 
   try {
-    const { error } = await _supabase.from("itens_os").delete().eq("id", id);
+    const empresaId = obterEmpresaIdEdicao();
+    let delQuery = _supabase.from("itens_os").delete().eq("id", id);
+    if (empresaId) {
+      delQuery = delQuery.eq("empresa_id", empresaId);
+    }
+    const { error } = await delQuery;
     if (error) throw error;
 
     // 1. Recarrega a tabela visualmente
-    if (typeof carregarItens === "function") await carregarItens();
+    if (typeof window.carregarItens === "function") await window.carregarItens();
 
     setTimeout(async () => {
       if (typeof window.sincronizarPainelSelos === "function") {
@@ -356,10 +380,6 @@ window.fecharConfirmacaoGeral = function () {
   }
 };
 
-function fecharConfirmacao() {
-  fecharConfirmacaoGeral();
-}
-
 /**
  * Reseta o botão de registro para o estado original (Novo Registro).
  */
@@ -379,4 +399,3 @@ function resetarBotaoRegistro() {
 
 window.prepararEdicao = prepararEdicao;
 window.resetarBotaoRegistro = resetarBotaoRegistro;
-window.fecharConfirmacao = fecharConfirmacao;

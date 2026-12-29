@@ -78,7 +78,9 @@ function selecionarNBR(nome) {
 
     console.log(`✅ NBR selecionada com sucesso: ${nome}`);
   }
-  fecharModalNBR();
+  if (typeof window.fecharModalNBR === "function") {
+    window.fecharModalNBR();
+  }
 }
 
 async function salvarNBR() {

@@ -87,8 +87,8 @@ function limparCamposAposRegistro() {
   if (typeof window.atualizarCapacidadesPorTipo === "function") {
     window.atualizarCapacidadesPorTipo();
   }
-  if (typeof setLevel === "function") {
-    setLevel(2);
+  if (typeof window.setLevel === "function") {
+    window.setLevel(2);
   }
   setTimeout(() => {
     document.getElementById("X_input_id")?.focus();

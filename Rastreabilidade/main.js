@@ -114,6 +114,15 @@ window.editandoID = null;
 document.addEventListener("DOMContentLoaded", async () => {
   console.log("🚀 Iniciando carregamento de Rastreabilidade...");
 
+  const displayOS = document.getElementById("displayOS");
+  const osBadgeNumber = document.getElementById("osBadgeNumber");
+  if (displayOS) displayOS.innerText = window.currentOS;
+  if (osBadgeNumber) osBadgeNumber.innerText = `OS: ${window.currentOS}`;
+
+  const hoje = new Date().toISOString().split("T")[0];
+  const campoData = document.getElementById("data_selagem");
+  if (campoData && !campoData.value) campoData.value = hoje;
+
   // Inicializa o Supabase primeiro
   const supabaseInicializado = await inicializarSupabase();
   console.log(
@@ -139,16 +148,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   inicializarRealtime(empresaIdAtiva);
 
   console.log("📋 OS Atual:", window.currentOS);
-
-  const displayOS = document.getElementById("displayOS");
-  const osBadgeNumber = document.getElementById("osBadgeNumber");
-
-  if (displayOS) displayOS.innerText = window.currentOS;
-  if (osBadgeNumber) osBadgeNumber.innerText = `OS: ${window.currentOS}`;
-
-  const hoje = new Date().toISOString().split("T")[0];
-  const campoData = document.getElementById("data_selagem");
-  if (campoData) campoData.value = hoje;
 
   const forcarLimpeza = () => {
     const ids = ["X_input_id", "nr_cilindro", "inputBuscaModal"];
@@ -196,8 +195,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     await window.carregarCapacidades();
 
   setTimeout(() => {
-    if (typeof focarUltimoRegistro === "function") {
-      focarUltimoRegistro();
+    if (typeof window.focarUltimoRegistro === "function") {
+      window.focarUltimoRegistro();
     }
   }, 600);
 });

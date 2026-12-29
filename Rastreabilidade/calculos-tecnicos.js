@@ -9,6 +9,7 @@ function setStatus(status, element) {
   const inputHidden = document.getElementById("resultado_valor");
   if (inputHidden) inputHidden.value = statusSelecionadoManual;
 
+  if (!element || !element.parentElement) return;
   const botoes = element.parentElement.querySelectorAll(
     'div[onclick^="setStatus"]',
   );
@@ -42,7 +43,7 @@ const camposHidrostaticos = document.querySelectorAll(
  * Bloqueia ou libera os campos de Ensaio Hidrostático conforme a necessidade
  * (Manutenção de 2º ou 3º nível).
  */
-inputUltimoReteste.addEventListener("input", function () {
+if (inputUltimoReteste) inputUltimoReteste.addEventListener("input", function () {
   const anoInformado = parseInt(this.value);
   const anoAtual = new Date().getFullYear(); // 2026
   const diferencaAnos = anoAtual - anoInformado;

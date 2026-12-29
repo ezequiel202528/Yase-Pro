@@ -34,8 +34,8 @@ async function registrarItem() {
   }
 
   if (window.fabricanteValido === false) {
-    if (typeof exibirAlertaErro === "function") {
-      exibirAlertaErro("ID do Fabricante não encontrado no banco de dados.");
+    if (typeof window.exibirAlertaErro === "function") {
+      window.exibirAlertaErro("ID do Fabricante não encontrado no banco de dados.");
     }
     const inputFab = document.getElementById("X_input_id");
     if (inputFab) {
@@ -46,7 +46,7 @@ async function registrarItem() {
     return;
   }
 
-  if (typeof validarAnoReteste === "function" && !validarAnoReteste()) return;
+  if (typeof window.validarAnoReteste === "function" && !window.validarAnoReteste()) return;
 
   const nomeOperadorLogado =
     window.YaseSession?.getUnitUser?.()?.nome_completo ||
@@ -217,6 +217,7 @@ async function registrarItem() {
       ampola_vinculada: limpar("ampola_vinculada"),
       deposito_galpao: limpar("deposito_galpao"),
       local_extintor: limpar("local_extintor"),
+      obs_ensaio: limpar("obs_ensaio"),
     };
 
     if (!window.editandoID) {
@@ -337,8 +338,8 @@ async function registrarItem() {
 
     if (typeof window.aoRegistrarItemEtiqueta === "function") {
       await window.aoRegistrarItemEtiqueta(itemSalvo, ehEdicao);
-    } else if (document.getElementById("switchEtiqueta")?.checked && typeof prepararModalEtiqueta === "function" && itemSalvo) {
-      prepararModalEtiqueta(itemSalvo);
+    } else if (document.getElementById("switchEtiqueta")?.checked && typeof window.prepararModalEtiqueta === "function" && itemSalvo) {
+      window.prepararModalEtiqueta(itemSalvo);
     }
   } catch (err) {
     console.error("Erro no salvamento:", err);

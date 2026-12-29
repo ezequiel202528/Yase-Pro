@@ -72,7 +72,9 @@ function selecionarTipo(nome) {
     select.value = nome;
     select.dispatchEvent(new Event("change"));
   }
-  fecharModalTipo();
+  if (typeof window.fecharModalTipo === "function") {
+    window.fecharModalTipo();
+  }
 }
 
 /**

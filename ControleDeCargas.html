@@ -1244,6 +1244,25 @@
         }
       }
 
+      let limitesRenderColunas = { atrasado: 120, pendente: 120, concluido: 120 };
+
+      function normalizarStatusCarga(rawStatus) {
+        return String(rawStatus || "pendente")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim()
+          .toLowerCase();
+      }
+
+      function carregarMaisCardsColuna(tipo) {
+        limitesRenderColunas[tipo] = (limitesRenderColunas[tipo] || 120) + 120;
+        if (typeof filtrarDemandas === "function" && document.getElementById("inputBuscaDemandas")?.value?.trim()) {
+          filtrarDemandas();
+        } else {
+          renderizarKanban(todasDemandas);
+        }
+      }
+
       async function carregarDemandasDoSupabase() {
         try {
           if (!empresaIdLogada) {
@@ -1253,15 +1272,30 @@
             return;
           }
 
-          const { data, error } = await sb
-            .from("cargas_demandas")
-            .select("*")
-            .eq("empresa_id", empresaIdLogada)
-            .order("data_criacao", { ascending: false });
+          // Paginação automática para suportar >1.000 demandas sem truncamento do PostgREST
+          const pageSize = 1000;
+          let offset = 0;
+          const coletadas = [];
+          while (true) {
+            const { data, error } = await sb
+              .from("cargas_demandas")
+              .select("*")
+              .eq("empresa_id", empresaIdLogada)
+              .order("data_criacao", { ascending: false })
+              .range(offset, offset + pageSize - 1);
 
-          if (error) throw error;
+            if (error) throw error;
+            const lote = data || [];
+            coletadas.push(...lote);
+            if (lote.length < pageSize || coletadas.length >= 15000) break;
+            offset += pageSize;
+          }
 
-          todasDemandas = data || [];
+          todasDemandas = coletadas;
+          window.__yaseFinalizadosDemandas = todasDemandas.filter((d) => {
+            const st = normalizarStatusCarga(d.status);
+            return st.startsWith("concluid") || st.startsWith("finaliz");
+          });
           renderizarKanban(todasDemandas);
         } catch (err) {
           console.error("Erro ao carregar cargas do Supabase:", err);
@@ -1301,8 +1335,13 @@
           return;
         }
 
+        const htmlAtraso = [];
+        const htmlPendente = [];
+        const htmlConcluido = [];
+
         lista.forEach((d) => {
-          let status = (d.status || "pendente").toLowerCase();
+          let status = normalizarStatusCarga(d.status);
+          const ehFinalizada = status.startsWith("concluid") || status.startsWith("finaliz");
 
           // REGRA DAS 24 HORAS: Se estiver pendente há mais de 24h, muda para atrasado
           if (status === "pendente" && d.data_criacao) {
@@ -1314,9 +1353,19 @@
           }
 
           if (status === "atrasado") qtdAtraso++;
-          else if (status === "concluido" || status === "concluído")
-            qtdConcluido++;
+          else if (ehFinalizada) qtdConcluido++;
           else qtdPendente++;
+
+          const bucketAlvo =
+            status === "atrasado"
+              ? { arr: htmlAtraso, lim: limitesRenderColunas.atrasado }
+              : ehFinalizada
+                ? { arr: htmlConcluido, lim: limitesRenderColunas.concluido }
+                : { arr: htmlPendente, lim: limitesRenderColunas.pendente };
+
+          if (bucketAlvo.arr.length >= bucketAlvo.lim) {
+            return;
+          }
 
           const itensHtml = (d.itens || [])
             .map(
@@ -1411,7 +1460,7 @@
                       : ""
                   }
                   ${
-                    status !== "concluido" && status !== "concluído"
+                    !ehFinalizada
                       ? `
                     <button onclick="irParaProducao('${d.id}', '${d.nota_fiscal}')" class="w-full bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 text-xs font-black py-2.5 rounded-xl transition-all uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-blue-950/20 active:scale-[0.98]">
                       <i class="fa-solid fa-industry"></i> Ir para Produção
@@ -1429,11 +1478,22 @@
             </div>
           `;
 
-          if (status === "atrasado") colAtraso.innerHTML += cardHtml;
-          else if (status === "concluido" || status === "concluído")
-            colConcluido.innerHTML += cardHtml;
-          else colPendente.innerHTML += cardHtml;
+          bucketAlvo.arr.push(cardHtml);
         });
+
+        if (qtdAtraso > htmlAtraso.length) {
+          htmlAtraso.push(`<div class="card-container flex items-center justify-center"><button type="button" onclick="carregarMaisCardsColuna('atrasado')" class="px-4 py-3 rounded-xl border border-rose-400/30 bg-rose-500/15 text-rose-200 text-xs font-black uppercase">Carregar mais (+${qtdAtraso - htmlAtraso.length})</button></div>`);
+        }
+        if (qtdPendente > htmlPendente.length) {
+          htmlPendente.push(`<div class="card-container flex items-center justify-center"><button type="button" onclick="carregarMaisCardsColuna('pendente')" class="px-4 py-3 rounded-xl border border-amber-400/30 bg-amber-500/15 text-amber-200 text-xs font-black uppercase">Carregar mais (+${qtdPendente - htmlPendente.length})</button></div>`);
+        }
+        if (qtdConcluido > htmlConcluido.length) {
+          htmlConcluido.push(`<div class="card-container flex items-center justify-center"><button type="button" onclick="carregarMaisCardsColuna('concluido')" class="px-4 py-3 rounded-xl border border-emerald-400/30 bg-emerald-500/15 text-emerald-200 text-xs font-black uppercase">Carregar mais (+${qtdConcluido - htmlConcluido.length})</button></div>`);
+        }
+
+        if (htmlAtraso.length) colAtraso.innerHTML = htmlAtraso.join("");
+        if (htmlPendente.length) colPendente.innerHTML = htmlPendente.join("");
+        if (htmlConcluido.length) colConcluido.innerHTML = htmlConcluido.join("");
 
         // Mensagens elegantes para colunas individuais vazias
         if (colAtraso.innerHTML === "") {

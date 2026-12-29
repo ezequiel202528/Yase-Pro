@@ -1197,3 +1197,111 @@ export function parseIbgeMunicipiosResponse(rows) {
   }
   return parsed.sort((a, b) => a.municipio.localeCompare(b.municipio, "pt-BR"));
 }
+
+/**
+ * Valida se a coordenada é numérica e pertence ao território nacional (Brasil), rejeitando (0,0) e valores inválidos.
+ */
+export function isValidBrazilCoordinate(latVal, lngVal) {
+  if (latVal === null || latVal === undefined || latVal === "" || lngVal === null || lngVal === undefined || lngVal === "") {
+    return false;
+  }
+  const lat = Number(latVal);
+  const lng = Number(lngVal);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (Math.abs(lat) < 0.001 && Math.abs(lng) < 0.001) return false;
+  return lat >= -35 && lat <= 6 && lng >= -75 && lng <= -30;
+}
+
+/**
+ * Extrai e deduplica CNPJs válidos com endereço comercial válido e coordenadas precisas no Brasil.
+ * Qualquer CNPJ inválido ou sem endereço/coordenada é estritamente omitido da renderização e contabilizado em `omittedCount`.
+ */
+export function extractUniqueValidRenderableCnpjs(records) {
+  const validByCnpj = new Map();
+  let omittedInvalidCnpj = 0;
+  let omittedMissingGeoOrAddr = 0;
+
+  for (const rec of records || []) {
+    const cnpj14 = sanitizeCnpjDigits(rec?.cnpj || rec?.cpf_cnpj || rec?.cliente_cnpj);
+    if (!isValidCnpjStrict(cnpj14)) {
+      omittedInvalidCnpj += 1;
+      continue;
+    }
+
+    const latRaw = rec?.latitude ?? rec?.lat;
+    const lngRaw = rec?.longitude ?? rec?.lng;
+    const hasCoord = isValidBrazilCoordinate(latRaw, lngRaw);
+    const hasAddr = Boolean(
+      String(rec?.endereco || rec?.endereco_fiscal || "").trim() ||
+      (String(rec?.cidade || "").trim() && String(rec?.bairro || "").trim()),
+    );
+
+    if (!hasCoord || !hasAddr) {
+      if (!validByCnpj.has(cnpj14)) {
+        omittedMissingGeoOrAddr += 1;
+      }
+      continue;
+    }
+
+    const lat = Number(latRaw);
+    const lng = Number(lngRaw);
+    const prev = validByCnpj.get(cnpj14);
+    if (!prev) {
+      validByCnpj.set(cnpj14, {
+        ...rec,
+        cnpj14,
+        lat,
+        lng,
+        weight: Math.max(1, Number(rec?.qtd_extintores || rec?.score_calor || 1)),
+        finalizadosCount: 1,
+      });
+    } else {
+      prev.finalizadosCount += 1;
+      prev.weight += Math.max(1, Number(rec?.qtd_extintores || rec?.score_calor || 1));
+    }
+  }
+
+  return {
+    validRecords: Array.from(validByCnpj.values()),
+    omittedInvalidCnpj,
+    omittedMissingGeoOrAddr,
+  };
+}
+
+/**
+ * Filtra registros espaciais usando Turf.js acoplado a um GeoJSON oficial de perímetro urbano
+ * (ou fallback geométrico equivalente), garantindo delimitação estrita.
+ */
+export function filterPointsInsideOfficialPerimeter(records, perimeterGeoJson, turfLib = null) {
+  if (!perimeterGeoJson || !Array.isArray(records)) return records || [];
+  const features =
+    perimeterGeoJson.type === "FeatureCollection"
+      ? perimeterGeoJson.features || []
+      : perimeterGeoJson.type === "Feature"
+        ? [perimeterGeoJson]
+        : [{ type: "Feature", properties: {}, geometry: perimeterGeoJson }];
+
+  const polyFeatures = features.filter(
+    (f) => f?.geometry && (f.geometry.type === "Polygon" || f.geometry.type === "MultiPolygon"),
+  );
+  if (!polyFeatures.length) return records;
+
+  return records.filter((rec) => {
+    const lat = Number(rec?.lat ?? rec?.latitude);
+    const lng = Number(rec?.lng ?? rec?.longitude);
+    if (!isValidBrazilCoordinate(lat, lng)) return false;
+
+    if (turfLib && typeof turfLib.point === "function" && typeof turfLib.booleanPointInPolygon === "function") {
+      const pt = turfLib.point([lng, lat]);
+      return polyFeatures.some((feat) => {
+        try {
+          return turfLib.booleanPointInPolygon(pt, feat);
+        } catch {
+          return false;
+        }
+      });
+    }
+
+    return polyFeatures.some((feat) => pointInGeometry(lng, lat, feat.geometry));
+  });
+}

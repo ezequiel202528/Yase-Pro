@@ -733,7 +733,7 @@ export function buildUrbanFallbackPolygon(centerLat, centerLng, radiusDeg = 0.04
  * (`node["place"~"suburb|neighbourhood|quarter"]`) cadastrados no OpenStreetMap dentro do município,
  * recortadas estritamente pelo contorno côncavo da cidade quando disponível.
  */
-export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = null) {
+export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = null, turfLib = null) {
   if (!Array.isArray(nodes) || nodes.length < 2) return [];
 
   // Filtra apenas nós urbanos próximos à mancha principal da cidade (remove distritos rurais distantes)
@@ -776,10 +776,37 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
   const envelope = hasContour ? urbanContourGeometry : buildUrbanEnvelopeFromNodes(deduped);
   if (!envelope) return [];
 
+  const envelopeHasHolesOrMulti =
+    envelope.type === "MultiPolygon" ||
+    (envelope.type === "Polygon" && Array.isArray(envelope.coordinates) && envelope.coordinates.length > 1);
+  const canTurfIntersect = Boolean(
+    envelopeHasHolesOrMulti &&
+    turfLib &&
+    typeof turfLib.intersect === "function" &&
+    typeof turfLib.featureCollection === "function",
+  );
+  const maskFeature = canTurfIntersect
+    ? { type: "Feature", properties: {}, geometry: envelope }
+    : null;
+
   const cells = [];
   for (const site of deduped) {
-    const geom = buildVoronoiCellFromSites(envelope, site, deduped, !hasContour);
+    let geom = buildVoronoiCellFromSites(envelope, site, deduped, !hasContour);
     if (!geom) continue;
+    if (canTurfIntersect && maskFeature) {
+      try {
+        const clipped = turfLib.intersect(
+          turfLib.featureCollection([{ type: "Feature", properties: {}, geometry: geom }, maskFeature]),
+        );
+        if (clipped?.geometry && (clipped.geometry.type === "Polygon" || clipped.geometry.type === "MultiPolygon")) {
+          geom = clipped.geometry;
+        } else {
+          continue;
+        }
+      } catch {
+        // mantém recorte linear do anel externo em caso de erro topológico
+      }
+    }
     const bbox = getGeometryBbox(geom);
     if (!bbox) continue;
     cells.push({
@@ -791,6 +818,134 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
     });
   }
   return cells;
+}
+
+/**
+ * Remove polígonos de vegetação, matas, parques, lagos, rios, áreas rurais e aeroportos de uma máscara
+ * ou lista de células usando Turf.js, garantindo que nunca se pinte área verde/mato no mapa.
+ */
+export function subtractVegetationFromGeometry(baseGeom, vegetationPolys, turfLib = null) {
+  if (!baseGeom || !Array.isArray(vegetationPolys) || !vegetationPolys.length) return baseGeom;
+  if (!turfLib || typeof turfLib.difference !== "function" || typeof turfLib.featureCollection !== "function") {
+    return baseGeom;
+  }
+
+  const baseBb = getGeometryBbox(baseGeom);
+  if (!baseBb) return baseGeom;
+
+  const relevantVeg = [];
+  for (const vp of vegetationPolys) {
+    const vBb = getGeometryBbox(vp);
+    if (!vBb) continue;
+    if (
+      vBb.maxX < baseBb.minX ||
+      vBb.minX > baseBb.maxX ||
+      vBb.maxY < baseBb.minY ||
+      vBb.minY > baseBb.maxY
+    ) {
+      continue;
+    }
+    // Ignora polígonos minúsculos (< ~50m) para manter performance instantânea sem ruído
+    if (vBb.maxX - vBb.minX < 0.0005 && vBb.maxY - vBb.minY < 0.0005) continue;
+    relevantVeg.push(vp);
+  }
+  if (!relevantVeg.length) return baseGeom;
+
+  let currentFeat = { type: "Feature", properties: {}, geometry: baseGeom };
+  const chunkSize = 20;
+  for (let i = 0; i < relevantVeg.length; i += chunkSize) {
+    const batch = relevantVeg.slice(i, i + chunkSize).map((g) => ({
+      type: "Feature",
+      properties: {},
+      geometry: g,
+    }));
+    try {
+      const diff = turfLib.difference(turfLib.featureCollection([currentFeat, ...batch]));
+      if (diff?.geometry && (diff.geometry.type === "Polygon" || diff.geometry.type === "MultiPolygon")) {
+        currentFeat = diff;
+      }
+    } catch {
+      // fallback unitário se alguma geometria OSM individual for degenerada
+      for (const single of batch) {
+        try {
+          const diffOne = turfLib.difference(turfLib.featureCollection([currentFeat, single]));
+          if (diffOne?.geometry && (diffOne.geometry.type === "Polygon" || diffOne.geometry.type === "MultiPolygon")) {
+            currentFeat = diffOne;
+          }
+        } catch {
+          // ignora polígono inválido do OSM
+        }
+      }
+    }
+  }
+  return currentFeat.geometry;
+}
+
+/**
+ * Constrói uma máscara estritamente urbana (arruamento real + landuse urbano), excluindo matas,
+ * parques, lagos, zonas rurais e aeroportos via Turf.js.
+ */
+export function buildUrbanMaskWithoutVegetation({
+  landusePolys = [],
+  streetPoints = [],
+  vegetationPolys = [],
+  fallbackContour = null,
+  turfLib = null,
+} = {}) {
+  const urbanPts = [...(streetPoints || [])];
+  for (const lp of landusePolys || []) {
+    if (lp?.type === "Polygon" && Array.isArray(lp.coordinates?.[0])) {
+      urbanPts.push(...sampleUrbanPointsFromRing(lp.coordinates[0], 0.0025));
+    }
+  }
+
+  let baseContour = null;
+  if (
+    urbanPts.length >= 30 &&
+    turfLib &&
+    typeof turfLib.point === "function" &&
+    typeof turfLib.featureCollection === "function" &&
+    typeof turfLib.concave === "function"
+  ) {
+    try {
+      const samplePts =
+        urbanPts.length > 1400
+          ? urbanPts.filter((_, idx) => idx % Math.ceil(urbanPts.length / 1400) === 0)
+          : urbanPts;
+      const fc = turfLib.featureCollection(samplePts.map((p) => turfLib.point([p.lng, p.lat])));
+      for (const maxEdgeKm of [0.52, 0.72, 1.05, 1.5]) {
+        const hull = turfLib.concave(fc, { maxEdge: maxEdgeKm, units: "kilometers" });
+        if (hull?.geometry && (hull.geometry.type === "Polygon" || hull.geometry.type === "MultiPolygon")) {
+          baseContour = hull.geometry;
+          break;
+        }
+      }
+    } catch {
+      baseContour = null;
+    }
+  }
+
+  if (!baseContour) baseContour = fallbackContour;
+  if (!baseContour) return null;
+
+  return subtractVegetationFromGeometry(baseContour, vegetationPolys, turfLib);
+}
+
+export function subtractVegetationFromCells(cells, vegetationPolys, turfLib = null) {
+  if (!Array.isArray(cells) || !cells.length || !Array.isArray(vegetationPolys) || !vegetationPolys.length) {
+    return cells || [];
+  }
+  if (!turfLib || typeof turfLib.difference !== "function") return cells;
+
+  const out = [];
+  for (const cell of cells) {
+    const geom = subtractVegetationFromGeometry(cell.geometry, vegetationPolys, turfLib);
+    if (!geom) continue;
+    const bbox = getGeometryBbox(geom);
+    if (!bbox) continue;
+    out.push({ ...cell, geometry: geom, bbox });
+  }
+  return out.length > 0 ? out : cells;
 }
 
 /**

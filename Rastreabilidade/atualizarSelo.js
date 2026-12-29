@@ -3,6 +3,8 @@
  */
 const getSupa = () => window._supabase || null;
 
+let _syncSelosInFlight = null;
+
 function obterEmpresaRastreabilidade() {
   if (window.YaseSession?.getUnitEmpresaId) {
     return window.YaseSession.getUnitEmpresaId() || "";
@@ -10,7 +12,6 @@ function obterEmpresaRastreabilidade() {
   return String(window.sessionStorage.getItem("empresa_id") || "").trim();
 }
 
-// Função para obter o cliente Supabase de forma segura
 function obterSupabase() {
   const supabase = getSupa();
   if (!supabase) {
@@ -21,47 +22,66 @@ function obterSupabase() {
 }
 
 /**
- * Busca o lote de selos aberto mais recente e todos os selos já usados no intervalo (paginado > 1.000).
+ * Busca o lote de selos aberto mais recente da empresa autenticada.
  */
 async function obterLoteAbertoAtivo(_supabase, empresaId) {
-  const { data, error } = await _supabase
+  let { data, error } = await _supabase
     .from("rem_essas")
     .select("*")
-    .eq("status_lote", "ABERTO")
+    .ilike("status_lote", "aberto")
     .eq("empresa_id", empresaId)
     .order("created_at", { ascending: false })
     .limit(1);
 
-  if (error) throw error;
+  if (error) {
+    const fallback = await _supabase
+      .from("rem_essas")
+      .select("*")
+      .eq("empresa_id", empresaId)
+      .limit(20);
+    if (fallback.error) throw fallback.error;
+    data = (fallback.data || []).filter(
+      (r) => String(r?.status_lote || "").trim().toUpperCase() === "ABERTO",
+    );
+  }
+
   return Array.isArray(data) && data.length > 0 ? data[0] : null;
 }
 
+/**
+ * Busca todos os selos já usados no intervalo [seloInicio, seloFim] paginados (> 1.000 itens),
+ * comparando numericamente em JS para evitar falhas quando selo_inmetro for text (ex.: "9000" vs "15000").
+ */
 async function buscarSelosUsadosDoLote(_supabase, empresaId, prefixo, seloInicio, seloFim) {
   const tamanhoPagina = 1000;
   const selosUsados = new Set();
+  const prefixoLimpo = String(prefixo ?? "").replace(/[%_]/g, "").trim();
   let offset = 0;
 
   while (true) {
     let query = _supabase
       .from("itens_os")
       .select("selo_inmetro")
-      .eq("prefixo_selo", prefixo)
       .eq("empresa_id", empresaId)
-      .gte("selo_inmetro", seloInicio)
-      .lte("selo_inmetro", seloFim)
-      .order("selo_inmetro", { ascending: true })
+      .order("id", { ascending: true })
       .range(offset, offset + tamanhoPagina - 1);
+
+    if (prefixoLimpo) {
+      query = query.ilike("prefixo_selo", prefixoLimpo);
+    }
 
     const { data, error } = await query;
     if (error) throw error;
 
     const batch = data || [];
     for (const row of batch) {
-      const n = parseInt(row.selo_inmetro, 10);
-      if (!Number.isNaN(n)) selosUsados.add(n);
+      const n = parseInt(String(row?.selo_inmetro ?? "").replace(/\D/g, ""), 10);
+      if (!Number.isNaN(n) && n >= seloInicio && n <= seloFim) {
+        selosUsados.add(n);
+      }
     }
 
-    if (batch.length < tamanhoPagina || offset >= 50000) break;
+    if (batch.length < tamanhoPagina || offset >= 100000) break;
     offset += tamanhoPagina;
   }
 
@@ -72,11 +92,10 @@ async function buscarSelosUsadosDoLote(_supabase, empresaId, prefixo, seloInicio
  * Consulta o banco de dados para encontrar o lote de selos aberto e o próximo número disponível.
  * Atualiza o painel visual de selos na interface.
  */
-async function sincronizarPainelSelos() {
+async function executarSincronizacaoPainelSelos() {
   const _supabase = obterSupabase();
   if (!_supabase) {
-    // Tenta novamente em 500ms
-    setTimeout(sincronizarPainelSelos, 500);
+    setTimeout(() => sincronizarPainelSelos(), 500);
     return;
   }
 
@@ -87,12 +106,25 @@ async function sincronizarPainelSelos() {
 
   try {
     const empresaId = obterEmpresaRastreabilidade();
-    if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
+    if (!empresaId) {
+      // Aguarda requireTenantSession preencher empresa_id antes de acusar falta de lote
+      setTimeout(() => sincronizarPainelSelos(), 500);
+      return;
+    }
 
     const lote = await obterLoteAbertoAtivo(_supabase, empresaId);
     if (!lote) {
       if (elLote) elLote.innerText = "NENHUM LOTE ATIVO";
+      if (elQtd) elQtd.innerText = "0";
+      window.proximoSeloCalculado = null;
+      window.prefixoAtualSelo = "";
+      aplicarBloqueioSistema(0, 100);
       return;
+    }
+
+    const prefixoSeguro = String(lote.prefixo || "-").trim() || "-";
+    if (elLote) {
+      elLote.innerHTML = `LOTE PREFIXO: <span class="text-amber-500 font-black">${prefixoSeguro}</span>`;
     }
 
     const seloInicial = parseInt(lote.selo_inicio, 10) || 1;
@@ -114,21 +146,36 @@ async function sincronizarPainelSelos() {
     }
 
     const restante = Math.max(0, totalDoLote - selosUsados.size);
-    if (elLote)
-      elLote.innerHTML = `LOTE: <span class="text-amber-500 font-black">${lote.prefixo}</span>`;
     if (elSeloProx) elSeloProx.innerText = proximo;
     if (elQtd) elQtd.innerText = restante;
     if (barra) {
       const porcentagem = totalDoLote > 0 ? (restante / totalDoLote) * 100 : 0;
       barra.style.width = `${Math.min(100, Math.max(0, porcentagem))}%`;
     }
+
     window.proximoSeloCalculado = restante > 0 ? proximo : null;
     window.prefixoAtualSelo = lote.prefixo;
-    if (typeof aplicarBloqueioSistema === "function")
-      aplicarBloqueioSistema(restante);
+    aplicarBloqueioSistema(restante, totalDoLote);
   } catch (err) {
-    console.error("Erro na sincronização:", err);
+    console.error("Erro na sincronização de selos:", err);
+    if (elLote && elLote.innerText.includes("---")) {
+      elLote.innerText = "ERRO AO LER LOTE";
+    }
+    if (elQtd && elQtd.innerText.trim() === "---") {
+      elQtd.innerText = "!";
+      elQtd.title = err?.message || "Erro ao consultar selos";
+    }
   }
+}
+
+function sincronizarPainelSelos() {
+  if (_syncSelosInFlight) return _syncSelosInFlight;
+  _syncSelosInFlight = Promise.resolve()
+    .then(() => executarSincronizacaoPainelSelos())
+    .finally(() => {
+      _syncSelosInFlight = null;
+    });
+  return _syncSelosInFlight;
 }
 
 function exibirDadosVazios() {
@@ -138,15 +185,13 @@ function exibirDadosVazios() {
   if (elQtd) elQtd.innerText = "0";
 }
 
-document.addEventListener("DOMContentLoaded", sincronizarPainelSelos);
-
 /**
  * Bloqueia ou libera as funcionalidades do sistema caso não haja selos disponíveis.
  */
-function aplicarBloqueioSistema(quantidade) {
+function aplicarBloqueioSistema(quantidade, totalLoteBase = 100) {
   const isBloqueado = quantidade <= 0;
   const barra = document.getElementById("barra_progresso_selo");
-  const totalLote = 100;
+  const totalLote = Math.max(1, Number(totalLoteBase) || 100);
   const porcentagem = Math.min((quantidade / totalLote) * 100, 100);
 
   if (barra) {
@@ -159,7 +204,6 @@ function aplicarBloqueioSistema(quantidade) {
     }
   }
 
-  // Seleciona o botão de registro (baseado no seu HTML)
   const btnRegistrar = document.querySelector(
     'button[onclick="registrarItem()"]',
   );
@@ -209,19 +253,23 @@ function aplicarBloqueioSistema(quantidade) {
   }
 }
 
-// Inicializa
-document.addEventListener("DOMContentLoaded", sincronizarPainelSelos);
+document.addEventListener("DOMContentLoaded", () => {
+  sincronizarPainelSelos();
+});
 
 /**
  * Verifica a disponibilidade de selos em tempo real diretamente no banco.
  */
 async function verificarDisponibilidadeSeloRealtime() {
   try {
+    const _supabase = obterSupabase();
+    if (!_supabase) return { podeGravar: false, motivo: "Supabase não inicializado." };
+
     const empresaId = obterEmpresaRastreabilidade();
     if (!empresaId) throw new Error("Não foi possível identificar a empresa desta sessão.");
+
     const lote = await obterLoteAbertoAtivo(_supabase, empresaId);
-    if (!lote)
-      return { podeGravar: false, motivo: "Lote não encontrado." };
+    if (!lote) return { podeGravar: false, motivo: "Lote não encontrado." };
 
     const seloInicial = parseInt(lote.selo_inicio, 10) || 1;
     const qtdDeclarada = parseInt(lote.qtd_selos, 10) || 0;
@@ -251,7 +299,7 @@ async function verificarDisponibilidadeSeloRealtime() {
     };
   } catch (err) {
     console.error("Erro técnico:", err);
-    return { podeGravar: false, motivo: "Erro na sequência." };
+    return { podeGravar: false, motivo: err?.message || "Erro na sequência." };
   }
 }
 

@@ -58,7 +58,7 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
     return recIbge === rotaIbge;
   }
 
-  const ufSuffixRe = /(?:\s*[/\-]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i;
+  const ufSuffixRe = /(?:\s*[/\-,]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i;
   const rawCity = String(record.cidade || record.municipio || "").replace(ufSuffixRe, "");
   const recCitySlug = normalizarSlugBairro(rawCity);
   const rotaCitySlug = normalizarSlugBairro(rotaAtiva.municipio || rotaAtiva.nome);
@@ -95,8 +95,10 @@ export function filterRecordsForCoverageWindow(records, { months = DEFAULT_COVER
 
     const rawDate =
       rec.data_referencia ||
+      rec.data_finalizacao ||
       rec.data_conclusao ||
       rec.data_conclusao_oficina ||
+      rec.data_criacao ||
       rec.created_at ||
       rec.updated_at ||
       null;
@@ -506,7 +508,7 @@ export function detectTopServedCitiesFromRecords(records, fallbackUf = "") {
 
   for (const rec of records || []) {
     const rawCity = String(rec?.cidade || rec?.municipio || "")
-      .replace(/(?:\s*[/\-]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i, "")
+      .replace(/(?:\s*[/\-,]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i, "")
       .trim();
     const munSlug = normalizarSlugBairro(rawCity);
     if (!munSlug) continue;

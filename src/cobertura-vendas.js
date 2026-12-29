@@ -681,10 +681,11 @@ async function carregarRegistrosReaisEmpresa() {
   const paginarTabela = async (tableName, cols, destino, isCargas = false) => {
     const pageSize = 1000;
     let offset = 0;
+    let selectCols = cols;
     while (true) {
       let query = state.sb
         .from(tableName)
-        .select(cols)
+        .select(selectCols)
         .eq("empresa_id", state.empresaId)
         .range(offset, offset + pageSize - 1);
 
@@ -704,7 +705,14 @@ async function carregarRegistrosReaisEmpresa() {
       }
 
       const { data, error } = await query;
-      if (error) break;
+      if (error) {
+        if (selectCols !== "*") {
+          selectCols = "*";
+          continue;
+        }
+        console.warn(`Erro ao paginar ${tableName}:`, error.message);
+        break;
+      }
       const rows = data || [];
       destino.push(...rows);
       if (rows.length < pageSize || destino.length >= 15000) break;
@@ -715,7 +723,7 @@ async function carregarRegistrosReaisEmpresa() {
   await Promise.all([
     paginarTabela(
       "cargas_demandas",
-      "id, cliente_id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status, data_conclusao_oficina, created_at",
+      "id, cliente_id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status, data_conclusao_oficina, data_criacao",
       cargasRows,
       true,
     ),
@@ -807,8 +815,9 @@ async function carregarRegistrosReaisEmpresa() {
       latitude: latFinal,
       longitude: lngFinal,
       data_conclusao: r.data_conclusao_oficina || null,
+      data_criacao: r.data_criacao || null,
       created_at: r.created_at || null,
-      data_referencia: r.data_conclusao_oficina || r.created_at || null,
+      data_referencia: r.data_conclusao_oficina || r.data_criacao || r.created_at || null,
     };
     if (r.id) seenCargaIds.add(String(r.id));
     registrosBrutos.push(reg);
@@ -835,9 +844,10 @@ async function carregarRegistrosReaisEmpresa() {
       uf: c.uf || state.fiscal?.uf || "",
       latitude: cCoords.lat,
       longitude: cCoords.lng,
-      data_conclusao: c.data_conclusao_oficina || c.data_conclusao || null,
+      data_conclusao: c.data_finalizacao || c.data_conclusao_oficina || c.data_conclusao || null,
+      data_criacao: c.data_criacao || null,
       created_at: c.created_at || null,
-      data_referencia: c.data_conclusao_oficina || c.data_conclusao || c.created_at || null,
+      data_referencia: c.data_finalizacao || c.data_conclusao_oficina || c.data_conclusao || c.data_criacao || c.created_at || null,
     });
   }
 

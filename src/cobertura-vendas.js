@@ -1812,9 +1812,7 @@ function renderizarKpis() {
     const totalFin = Array.isArray(state.cargasFinalizadasCompletas) && state.cargasFinalizadasCompletas.length
       ? state.cargasFinalizadasCompletas.length
       : (state.cargasFinalizadas || []).length;
-    kpiFinSub.textContent = focusCity
-      ? `Cargas finalizadas: ${totalFin} • Foco: ${focusCity.municipio}/${focusCity.uf}`
-      : `Cargas finalizadas: ${totalFin}`;
+    kpiFinSub.textContent = String(totalFin);
   }
 
   const kpiBairros = document.getElementById("kpiBairrosMapeados");

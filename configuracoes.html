@@ -883,10 +883,12 @@
         const icon = isSucesso ? 'fa-circle-check text-emerald-400' : 'fa-triangle-exclamation text-rose-400';
 
         alertBox.className = `pointer-events-auto flex items-center gap-3 px-5 py-4 rounded-2xl border shadow-2xl backdrop-blur-md transition-all duration-300 translate-x-10 opacity-0 ${bgClass}`;
-        alertBox.innerHTML = `
-          <i class="fas ${icon} text-lg"></i>
-          <span class="text-xs font-bold tracking-wide">${mensagem}</span>
-        `;
+        const iconEl = document.createElement('i');
+        iconEl.className = `fas ${icon} text-lg`;
+        const msgEl = document.createElement('span');
+        msgEl.className = 'text-xs font-bold tracking-wide';
+        msgEl.textContent = String(mensagem ?? '');
+        alertBox.append(iconEl, msgEl);
 
         container.appendChild(alertBox);
 
@@ -897,10 +899,11 @@
         setTimeout(() => {
           alertBox.classList.add('translate-x-10', 'opacity-0');
           setTimeout(() => alertBox.remove(), 300);
-        }, 3500);
+        }, isSucesso ? 3500 : 6500);
       }
 
       let podeEditarEmpresa = true;
+      let colunasDisponiveisEmpresa = null;
       let timerBuscaCnpj = null;
       let ultimoCnpjConsultado = "";
       let ultimoCepConsultado = "";
@@ -1503,6 +1506,7 @@
             console.error("Erro ao consultar empresa:", error);
             mostrarAlerta("Não foi possível carregar os dados da empresa.", "erro");
           } else if (data) {
+            colunasDisponiveisEmpresa = new Set(Object.keys(data));
             let cidadeVal = String(data.cidade || "").trim();
             let ufVal = String(data.uf || "").trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2);
 
@@ -1707,13 +1711,51 @@
           };
 
           if (db && typeof db.from === 'function') {
-            const { error } = await db
-              .from('empresas')
-              .update(dadosCompletos)
-              .eq('id', empresaIdAtual);
+            const payload = { ...dadosCompletos };
+            const colunasIgnoradas = [];
 
-            if (error) {
+            if (colunasDisponiveisEmpresa && colunasDisponiveisEmpresa.size > 0) {
+              if (!colunasDisponiveisEmpresa.has("ie") && colunasDisponiveisEmpresa.has("inscricao_estadual")) {
+                payload.inscricao_estadual = ieVal || null;
+              }
+              if (!colunasDisponiveisEmpresa.has("registro_inmetro") && colunasDisponiveisEmpresa.has("registro")) {
+                payload.registro = regInmetroVal || null;
+              }
+              Object.keys(payload).forEach((col) => {
+                if (!colunasDisponiveisEmpresa.has(col)) {
+                  colunasIgnoradas.push(col);
+                  delete payload[col];
+                }
+              });
+            }
+
+            let ultimoErro = null;
+            for (let tentativa = 0; tentativa < 10; tentativa += 1) {
+              const { error } = await db
+                .from('empresas')
+                .update(payload)
+                .eq('id', empresaIdAtual);
+
+              if (!error) {
+                ultimoErro = null;
+                break;
+              }
+
               if (ehErroColunaAusente(error)) {
+                const msg = String(error.message || "");
+                const matchCol =
+                  msg.match(/Could not find the ['"]([^'"]+)['"] column/i) ||
+                  msg.match(/column ["']?([a-zA-Z0-9_]+)["']? of relation/i) ||
+                  msg.match(/column\s+["']?(?:empresas\.)?([a-zA-Z0-9_]+)["']?\s+does not exist/i);
+
+                if (matchCol && matchCol[1] && Object.prototype.hasOwnProperty.call(payload, matchCol[1])) {
+                  colunasIgnoradas.push(matchCol[1]);
+                  delete payload[matchCol[1]];
+                  ultimoErro = error;
+                  continue;
+                }
+
+                // Fallback legado se o nome da coluna ausente não veio na mensagem
                 const cidadeLegada = [cidadeVal, ufVal].filter(Boolean).join("/");
                 const enderecoLegado = [enderecoVal, bairroVal].filter(Boolean).join(", ");
                 const { error: legacyError } = await db
@@ -1730,13 +1772,30 @@
 
                 if (legacyError) throw legacyError;
 
+                sessionStorage.setItem('nome_empresa', nomeVal || razaoSocialVal || "");
+                sessionStorage.setItem('user_cnpj', cnpjVal || "");
+                atualizarPreviewEtiqueta();
                 mostrarAlerta(
-                  "Dados principais salvos, mas execute a migração SQL no Supabase para gravar Razão Social, Bairro, UF e campos internos.",
+                  "Dados principais salvos! Execute a migration SQL de etiqueta no Supabase para salvar Razão Social, Bairro, UF e campos internos.",
                   "erro"
                 );
                 return;
               }
+
               throw error;
+            }
+
+            if (ultimoErro) throw ultimoErro;
+
+            if (colunasIgnoradas.length > 0) {
+              sessionStorage.setItem('nome_empresa', nomeVal || razaoSocialVal || "");
+              sessionStorage.setItem('user_cnpj', cnpjVal || "");
+              atualizarPreviewEtiqueta();
+              mostrarAlerta(
+                `Salvo parcialmente (execute a migration no Supabase para gravar: ${colunasIgnoradas.join(", ")}).`,
+                "erro"
+              );
+              return;
             }
           }
 
@@ -1750,10 +1809,14 @@
         } catch (error) {
           console.error("Erro ao salvar:", error);
           const code = String(error?.code || "").toUpperCase();
-          if (code === "42501" || String(error?.message || "").toLowerCase().includes("row-level security")) {
-            mostrarAlerta("Permissão negada pelo banco (RLS): apenas Gestor/Gerente/Admin pode editar.", "erro");
+          const msgLower = String(error?.message || "").toLowerCase();
+          if (code === "42501" || msgLower.includes("row-level security") || msgLower.includes("permission denied")) {
+            mostrarAlerta("Permissão negada pelo banco (RLS): apenas Gestor/Gerente/Admin ativo pode editar.", "erro");
+          } else if (code === "23505" || msgLower.includes("empresas_cnpj_normalizado_uidx") || msgLower.includes("duplicate key")) {
+            mostrarAlerta("Este CNPJ já está cadastrado em outra empresa no sistema.", "erro");
           } else {
-            mostrarAlerta("Erro ao salvar dados no banco!", "erro");
+            const detalhe = error?.message ? `: ${error.message}` : (code ? ` (${code})` : "!");
+            mostrarAlerta(`Erro ao salvar dados no banco${detalhe}`, "erro");
           }
         } finally {
           if (btnSalvar) {

@@ -23,7 +23,7 @@ window.addEventListener("load", () => {
 });
 
 // Reaproveita o canal único filtrado por empresa_id de Rastreabilidade/main.js
-window.addEventListener("yase:itens-os-updated", agendarSyncSelos);
+window.addEventListener("yase:itens-os-updated", agendarSyncPainelSelos);
 
 const listaCompGlobal = [
   "pistola",

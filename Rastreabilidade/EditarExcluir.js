@@ -338,7 +338,9 @@ async function executarExclusao(id) {
     if (typeof carregarItens === "function") await carregarItens();
 
     setTimeout(async () => {
-      await sincronizarPainelSelos();
+      if (typeof window.sincronizarPainelSelos === "function") {
+        await window.sincronizarPainelSelos();
+      }
     }, 100);
   } catch (err) {
     console.error("Erro ao excluir:", err);

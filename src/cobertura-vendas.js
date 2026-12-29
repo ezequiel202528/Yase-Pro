@@ -693,6 +693,41 @@ async function carregarEstiloMapaVetorialOuFallback() {
               },
             };
           }
+          // Deixa as ruas com cores naturais (branco/off-white para ruas locais e pêssego/coral suave só nas rodovias)
+          if (
+            layer?.type === "line" &&
+            !lid.includes("rail") &&
+            (lid.includes("road") || lid.includes("bridge") || lid.includes("tunnel") || lid.includes("highway"))
+          ) {
+            const isCasing = lid.includes("casing");
+            const isTrunkOrMotorway = lid.includes("motorway") || lid.includes("trunk");
+            const isPrimary = lid.includes("primary");
+            const isSecondaryOrTertiary = lid.includes("secondary") || lid.includes("tertiary");
+
+            if (isCasing) {
+              return {
+                ...layer,
+                paint: {
+                  ...(layer.paint || {}),
+                  "line-color": isTrunkOrMotorway || isPrimary ? "#d97757" : "#cbd5e1",
+                },
+              };
+            }
+            const naturalRoadColor = isTrunkOrMotorway
+              ? "#f2998e"
+              : isPrimary
+                ? "#fbd6a8"
+                : isSecondaryOrTertiary
+                  ? "#fef9ec"
+                  : "#ffffff";
+            return {
+              ...layer,
+              paint: {
+                ...(layer.paint || {}),
+                "line-color": naturalRoadColor,
+              },
+            };
+          }
           return layer;
         });
         return { style: styleJson, isVector: true };

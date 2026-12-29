@@ -57,7 +57,8 @@ export function recordMatchesRotaAtiva(record, rotaAtiva) {
     return recIbge === rotaIbge;
   }
 
-  const rawCity = String(record.cidade || record.municipio || "").replace(/\s*[/\-]\s*[A-Za-z]{2}\s*$/, "");
+  const ufSuffixRe = /(?:\s*[/\-]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i;
+  const rawCity = String(record.cidade || record.municipio || "").replace(ufSuffixRe, "");
   const recCitySlug = normalizarSlugBairro(rawCity);
   const rotaCitySlug = normalizarSlugBairro(rotaAtiva.municipio || rotaAtiva.nome);
   if (!recCitySlug || !rotaCitySlug || recCitySlug !== rotaCitySlug) return false;
@@ -544,14 +545,15 @@ export function buildConcaveUrbanContourFromPoints(points) {
   );
   if (valid.length < 12) return null;
 
-  // Remove outliers rurais muito distantes do centro urbano da cidade
+  // Remove outliers rurais distantes do centro urbano (ex: rodovias e distritos rurais a >10 km)
   const lngs = valid.map((p) => Number(p.lng)).sort((a, b) => a - b);
   const lats = valid.map((p) => Number(p.lat)).sort((a, b) => a - b);
   const medLng = lngs[Math.floor(lngs.length / 2)];
   const medLat = lats[Math.floor(lats.length / 2)];
+  const maxUrbanRadiusDeg = valid.length >= 2500 ? 0.14 : 0.095;
   let pts = valid
     .map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }))
-    .filter((p) => Math.hypot(p.lng - medLng, p.lat - medLat) <= 0.14);
+    .filter((p) => Math.hypot(p.lng - medLng, p.lat - medLat) <= maxUrbanRadiusDeg);
   if (pts.length < 10) pts = valid.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
 
   let minLng = Infinity;
@@ -585,6 +587,25 @@ export function buildConcaveUrbanContourFromPoints(points) {
     }
   }
 
+  // Quando há malha viária densa, remove células isoladas de baixa densidade (ruas/chacaras rurais fora da cidade)
+  if (pts.length >= 80) {
+    const toClear = [];
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (!grid[r][c] || cellHits[r][c] >= 2) continue;
+        let neighHits = 0;
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            if (dr === 0 && dc === 0) continue;
+            neighHits += cellHits[r + dr][c + dc];
+          }
+        }
+        if (neighHits < 2) toClear.push([r, c]);
+      }
+    }
+    for (const [r, c] of toClear) grid[r][c] = 0;
+  }
+
   // Fecha pequenas lacunas internas (avenidas, praças, vias expressas ou parques entre bairros)
   for (let pass = 0; pass < 3; pass += 1) {
     const addList = [];
@@ -605,7 +626,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
     for (const [r, c] of addList) grid[r][c] = 1;
   }
 
-  // Coleta TODOS os componentes urbanos reais do município (evitando cortar bairros periféricos separados por parques/rodovias)
+  // Coleta componentes urbanos do município e descarta ilhas rurais distantes
   const visited = Array.from({ length: rows }, () => new Uint8Array(cols));
   const components = [];
   for (let r = 1; r < rows - 1; r += 1) {
@@ -642,7 +663,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
   let kept = components.filter((item) => item.comp.length >= 2 || item.hitsSum >= 2);
   if (!kept.length) kept = [components[0]];
 
-  // Unifica todos os núcleos urbanos em um único polígono externo contínuo (contorno apenas em volta da cidade)
+  // Unifica somente os núcleos urbanos próximos da mancha principal (sem esticar para vilas/fazendas distantes)
   const compGrid = Array.from({ length: rows }, () => new Uint8Array(cols));
   const ext = Array.from({ length: rows }, () => new Uint8Array(cols));
   const unifiedCells = [];
@@ -654,6 +675,7 @@ export function buildConcaveUrbanContourFromPoints(points) {
 
   for (let i = 1; i < kept.length; i += 1) {
     const subComp = kept[i].comp;
+    const subHits = kept[i].hitsSum;
     let bestA = unifiedCells[0];
     let bestB = subComp[0];
     let bestDist = Infinity;
@@ -667,6 +689,8 @@ export function buildConcaveUrbanContourFromPoints(points) {
         }
       }
     }
+    if (bestDist > 4) continue;
+    if (pts.length >= 80 && subComp.length < 3 && subHits < 4) continue;
     for (const [r, c] of subComp) {
       compGrid[r][c] = 1;
       unifiedCells.push([r, c]);
@@ -815,7 +839,7 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = 
     const lats = urbanNodes.map((n) => n.lat).sort((a, b) => a - b);
     const medLng = lngs[Math.floor(lngs.length / 2)];
     const medLat = lats[Math.floor(lats.length / 2)];
-    const core = urbanNodes.filter((n) => Math.hypot(n.lng - medLng, n.lat - medLat) <= 0.16);
+    const core = urbanNodes.filter((n) => Math.hypot(n.lng - medLng, n.lat - medLat) <= 0.095);
     if (core.length >= 4) {
       urbanNodes = core;
     }
@@ -998,7 +1022,7 @@ export function detectTopServedCitiesFromRecords(records, fallbackUf = "") {
 
   for (const rec of records || []) {
     const rawCity = String(rec?.cidade || rec?.municipio || "")
-      .replace(/\s*[/\-]\s*[A-Za-z]{2}\s*$/, "")
+      .replace(/(?:\s*[/\-]\s*|\s+)(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*$/i, "")
       .trim();
     const munSlug = normalizarSlugBairro(rawCity);
     if (!munSlug) continue;

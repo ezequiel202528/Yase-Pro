@@ -353,29 +353,56 @@ function stitchOverpassWays(wayGeoms) {
   return closedRings;
 }
 
-function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = []) {
+function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = [], anchorCenter = null) {
   const elements = Array.isArray(json?.elements) ? json.elements : [];
   const osmNodes = [];
   const streetPoints = [];
+  const inUrbanRadius = (lat, lng) => {
+    if (!anchorCenter) return true;
+    return Math.hypot(Number(lng) - anchorCenter.lng, Number(lat) - anchorCenter.lat) <= 0.11;
+  };
 
   for (const el of elements) {
     const tags = el?.tags || {};
     if (el.type === "node" && tags.place) {
       const name = String(tags.name || "").trim();
       const slug = normalizarSlugBairro(name);
-      if (name && slug && Number.isFinite(Number(el.lat)) && Number.isFinite(Number(el.lon))) {
-        osmNodes.push({ name, slug, lat: Number(el.lat), lng: Number(el.lon) });
+      const lat = Number(el.lat);
+      const lng = Number(el.lon);
+      if (name && slug && Number.isFinite(lat) && Number.isFinite(lng) && inUrbanRadius(lat, lng)) {
+        osmNodes.push({ name, slug, lat, lng });
       }
       continue;
     }
 
-    if (el.type === "way" && tags.highway && el.center && Number.isFinite(Number(el.center.lat)) && Number.isFinite(Number(el.center.lon))) {
-      streetPoints.push({ lat: Number(el.center.lat), lng: Number(el.center.lon) });
+    if (el.type === "way" && tags.highway && el.center) {
+      const lat = Number(el.center.lat);
+      const lng = Number(el.center.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && inUrbanRadius(lat, lng)) {
+        streetPoints.push({ lat, lng });
+      }
     }
   }
 
-  // Mantém todos os bairros atendidos do banco enriquecidos com os pontos oficiais do OSM
-  const sitesBase = (fallbackNodes || []).map((n) => ({ ...n }));
+  const clientPts = (cityRecords || [])
+    .filter((r) => {
+      const lat = Number(r.latitude);
+      const lng = Number(r.longitude);
+      return r.latitude != null && r.longitude != null && Number.isFinite(lat) && Number.isFinite(lng) && inUrbanRadius(lat, lng);
+    })
+    .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude) }));
+
+  const sitesBase = (fallbackNodes || [])
+    .filter((n) => inUrbanRadius(n.lat, n.lng))
+    .map((n) => ({ ...n }));
+
+  // O contorno urbano nasce apenas da malha de ruas residenciais + pontos reais dentro da cidade
+  const contour = buildConcaveUrbanContourFromPoints([
+    ...streetPoints,
+    ...clientPts,
+    ...sitesBase,
+  ]);
+
   const seenFallback = new Set(sitesBase.map((s) => normalizarSlugBairro(s.name)));
   for (const s of sitesBase) {
     const matchOsm = osmNodes.find((o) => o.slug === normalizarSlugBairro(s.name));
@@ -385,21 +412,12 @@ function parseOverpassBairrosJson(json, fallbackNodes = [], cityRecords = []) {
     }
   }
   for (const o of osmNodes) {
+    if (contour && !pointInGeometry(o.lng, o.lat, contour)) continue;
     if (!seenFallback.has(o.slug)) {
       seenFallback.add(o.slug);
       sitesBase.push(o);
     }
   }
-
-  const clientPts = (cityRecords || [])
-    .filter((r) => r.latitude != null && r.longitude != null && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
-    .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude) }));
-
-  const contour = buildConcaveUrbanContourFromPoints([
-    ...streetPoints,
-    ...clientPts,
-    ...sitesBase,
-  ]);
 
   const cells = sitesBase.length >= 2 ? buildUrbanBairroCellsFromOsmNodes(sitesBase, contour) : [];
   return { cells, contour };
@@ -441,7 +459,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v9_${code}`;
+    const idbKey = `bairros_osm_v10_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (cached?.cells?.length > 0 || cached?.contour) {
       if (cached.cells?.length > 0) state.cityBairrosOsmCache[code] = cached.cells;
@@ -454,45 +472,50 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
       return cached.cells || [];
     }
 
+    // Ancora a busca sempre no centro oficial da cidade para evitar que pontos com coordenadas erradas ampliem o bbox
+    let anchorCenter = state.cityCenterCache[code] || cityObj.center || null;
+    if (!anchorCenter && cityObj?.municipio) {
+      anchorCenter = await geocodeLocation(`${cityObj.municipio}, ${cityObj.uf}, Brasil`);
+      if (anchorCenter) {
+        state.cityCenterCache[code] = anchorCenter;
+        cityObj.center = anchorCenter;
+      }
+    }
+
+    const urbanNodes = (attendedNodes || []).filter(
+      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.11,
+    );
+
     let minLat = Infinity;
     let maxLat = -Infinity;
     let minLng = Infinity;
     let maxLng = -Infinity;
-    for (const n of attendedNodes || []) {
+    for (const n of urbanNodes) {
       if (n.lat < minLat) minLat = n.lat;
       if (n.lat > maxLat) maxLat = n.lat;
       if (n.lng < minLng) minLng = n.lng;
       if (n.lng > maxLng) maxLng = n.lng;
     }
 
-    if (!Number.isFinite(minLat) && cityObj.center) {
-      minLat = cityObj.center.lat - 0.06;
-      maxLat = cityObj.center.lat + 0.06;
-      minLng = cityObj.center.lng - 0.06;
-      maxLng = cityObj.center.lng + 0.06;
-    } else if (!Number.isFinite(minLat)) {
-      const c = state.cityCenterCache[code] || (await geocodeLocation(`${cityObj.municipio}, ${cityObj.uf}, Brasil`));
-      if (c) {
-        state.cityCenterCache[code] = c;
-        cityObj.center = c;
-        minLat = c.lat - 0.07;
-        maxLat = c.lat + 0.07;
-        minLng = c.lng - 0.07;
-        maxLng = c.lng + 0.07;
-      }
+    if (!Number.isFinite(minLat) && anchorCenter) {
+      minLat = anchorCenter.lat - 0.055;
+      maxLat = anchorCenter.lat + 0.055;
+      minLng = anchorCenter.lng - 0.055;
+      maxLng = anchorCenter.lng + 0.055;
     }
     if (!Number.isFinite(minLat)) {
       state.cityBairrosOsmDone[code] = true;
       return [];
     }
 
-    const pad = 0.025;
+    const pad = 0.015;
     const south = (minLat - pad).toFixed(5);
     const north = (maxLat + pad).toFixed(5);
     const west = (minLng - pad).toFixed(5);
     const east = (maxLng + pad).toFixed(5);
 
-    const overpassQuery = `[out:json][timeout:20];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street|tertiary|secondary|primary|unclassified"](${south},${west},${north},${east}););out center;`;
+    // Busca estritamente ruas residenciais (não rodovias rurais/estaduais) e bairros urbanos oficiais
+    const overpassQuery = `[out:json][timeout:20];(node["place"~"suburb|neighbourhood|quarter"](${south},${west},${north},${east});way["highway"~"residential|living_street"](${south},${west},${north},${east}););out center;`;
 
     const endpoints = [
       "https://overpass-api.de/api/interpreter",
@@ -514,7 +537,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
         if (!res.ok) continue;
         const json = await res.json();
         if (json?.remark && /timed out|error/i.test(String(json.remark))) continue;
-        parsed = parseOverpassBairrosJson(json, attendedNodes, cityRecords);
+        parsed = parseOverpassBairrosJson(json, urbanNodes, cityRecords, anchorCenter);
         if (Array.isArray(parsed.cells) && parsed.cells.length > 0) break;
       } catch {
         clearTimeout(timer);
@@ -541,10 +564,10 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
             const bb = getGeometryBbox(poly);
             const spanLng = bb ? bb.maxX - bb.minX : 0;
             const spanLat = bb ? bb.maxY - bb.minY : 0;
-            // Evita polígono administrativo rural gigante (fazendas); usa perímetro urbano compacto quando passar de ~15 km
-            if (bb && (spanLng > 0.14 || spanLat > 0.14)) {
-              const centerRef = cityObj.center || { lat: bb.cy, lng: bb.cx };
-              parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.032);
+            // Evita polígono administrativo rural gigante (fazendas); usa perímetro urbano compacto
+            if (bb && (spanLng > 0.095 || spanLat > 0.095)) {
+              const centerRef = anchorCenter || cityObj.center || { lat: bb.cy, lng: bb.cx };
+              parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.028);
             } else {
               parsed.contour = poly;
             }
@@ -554,8 +577,9 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = [], cityRecords
         // fallback silencioso
       }
     }
-    if (!parsed.contour && cityObj?.center) {
-      parsed.contour = buildUrbanFallbackPolygon(cityObj.center.lat, cityObj.center.lng, 0.032);
+    if (!parsed.contour && (anchorCenter || cityObj?.center)) {
+      const centerRef = anchorCenter || cityObj.center;
+      parsed.contour = buildUrbanFallbackPolygon(centerRef.lat, centerRef.lng, 0.028);
     }
 
     if (parsed.cells.length > 0 || parsed.contour) {
@@ -606,7 +630,18 @@ async function carregarRegistrosReaisEmpresa() {
         .range(offset, offset + pageSize - 1);
 
       if (isCargas) {
-        query = query.in("status", ["concluido", "concluído", "CONCLUIDO", "CONCLUÍDO"]);
+        query = query.in("status", [
+          "concluido",
+          "concluído",
+          "Concluido",
+          "Concluído",
+          "CONCLUIDO",
+          "CONCLUÍDO",
+          "finalizado",
+          "finalizada",
+          "FINALIZADO",
+          "FINALIZADA",
+        ]);
       }
 
       const { data, error } = await query;
@@ -650,10 +685,23 @@ async function carregarRegistrosReaisEmpresa() {
     }
   }
 
-  // O mapa de calor é alimentado exclusivamente por pedidos/cargas finalizadas, enriquecidos pelo cadastro do cliente
+  const validBrCoord = (latVal, lngVal) => {
+    if (latVal == null || lngVal == null) return { lat: null, lng: null };
+    const la = Number(latVal);
+    const lo = Number(lngVal);
+    if (!Number.isFinite(la) || !Number.isFinite(lo) || la < -35 || la > 6 || lo < -75 || lo > -30) {
+      return { lat: null, lng: null };
+    }
+    return { lat: la, lng: lo };
+  };
+
+  // O mapa de calor é alimentado exclusivamente por demandas finalizadas (coluna Finalizados de Cargas)
   const registrosBrutos = [];
   const seenCargaIds = new Set();
   for (const r of cargasRows) {
+    const stNorm = normalizarTextoBasico(r.status);
+    if (!stNorm.startsWith("concluid") && !stNorm.startsWith("finaliz")) continue;
+
     const rawCnpj = sanitizeCnpjDigits(r.cliente_cnpj);
     const nomeSlug = normalizarTextoBasico(r.cliente);
     const cliMatch =
@@ -666,6 +714,11 @@ async function carregarRegistrosReaisEmpresa() {
       ? String(cliMatch.endereco || [cliMatch.logradouro, cliMatch.numero].filter(Boolean).join(", ") || "").trim()
       : "";
     const cnpjFinal = r.cliente_cnpj || cliMatch?.cpf_cnpj || "";
+    const rawCoords = validBrCoord(r.latitude, r.longitude);
+    const cliCoords = validBrCoord(cliMatch?.latitude, cliMatch?.longitude);
+    const latFinal = rawCoords.lat ?? cliCoords.lat;
+    const lngFinal = rawCoords.lng ?? cliCoords.lng;
+
     const reg = {
       id: r.id,
       cnpj: cnpjFinal,
@@ -674,8 +727,8 @@ async function carregarRegistrosReaisEmpresa() {
       bairro: r.bairro || cliMatch?.bairro || "",
       cidade: r.cidade || cliMatch?.cidade || "",
       uf: r.uf || cliMatch?.uf || state.fiscal?.uf || "",
-      latitude: r.latitude ?? cliMatch?.latitude ?? null,
-      longitude: r.longitude ?? cliMatch?.longitude ?? null,
+      latitude: latFinal,
+      longitude: lngFinal,
       data_conclusao: r.data_conclusao_oficina || null,
     };
     if (r.id) seenCargaIds.add(String(r.id));
@@ -686,6 +739,7 @@ async function carregarRegistrosReaisEmpresa() {
   for (const c of state.cargasFinalizadas || []) {
     if (c.id && seenCargaIds.has(String(c.id))) continue;
     if (!c.cidade && !c.cnpj) continue;
+    const cCoords = validBrCoord(c.latitude, c.longitude);
     registrosBrutos.push({
       id: c.id,
       cnpj: c.cnpj,
@@ -693,8 +747,8 @@ async function carregarRegistrosReaisEmpresa() {
       bairro: c.bairro,
       cidade: c.cidade,
       uf: c.uf || state.fiscal?.uf || "",
-      latitude: c.latitude,
-      longitude: c.longitude,
+      latitude: cCoords.lat,
+      longitude: cCoords.lng,
     });
   }
 
@@ -705,18 +759,9 @@ async function carregarRegistrosReaisEmpresa() {
 }
 
 function atualizarRankingCidadesAutomatico() {
+  // Rankeia cidades estritamente a partir das cargas finalizadas (nunca de clientes não faturados)
   const ranked = detectTopServedCitiesFromRecords(
-    [
-      ...(state.registrosReaisEmpresa || []),
-      ...(state.bairrosHeatmap || []).map((b) => ({
-        cidade: b.cidade,
-        uf: b.uf || state.fiscal?.uf || "",
-        bairro: b.bairro,
-        latitude: b.lat,
-        longitude: b.lng,
-        score_calor: b.score_calor || b.total_finalizados || 1,
-      })),
-    ],
+    state.registrosReaisEmpresa || [],
     state.fiscal?.uf || "",
   );
 
@@ -1404,7 +1449,11 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   for (const city of targetCities) {
     const cityRoute = { municipio: city.municipio, uf: city.uf };
     const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
-    const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
+    const anchorCenter = state.cityCenterCache[city.munKey] || city.center || null;
+    const rawAttended = buildAttendedBairroNodesFromRecords(cityRecords);
+    const attendedNodes = rawAttended.filter(
+      (n) => !anchorCenter || Math.hypot(n.lng - anchorCenter.lng, n.lat - anchorCenter.lat) <= 0.11,
+    );
 
     // Malha urbana contornada pelas ruas reais (Overpass street grid) ou fallback imediato pelas coordenadas reais
     let meshBairros = state.cityBairrosOsmCache[city.munKey];
@@ -1412,7 +1461,12 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     if (!Array.isArray(meshBairros) || !meshBairros.length) {
       carregarBairrosOsmCidade(city, attendedNodes, cityRecords);
       const clientPts = cityRecords
-        .filter((r) => r.latitude != null && r.longitude != null && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)))
+        .filter((r) => {
+          const lat = Number(r.latitude);
+          const lng = Number(r.longitude);
+          if (r.latitude == null || r.longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+          return !anchorCenter || Math.hypot(lng - anchorCenter.lng, lat - anchorCenter.lat) <= 0.11;
+        })
         .map((r) => ({ lat: Number(r.latitude), lng: Number(r.longitude) }));
       contourGeom = contourGeom || buildConcaveUrbanContourFromPoints([...clientPts, ...attendedNodes]);
       meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes, contourGeom);
@@ -2020,9 +2074,12 @@ function renderizarKpis() {
   const kpiFinSub = document.getElementById("kpiCargasFinalizadasSub");
   if (kpiFin) kpiFin.textContent = String(resumo.totalCnpjs || 0);
   if (kpiFinSub) {
+    const totalFin = Array.isArray(state.cargasFinalizadasCompletas) && state.cargasFinalizadasCompletas.length
+      ? state.cargasFinalizadasCompletas.length
+      : (state.cargasFinalizadas || []).length;
     kpiFinSub.textContent = focusCity
-      ? `${(state.cargasFinalizadas || []).length} cargas finalizadas • Foco: ${focusCity.municipio}/${focusCity.uf}`
-      : "Detectados automaticamente pelos CNPJs";
+      ? `${totalFin} cargas finalizadas • Foco: ${focusCity.municipio}/${focusCity.uf}`
+      : "Detectados automaticamente pelas cargas finalizadas";
   }
 
   const kpiBairros = document.getElementById("kpiBairrosMapeados");
@@ -2704,8 +2761,7 @@ function conectarRealtimeBroadcast() {
   };
 
   channel
-    .on("broadcast", { event: "cnpj_mobile_processado" }, ({ payload }) => {
-      aplicarAtualizacaoIncrementalCnpj(payload);
+    .on("broadcast", { event: "cnpj_mobile_processado" }, () => {
       agendarRefreshCobertura(false);
     })
     .on("broadcast", { event: "carga_finalizada" }, ({ payload }) => {
@@ -2716,9 +2772,6 @@ function conectarRealtimeBroadcast() {
       mostrarToast("Nova carga finalizada recebida!", "info");
     })
     .on("broadcast", { event: "area_atualizada" }, () => carregarResumoCobertura({ skipAutoCnpjSync: true }))
-    .on("broadcast", { event: "demanda_mobile" }, ({ payload }) => {
-      if (payload) aplicarAtualizacaoIncrementalCnpj(payload);
-    })
     .subscribe();
 
   state.realtimeChannel = channel;
@@ -2746,13 +2799,12 @@ function conectarRealtimeBroadcast() {
         filter: `empresa_id=eq.${state.empresaId}`,
       },
       ({ new: row }) => {
-        const st = String(row?.status || "").toLowerCase();
-        if (row && (st === "concluido" || st === "concluído")) {
-          if (row.cliente_cnpj && (row.cidade || row.latitude != null)) {
-            aplicarAtualizacaoIncrementalCnpj(row);
-          }
-          agendarRefreshCobertura(true);
+        const st = normalizarTextoBasico(row?.status || "");
+        const ehFin = st.startsWith("concluid") || st.startsWith("finaliz");
+        if (row && ehFin && row.cliente_cnpj && (row.cidade || row.latitude != null)) {
+          aplicarAtualizacaoIncrementalCnpj(row);
         }
+        agendarRefreshCobertura(ehFin);
       },
     )
     .subscribe();

@@ -436,6 +436,60 @@ function createCirclePolygonGeometry(lng, lat, radiusKm) {
   return { type: "Polygon", coordinates: [createCircleRing(lng, lat, radiusKm)] };
 }
 
+function computeConvexHull(points) {
+  if (!Array.isArray(points) || points.length < 3) return points || [];
+  const sorted = points
+    .slice()
+    .sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  const hull = lower.concat(upper);
+  if (hull.length >= 3) hull.push([hull[0][0], hull[0][1]]);
+  return hull;
+}
+
+function buildUrbanCityEnvelopeGeometry(sitesArr) {
+  if (!Array.isArray(sitesArr) || !sitesArr.length) return null;
+  if (sitesArr.length === 1) {
+    return createCirclePolygonGeometry(sitesArr[0].lng, sitesArr[0].lat, 2.4);
+  }
+
+  // Envolve firmemente apenas a malha urbana onde os bairros da cidade estão (sem invadir área rural regional)
+  const cloud = [];
+  const rKm = sitesArr.length <= 3 ? 2.2 : 1.15;
+  for (const s of sitesArr) {
+    const latDeg = rKm / 111.32;
+    const cosLat = Math.max(0.25, Math.cos((s.lat * Math.PI) / 180));
+    const lngDeg = rKm / (111.32 * cosLat);
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      cloud.push([s.lng + Math.cos(a) * lngDeg, s.lat + Math.sin(a) * latDeg]);
+    }
+  }
+  const hull = computeConvexHull(cloud);
+  if (hull.length < 4) {
+    return createCirclePolygonGeometry(sitesArr[0].lng, sitesArr[0].lat, 2.4);
+  }
+  return { type: "Polygon", coordinates: [hull] };
+}
+
 function clipRingLinearHalfPlane(ring, a, b, c) {
   if (!Array.isArray(ring) || ring.length < 3) return [];
   const open =
@@ -1514,12 +1568,6 @@ function renderizarMapaEleitoral() {
     if (site.score === 0) site.score += Math.max(4, Number(c.qtd_extintores || 0));
   }
 
-  const allSitesFlat = [];
-  for (const cg of citySitesMap.values()) {
-    for (const s of cg.sites.values()) allSitesFlat.push(s);
-  }
-  const maxSiteScore = Math.max(1, ...allSitesFlat.map((s) => s.score));
-
   const sectorFeatures = [];
   const cityOutlineFeatures = [];
   const sectorLabelFeatures = [];
@@ -1529,20 +1577,25 @@ function renderizarMapaEleitoral() {
     const sitesArr = Array.from(cg.sites.values());
     if (!sitesArr.length) continue;
 
+    // Pontua cores internamente por cidade e recorta Voronoi apenas dentro da área urbana da cidade
+    const maxCityScore = Math.max(1, ...sitesArr.map((s) => s.score));
+    const urbanGeom = buildUrbanCityEnvelopeGeometry(sitesArr) || cg.meta.geom;
+    if (!urbanGeom) continue;
+
     cityOutlineFeatures.push({
       type: "Feature",
-      geometry: cg.meta.geom,
+      geometry: urbanGeom,
       properties: { cidade: cg.meta.cidade, uf: cg.meta.uf },
     });
 
     for (const site of sitesArr) {
       const cellGeom =
         sitesArr.length === 1
-          ? cg.meta.geom
-          : buildVoronoiCellGeometry(cg.meta.geom, site, sitesArr);
+          ? urbanGeom
+          : buildVoronoiCellGeometry(urbanGeom, site, sitesArr);
       if (!cellGeom) continue;
 
-      const fillColor = getElectoralTierColor(site.score / maxSiteScore, site.score);
+      const fillColor = getElectoralTierColor(site.score / maxCityScore, site.score);
       if (!fillColor) continue;
 
       sectorFeatures.push({

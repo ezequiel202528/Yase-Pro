@@ -7,7 +7,6 @@ import {
   buildUrbanFallbackPolygon,
   detectTopServedCitiesFromRecords,
   extractUniqueValidRenderableCnpjs,
-  filterPointsInsideOfficialPerimeter,
   formatCnpjDigits,
   getGeometryBbox,
   isValidBrazilCoordinate,
@@ -95,7 +94,6 @@ const state = {
   cityBairrosPromises: {},
   officialPerimeterCache: {},
   officialSitesCache: {},
-  isolarPerimetroOficial: false,
   initialAutoFitDone: false,
   realtimeChannel: null,
   dbRealtimeChannel: null,
@@ -1141,7 +1139,6 @@ async function inicializarMapaEleicoes2D() {
         (state.ultimoResumoHeatmap?.totalPoligonos || 0) - (state.ultimoResumoHeatmap?.bairrosComVenda || 0),
       ),
       pointCount: state.ultimoResumoHeatmap?.renderRecordsCount || 0,
-      perimeterIsolated: state.isolarPerimetroOficial,
       citiesUsed: (state.cidadesAtendidas || []).map((c) => c.munKey),
       omittedInvalidCnpj: state.ultimaAuditoriaExcecoes.omittedInvalidCnpj,
       omittedMissingGeoOrAddr: state.ultimaAuditoriaExcecoes.omittedMissingGeoOrAddr,
@@ -1323,13 +1320,8 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     });
   }
 
-  // 2) Isolamento do perímetro oficial via Turf.js garante que apenas áreas dentro do limite oficial sejam processadas
   let renderRecords = validRecords;
-  let citiesToRender = targetCities;
-  if (state.isolarPerimetroOficial && focusOfficialGeom && focusCity) {
-    renderRecords = filterPointsInsideOfficialPerimeter(validRecords, focusOfficialGeom, window.turf);
-    citiesToRender = [focusCity];
-  }
+  const citiesToRender = targetCities;
 
   if (searchFiltro) {
     renderRecords = renderRecords.filter(
@@ -1492,11 +1484,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const cachedFocusCenter = focusCity ? (focusCity.center || state.cityCenterCache[focusCity.munKey] || null) : null;
     if (fit || !state.initialAutoFitDone) {
       const targetViewFeatures =
-        state.isolarPerimetroOficial && focusContours.length > 0
-          ? focusContours
-          : contourFeatures.length > 0
-            ? contourFeatures
-            : focusFeatures;
+        contourFeatures.length > 0 ? contourFeatures : focusFeatures;
       if (targetViewFeatures.length > 0) {
         state.initialAutoFitDone = true;
         focarBairrosNoMapa(targetViewFeatures, cachedFocusCenter);
@@ -1607,26 +1595,6 @@ function alternarEnderecosVendasMapa() {
     const qtd = (state.ultimoResumoHeatmap?.uniqueRecords || []).filter((r) => isValidBrazilCoordinate(r.lat, r.lng)).length;
     mostrarToast(`${qtd} endereço(s) reais exibidos no mapa!`);
   }
-}
-
-function atualizarVisualBotaoPerimetroOficial() {
-  const btn = document.getElementById("btnTogglePerimetroOficial");
-  if (!btn) return;
-  if (state.isolarPerimetroOficial) {
-    btn.className =
-      "px-3 py-1.5 rounded-lg bg-indigo-500 border border-indigo-400 text-white text-[11px] font-black shadow-lg shadow-indigo-500/25 hover:bg-indigo-400 transition-all flex items-center gap-1.5";
-    btn.innerHTML = '<i class="fa-solid fa-draw-polygon text-white"></i><span>Foco Isolado (Ativo)</span>';
-  } else {
-    btn.className =
-      "px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/40 text-indigo-200 text-[11px] font-black hover:bg-indigo-500/25 transition-all flex items-center gap-1.5";
-    btn.innerHTML = '<i class="fa-solid fa-draw-polygon"></i><span>Isolar Foco Oficial</span>';
-  }
-}
-
-function alternarIsolamentoPerimetroOficial() {
-  state.isolarPerimetroOficial = !state.isolarPerimetroOficial;
-  atualizarVisualBotaoPerimetroOficial();
-  renderizarMapaCalorAutomatico({ fit: true });
 }
 
 function alternarModoPegmanStreetView() {
@@ -2714,7 +2682,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     );
   });
 
-  document.getElementById("btnTogglePerimetroOficial")?.addEventListener("click", alternarIsolamentoPerimetroOficial);
   document.getElementById("btnAtivarEnderecos")?.addEventListener("click", alternarEnderecosVendasMapa);
   document.getElementById("btnPegmanStreetView")?.addEventListener("click", alternarModoPegmanStreetView);
   document.getElementById("btnVisaoBrasil2D")?.addEventListener("click", () => {

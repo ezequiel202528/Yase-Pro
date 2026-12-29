@@ -458,23 +458,25 @@ function buildUrbanEnvelopeFromNodes(nodes) {
   return hull.length >= 4 ? { type: "Polygon", coordinates: [hull] } : null;
 }
 
-function buildVoronoiCellFromSites(envelopeGeom, site, allSites) {
+function buildVoronoiCellFromSites(envelopeGeom, site, allSites, useRadialLimit = true) {
   if (!envelopeGeom?.coordinates || !site) return null;
   let ring = envelopeGeom.coordinates[0];
   if (!ring || ring.length < 4) return null;
 
-  // Limita o alcance radial de cada bairro periférico para não vazar sobre áreas rurais/pastagens
-  const maxKm = allSites.length >= 12 ? 1.65 : 2.3;
-  const latDeg = maxKm / 111.32;
-  const cosLat = Math.max(0.25, Math.cos((site.lat * Math.PI) / 180));
-  const lngDeg = maxKm / (111.32 * cosLat);
-  for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * Math.PI * 2;
-    const nx = Math.cos(a) / lngDeg;
-    const ny = Math.sin(a) / latDeg;
-    const c = nx * site.lng + ny * site.lat + 1.0;
-    ring = clipRingLinearHalfPlane(ring, nx, ny, c);
-    if (ring.length < 4) return null;
+  if (useRadialLimit) {
+    // Limita o alcance radial apenas quando não há contorno urbano côncavo da malha viária
+    const maxKm = allSites.length >= 12 ? 1.65 : 2.3;
+    const latDeg = maxKm / 111.32;
+    const cosLat = Math.max(0.25, Math.cos((site.lat * Math.PI) / 180));
+    const lngDeg = maxKm / (111.32 * cosLat);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const nx = Math.cos(a) / lngDeg;
+      const ny = Math.sin(a) / latDeg;
+      const c = nx * site.lng + ny * site.lat + 1.0;
+      ring = clipRingLinearHalfPlane(ring, nx, ny, c);
+      if (ring.length < 4) return null;
+    }
   }
 
   for (const other of allSites) {
@@ -489,11 +491,222 @@ function buildVoronoiCellFromSites(envelopeGeom, site, allSites) {
   return ring.length >= 4 ? { type: "Polygon", coordinates: [ring] } : null;
 }
 
+function chaikinSmoothClosedRing(ring, passes = 2) {
+  let pts =
+    ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+      ? ring.slice(0, -1)
+      : ring.slice();
+  if (pts.length < 3) return ring;
+
+  for (let p = 0; p < passes; p += 1) {
+    const next = [];
+    for (let i = 0; i < pts.length; i += 1) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      next.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]]);
+      next.push([0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+    }
+    pts = next;
+  }
+  return [...pts, [pts[0][0], pts[0][1]]];
+}
+
+/**
+ * Constrói o contorno côncavo exato da mancha urbana da cidade (a partir dos pontos das ruas reais do OSM
+ * ou coordenadas de clientes), fechando buracos internos e eliminando pontos rurais isolados.
+ */
+export function buildConcaveUrbanContourFromPoints(points) {
+  const valid = (points || []).filter(
+    (p) => Number.isFinite(Number(p?.lat)) && Number.isFinite(Number(p?.lng)),
+  );
+  if (valid.length < 12) return null;
+
+  // Remove outliers rurais muito distantes do centro urbano da cidade
+  const lngs = valid.map((p) => Number(p.lng)).sort((a, b) => a - b);
+  const lats = valid.map((p) => Number(p.lat)).sort((a, b) => a - b);
+  const medLng = lngs[Math.floor(lngs.length / 2)];
+  const medLat = lats[Math.floor(lats.length / 2)];
+  let pts = valid
+    .map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }))
+    .filter((p) => Math.hypot(p.lng - medLng, p.lat - medLat) <= 0.14);
+  if (pts.length < 10) pts = valid.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
+
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const p of pts) {
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+  }
+
+  const span = Math.max(maxLng - minLng, maxLat - minLat);
+  if (span < 0.005) return null;
+
+  const cellDeg = Math.max(0.0028, Math.min(0.0052, span / 32));
+  const pad = 2;
+  const cols = Math.ceil((maxLng - minLng) / cellDeg) + 1 + pad * 2;
+  const rows = Math.ceil((maxLat - minLat) / cellDeg) + 1 + pad * 2;
+  if (cols > 180 || rows > 180) return null;
+
+  const grid = Array.from({ length: rows }, () => new Uint8Array(cols));
+  for (const p of pts) {
+    const c = pad + Math.floor((p.lng - minLng) / cellDeg);
+    const r = pad + Math.floor((p.lat - minLat) / cellDeg);
+    if (r >= 1 && r < rows - 1 && c >= 1 && c < cols - 1) {
+      grid[r][c] = 1;
+    }
+  }
+
+  // Fecha pequenas lacunas internas (praças, vias expressas ou parques cercados por quadras)
+  for (let pass = 0; pass < 2; pass += 1) {
+    const addList = [];
+    for (let r = 1; r < rows - 1; r += 1) {
+      for (let c = 1; c < cols - 1; c += 1) {
+        if (grid[r][c]) continue;
+        const n = grid[r + 1][c];
+        const s = grid[r - 1][c];
+        const e = grid[r][c + 1];
+        const w = grid[r][c - 1];
+        const diag =
+          grid[r + 1][c + 1] + grid[r + 1][c - 1] + grid[r - 1][c + 1] + grid[r - 1][c - 1];
+        if ((n && s) || (e && w) || n + s + e + w + diag >= 5) {
+          addList.push([r, c]);
+        }
+      }
+    }
+    for (const [r, c] of addList) grid[r][c] = 1;
+  }
+
+  // Mantém apenas o maior componente conexo (a mancha urbana principal da cidade)
+  const visited = Array.from({ length: rows }, () => new Uint8Array(cols));
+  let bestComp = [];
+  for (let r = 1; r < rows - 1; r += 1) {
+    for (let c = 1; c < cols - 1; c += 1) {
+      if (!grid[r][c] || visited[r][c]) continue;
+      const comp = [];
+      const queue = [[r, c]];
+      visited[r][c] = 1;
+      for (let q = 0; q < queue.length; q += 1) {
+        const [cr, cc] = queue[q];
+        comp.push([cr, cc]);
+        for (const [dr, dc] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nr = cr + dr;
+          const nc = cc + dc;
+          if (nr >= 1 && nr < rows - 1 && nc >= 1 && nc < cols - 1 && grid[nr][nc] && !visited[nr][nc]) {
+            visited[nr][nc] = 1;
+            queue.push([nr, nc]);
+          }
+        }
+      }
+      if (comp.length > bestComp.length) bestComp = comp;
+    }
+  }
+  if (!bestComp.length) return null;
+
+  for (let r = 0; r < rows; r += 1) grid[r].fill(0);
+  for (const [r, c] of bestComp) grid[r][c] = 1;
+
+  // Elimina cantos diagonais tocando apenas em 1 vértice (garante contorno simples)
+  for (let r = 1; r < rows - 2; r += 1) {
+    for (let c = 1; c < cols - 2; c += 1) {
+      if (grid[r][c] && grid[r + 1][c + 1] && !grid[r + 1][c] && !grid[r][c + 1]) {
+        grid[r + 1][c] = 1;
+      }
+      if (grid[r + 1][c] && grid[r][c + 1] && !grid[r][c] && !grid[r + 1][c + 1]) {
+        grid[r][c] = 1;
+      }
+    }
+  }
+
+  // Preenche buracos internos via flood-fill a partir da borda externa (0,0)
+  const ext = Array.from({ length: rows }, () => new Uint8Array(cols));
+  const extQ = [[0, 0]];
+  ext[0][0] = 1;
+  for (let q = 0; q < extQ.length; q += 1) {
+    const [cr, cc] = extQ[q];
+    for (const [dr, dc] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nr = cr + dr;
+      const nc = cc + dc;
+      if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !ext[nr][nc] && !grid[nr][nc]) {
+        ext[nr][nc] = 1;
+        extQ.push([nr, nc]);
+      }
+    }
+  }
+  for (let r = 1; r < rows - 1; r += 1) {
+    for (let c = 1; c < cols - 1; c += 1) {
+      if (!ext[r][c]) grid[r][c] = 1;
+    }
+  }
+
+  // Extrai o loop fechado do contorno externo
+  const edgeNext = new Map();
+  let startKey = null;
+  for (let r = 1; r < rows - 1; r += 1) {
+    for (let c = 1; c < cols - 1; c += 1) {
+      if (!grid[r][c]) continue;
+      if (!grid[r - 1][c]) {
+        const k = `${c},${r}`;
+        edgeNext.set(k, `${c + 1},${r}`);
+        if (!startKey) startKey = k;
+      }
+      if (!grid[r][c + 1]) {
+        const k = `${c + 1},${r}`;
+        edgeNext.set(k, `${c + 1},${r + 1}`);
+        if (!startKey) startKey = k;
+      }
+      if (!grid[r + 1][c]) {
+        const k = `${c + 1},${r + 1}`;
+        edgeNext.set(k, `${c},${r + 1}`);
+        if (!startKey) startKey = k;
+      }
+      if (!grid[r][c - 1]) {
+        const k = `${c},${r + 1}`;
+        edgeNext.set(k, `${c},${r}`);
+        if (!startKey) startKey = k;
+      }
+    }
+  }
+  if (!startKey || edgeNext.size < 4) return null;
+
+  const rawRing = [];
+  let curr = startKey;
+  const maxSteps = edgeNext.size + 4;
+  for (let step = 0; step < maxSteps; step += 1) {
+    const [gxStr, gyStr] = curr.split(",");
+    const gx = Number(gxStr);
+    const gy = Number(gyStr);
+    rawRing.push([minLng + (gx - pad) * cellDeg, minLat + (gy - pad) * cellDeg]);
+    const nxt = edgeNext.get(curr);
+    if (!nxt || nxt === startKey) break;
+    curr = nxt;
+  }
+  if (rawRing.length < 4) return null;
+  rawRing.push([rawRing[0][0], rawRing[0][1]]);
+
+  const smooth = chaikinSmoothClosedRing(rawRing, 1);
+  return { type: "Polygon", coordinates: [smooth] };
+}
+
 /**
  * Gera células urbanas de bairros (Voronoi) exclusivamente a partir de pontos oficiais
- * (`node["place"~"suburb|neighbourhood|quarter"]`) cadastrados no OpenStreetMap dentro do município.
+ * (`node["place"~"suburb|neighbourhood|quarter"]`) cadastrados no OpenStreetMap dentro do município,
+ * recortadas estritamente pelo contorno côncavo da cidade quando disponível.
  */
-export function buildUrbanBairroCellsFromOsmNodes(nodes) {
+export function buildUrbanBairroCellsFromOsmNodes(nodes, urbanContourGeometry = null) {
   if (!Array.isArray(nodes) || nodes.length < 2) return [];
 
   // Filtra apenas nós urbanos próximos à mancha principal da cidade (remove distritos rurais distantes)
@@ -529,12 +742,13 @@ export function buildUrbanBairroCellsFromOsmNodes(nodes) {
   }
 
   if (deduped.length < 2) return [];
-  const envelope = buildUrbanEnvelopeFromNodes(deduped);
+  const hasContour = Boolean(urbanContourGeometry?.coordinates?.[0]?.length >= 4);
+  const envelope = hasContour ? urbanContourGeometry : buildUrbanEnvelopeFromNodes(deduped);
   if (!envelope) return [];
 
   const cells = [];
   for (const site of deduped) {
-    const geom = buildVoronoiCellFromSites(envelope, site, deduped);
+    const geom = buildVoronoiCellFromSites(envelope, site, deduped, !hasContour);
     if (!geom) continue;
     const bbox = getGeometryBbox(geom);
     if (!bbox) continue;

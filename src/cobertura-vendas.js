@@ -85,7 +85,6 @@ const state = {
   topServedCity: null,
   cityBairrosOsmCache: {},
   cityBairrosOsmDone: {},
-  cityVectorTileCache: {},
   cityBairrosPromises: {},
   initialAutoFitDone: false,
   realtimeChannel: null,
@@ -99,6 +98,7 @@ const state = {
   hoverTooltip: null,
   mapClickBound: false,
   enderecosAtivos: false,
+  streetViewMode: false,
   geocodeCache: loadJsonCache(GEOCODE_CACHE_KEY),
   autoCnpjSyncRunning: false,
   cnpjsJaSincronizados: new Set(),
@@ -393,9 +393,9 @@ function parseOverpassBairrosJson(json, fallbackNodes = []) {
     }
   }
 
-  if (landusePolys.length >= 3 && sitesBase.length >= 1) {
+  if (sitesBase.length >= 2 && landusePolys.length >= 3) {
     const clippedUrban = buildLanduseClippedBairrosFromOsm({ landusePolys, sites: sitesBase });
-    if (clippedUrban.length >= 1) {
+    if (clippedUrban.length >= Math.max(2, Math.floor(sitesBase.length * 0.6))) {
       return clippedUrban;
     }
   }
@@ -451,7 +451,7 @@ async function carregarBairrosOsmCidade(cityObj, attendedNodes = []) {
   }
 
   const task = (async () => {
-    const idbKey = `bairros_osm_v4_${code}`;
+    const idbKey = `bairros_osm_v5_${code}`;
     const cached = await readGeoIdb(idbKey);
     if (Array.isArray(cached) && cached.length > 0) {
       state.cityBairrosOsmCache[code] = cached;
@@ -573,6 +573,7 @@ async function carregarRegistrosReaisEmpresa() {
             id: r.id,
             cnpj: r.cliente_cnpj,
             cliente: r.cliente,
+            endereco: String(r.endereco_fiscal || "").trim(),
             bairro: r.bairro,
             cidade: r.cidade,
             uf: r.uf || state.fiscal?.uf || "",
@@ -580,10 +581,12 @@ async function carregarRegistrosReaisEmpresa() {
             longitude: r.longitude,
           });
         } else if (r.ativo !== false) {
+          const endCli = String(r.endereco || [r.logradouro, r.numero].filter(Boolean).join(", ") || "").trim();
           registrosBrutos.push({
             id: r.id,
             cnpj: r.cpf_cnpj,
             cliente: r.nome_fantasia || r.razao_social,
+            endereco: endCli,
             bairro: r.bairro,
             cidade: r.cidade,
             uf: r.uf || state.fiscal?.uf || "",
@@ -598,8 +601,8 @@ async function carregarRegistrosReaisEmpresa() {
   };
 
   await Promise.all([
-    paginarTabela("cargas_demandas", "id, cliente, cliente_cnpj, bairro, cidade, uf, latitude, longitude, status", true),
-    paginarTabela("clientes", "id, razao_social, nome_fantasia, cpf_cnpj, bairro, cidade, uf, latitude, longitude, ativo", false),
+    paginarTabela("cargas_demandas", "id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status", true),
+    paginarTabela("clientes", "id, razao_social, nome_fantasia, cpf_cnpj, endereco, logradouro, numero, bairro, cidade, uf, latitude, longitude, ativo", false),
   ]);
 
   // Enriquece com eventuais registros já retornados pela RPC (se algum CNPJ ainda não estiver em clientes)
@@ -806,64 +809,6 @@ async function inicializarMapaEleicoes2D() {
     configurarCamadasMapaEleitoral();
     renderizarMapaCalorAutomatico({ fit: true });
   });
-
-  state.map.on("idle", () => {
-    if (!state.mapLoaded || !state.isVectorBaseMap) return;
-    let updated = false;
-    for (const city of getTargetCitiesForMap()) {
-      const osmCached = state.cityBairrosOsmCache[city.munKey];
-      if (Array.isArray(osmCached) && osmCached.some((b) => b.sourceType === "osm_landuse_voronoi")) {
-        continue;
-      }
-      if (Array.isArray(state.cityVectorTileCache[city.munKey]) && state.cityVectorTileCache[city.munKey].length > 0) {
-        continue;
-      }
-      const cityRoute = { municipio: city.municipio, uf: city.uf };
-      const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
-      const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
-      const vtCells = extrairLanduseDosVectorTiles(city, attendedNodes);
-      if (vtCells.length > 0) {
-        state.cityVectorTileCache[city.munKey] = vtCells;
-        updated = true;
-      }
-    }
-    if (updated) {
-      renderizarMapaCalorAutomatico();
-    }
-  });
-}
-
-const URBAN_VECTOR_CLASSES = new Set([
-  "residential",
-  "commercial",
-  "industrial",
-  "retail",
-  "school",
-  "university",
-  "hospital",
-  "suburb",
-  "neighbourhood",
-  "quarter",
-]);
-
-function extrairLanduseDosVectorTiles(city, attendedNodes) {
-  if (!state.map || !state.mapLoaded || !state.isVectorBaseMap || !attendedNodes?.length) return [];
-  try {
-    if (!state.map.getSource("openmaptiles")) return [];
-    const feats = state.map.querySourceFeatures("openmaptiles", { sourceLayer: "landuse" }) || [];
-    const landusePolys = [];
-    for (const f of feats) {
-      const cls = String(f?.properties?.class || "").toLowerCase();
-      if (!URBAN_VECTOR_CLASSES.has(cls)) continue;
-      if (f?.geometry?.type === "Polygon" || f?.geometry?.type === "MultiPolygon") {
-        landusePolys.push(f.geometry);
-      }
-    }
-    if (landusePolys.length < 3) return [];
-    return buildLanduseClippedBairrosFromOsm({ landusePolys, sites: attendedNodes });
-  } catch {
-    return [];
-  }
 }
 
 function registrarIconeGoogleMapsPin() {
@@ -1141,6 +1086,15 @@ function configurarCamadasMapaEleitoral() {
   if (!state.mapClickBound) {
     state.mapClickBound = true;
     state.map.on("click", (e) => {
+      if (state.streetViewMode && e?.lngLat) {
+        const svLat = Number(e.lngLat.lat).toFixed(6);
+        const svLng = Number(e.lngLat.lng).toFixed(6);
+        const svUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${svLat},${svLng}`;
+        window.open(svUrl, "_blank", "noopener,noreferrer");
+        mostrarToast(`Abrindo Street View em ${svLat}, ${svLng}...`, "info");
+        return;
+      }
+
       const candidateLayers = ["enderecos-vendas-pins", "cobertura-city-sectors-fill"].filter((id) =>
         Boolean(state.map.getLayer(id)),
       );
@@ -1150,13 +1104,28 @@ function configurarCamadasMapaEleitoral() {
 
       const top = hits[0];
       const p = top.properties || {};
+      const coords =
+        top.layer.id === "enderecos-vendas-pins" && top.geometry?.coordinates
+          ? { lat: Number(top.geometry.coordinates[1]), lng: Number(top.geometry.coordinates[0]) }
+          : { lat: e.lngLat.lat, lng: e.lngLat.lng };
+      const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`;
+
       const html =
         top.layer.id === "enderecos-vendas-pins"
           ? `
-            <div style="min-width:205px;max-width:290px;font-family:sans-serif;padding:2px 0">
+            <div style="min-width:225px;max-width:310px;font-family:sans-serif;padding:2px 0">
               <p style="font-size:13px;font-weight:900;color:#ffffff;margin:0 0 4px">${esc(p.empresaNome || "Empresa")}</p>
               <div style="font-size:11px;color:#cbd5e1">CNPJ: <strong style="color:#86EFAC">${esc(p.cnpjFmt || "-")}</strong></div>
-              <div style="font-size:11px;color:#cbd5e1">Bairro: <strong>${esc(p.bairro || "-")}</strong></div>
+              <div style="font-size:11px;color:#cbd5e1;margin-top:2px">Endereço: <strong style="color:#f8fafc">${esc(p.enderecoReal || p.bairro || "-")}</strong></div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:1px">${esc(p.bairro || "-")} • ${esc(p.cidadeUf || "")}</div>
+              <a
+                href="${streetViewUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 10px;border-radius:8px;background:#FACC15;color:#0f172a;font-size:11px;font-weight:900;text-decoration:none"
+              >
+                <i class="fa-solid fa-street-view"></i> Ver Rua (Street View)
+              </a>
             </div>
           `
           : `
@@ -1289,23 +1258,11 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const cityRecords = (state.registrosReaisEmpresa || []).filter((r) => recordMatchesRotaAtiva(r, cityRoute));
     const attendedNodes = buildAttendedBairroNodesFromRecords(cityRecords);
 
-    // Prioridade 1: Malha de blocos urbanos (Overpass landuse ou vector tiles openmaptiles)
-    // Fallback imediato: células locais com matas, parques, lagos e ruas preservados por cima via Z-order
+    // Prioridade 1: Malha completa de blocos urbanos (Overpass landuse), com fallback imediato estável
     let meshBairros = state.cityBairrosOsmCache[city.munKey];
     if (!Array.isArray(meshBairros) || !meshBairros.length) {
       carregarBairrosOsmCidade(city, attendedNodes);
-      const vtCache = state.cityVectorTileCache[city.munKey];
-      if (Array.isArray(vtCache) && vtCache.length > 0) {
-        meshBairros = vtCache;
-      } else {
-        const vtNow = extrairLanduseDosVectorTiles(city, attendedNodes);
-        if (vtNow.length > 0) {
-          state.cityVectorTileCache[city.munKey] = vtNow;
-          meshBairros = vtNow;
-        } else {
-          meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
-        }
-      }
+      meshBairros = buildUrbanBairroCellsFromOsmNodes(attendedNodes);
     }
 
     const agg = aggregateCnpjsForRotaAtiva({
@@ -1441,7 +1398,9 @@ function renderizarPinsEnderecosVendas(uniqueRecords = null) {
       properties: {
         empresaNome: String(item.cliente || "Empresa atendida").trim(),
         cnpjFmt: formatCnpjDigits(item.cnpj14 || item.cnpj),
+        enderecoReal: String(item.endereco || item.bairro || "-").trim(),
         bairro: String(item.bairro || "-").trim(),
+        cidadeUf: [item.cidade, item.uf].filter(Boolean).join("/"),
       },
     });
   }
@@ -1470,6 +1429,24 @@ function alternarEnderecosVendasMapa() {
   if (state.enderecosAtivos) {
     const qtd = (state.ultimoResumoHeatmap?.uniqueRecords || []).filter((r) => r.lat != null && r.lng != null).length;
     mostrarToast(`${qtd} endereço(s) reais exibidos no mapa!`);
+  }
+}
+
+function alternarModoPegmanStreetView() {
+  state.streetViewMode = !state.streetViewMode;
+  const btn = document.getElementById("btnPegmanStreetView");
+  const aviso = document.getElementById("avisoModoPegman");
+  if (aviso) aviso.classList.toggle("hidden", !state.streetViewMode);
+  if (btn) {
+    btn.className = state.streetViewMode
+      ? "absolute bottom-4 right-3 z-10 w-11 h-11 rounded-xl border-2 border-amber-400 bg-amber-400 text-slate-950 shadow-2xl ring-4 ring-amber-400/35 flex items-center justify-center transition-all"
+      : "absolute bottom-4 right-3 z-10 w-11 h-11 rounded-xl border border-amber-500/50 bg-white/95 hover:bg-amber-50 text-amber-500 shadow-2xl flex items-center justify-center transition-all group";
+  }
+  if (state.map) {
+    state.map.getCanvas().style.cursor = state.streetViewMode ? "crosshair" : "";
+  }
+  if (state.streetViewMode) {
+    mostrarToast("Modo Bonequinho ativo! Clique em qualquer rua ou endereço para abrir o Street View.", "info");
   }
 }
 
@@ -2525,6 +2502,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btnAtivarEnderecos")?.addEventListener("click", alternarEnderecosVendasMapa);
+  document.getElementById("btnPegmanStreetView")?.addEventListener("click", alternarModoPegmanStreetView);
   document.getElementById("btnVisaoBrasil2D")?.addEventListener("click", () => {
     state.map?.flyTo({ center: BRAZIL_CENTER, zoom: 3.7, pitch: 0, bearing: 0, duration: 900 });
   });

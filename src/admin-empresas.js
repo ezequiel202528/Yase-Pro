@@ -21,6 +21,8 @@ const state = {
     auditHasMore: false,
     lastCreatedCredentials: null,
     lastLookupCnpj: "",
+    ibgeMonitor: null,
+    ibgeBusy: false,
 };
 
 const els = {
@@ -48,6 +50,7 @@ const els = {
     statAvailableSeals: document.getElementById("statAvailableSeals"),
     statSealsBreakdown: document.getElementById("statSealsBreakdown"),
     statAlertCount: document.getElementById("statAlertCount"),
+    ibgeMonitorBadge: document.getElementById("ibgeMonitorBadge"),
     overviewAlertsList: document.getElementById("overviewAlertsList"),
     overviewRankingList: document.getElementById("overviewRankingList"),
 
@@ -411,10 +414,32 @@ function formatNumberBR(num) {
     return Number(num || 0).toLocaleString("pt-BR");
 }
 
-function computeOperationalAlerts(clients) {
+function computeOperationalAlerts(clients, ibgeMonitor = state.ibgeMonitor) {
     const alerts = [];
     const now = Date.now();
     const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
+    if (ibgeMonitor?.migrationPending) {
+        alerts.push({
+            level: "amber",
+            title: "IBGE — Tabela cobertura_malhas_ibge pendente no Supabase",
+            detail: "Execute a migration 20261229213000_cobertura_malhas_ibge.sql para salvar atualizações de mapas no banco.",
+            actionLabel: "Verificar",
+            actionType: "ibge_check",
+        });
+    }
+
+    for (const city of ibgeMonitor?.cities || []) {
+        if (!city.needsUpdate) continue;
+        alerts.push({
+            level: "rose",
+            title: `IBGE atualizado — ${city.municipio}/${city.uf}`,
+            detail: city.reason || "Nova versão oficial do IBGE disponível para sincronização.",
+            actionLabel: state.ibgeBusy ? "Atualizando..." : "Atualizar malha IBGE",
+            actionType: "ibge_sync",
+            munKey: city.munKey,
+        });
+    }
 
     for (const c of clients) {
         const name = getClientName(c);
@@ -540,16 +565,24 @@ function renderOverview(ov = {}) {
                     : al.level === "amber"
                         ? "text-amber-300"
                         : "text-slate-300";
-                const btnAttr = al.actionType === "clients"
-                    ? `data-admin-view="clients"`
-                    : `data-select-activity-cid="${esc(al.companyId)}" data-select-activity-type="${esc(al.actionType)}"`;
+                let btnAttr = `data-select-activity-cid="${esc(al.companyId)}" data-select-activity-type="${esc(al.actionType)}"`;
+                if (al.actionType === "clients") {
+                    btnAttr = `data-admin-view="clients"`;
+                } else if (al.actionType === "ibge_sync") {
+                    btnAttr = `data-sync-ibge-mun="${esc(al.munKey || "")}"`;
+                } else if (al.actionType === "ibge_check") {
+                    btnAttr = `data-check-ibge-now="1"`;
+                }
+                const btnStyle = al.actionType === "ibge_sync"
+                    ? "border-amber-400/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25"
+                    : "border-white/15 text-slate-200 hover:bg-white/10";
                 return `
                     <div class="flex items-center justify-between gap-3 px-3 py-2.5">
                         <div class="min-w-0">
                             <p class="truncate font-bold ${badgeClass}">${esc(al.title)}</p>
                             <p class="truncate text-[11px] text-slate-400">${esc(al.detail)}</p>
                         </div>
-                        <button type="button" ${btnAttr} class="shrink-0 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] font-bold text-slate-200 hover:bg-white/10">
+                        <button type="button" ${btnAttr} class="shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${btnStyle}">
                             ${esc(al.actionLabel)}
                         </button>
                     </div>
@@ -710,6 +743,9 @@ async function loadOverviewData({ showToast = false } = {}) {
         if (showToast) {
             notify(`Painel atualizado: ${clients.length} unidade(s) carregada(s).`);
         }
+
+        // Verifica em paralelo se o IBGE publicou nova malha oficial
+        loadIbgeSyncStatus({ silent: true });
     } catch (err) {
         if (err.status === 403 || err.status === 401) {
             await state.supabase?.auth.signOut().catch(() => {});
@@ -718,6 +754,76 @@ async function loadOverviewData({ showToast = false } = {}) {
         notify(err.message || "Falha ao carregar visão administrativa.", true);
     } finally {
         if (els.refreshOverviewButton) els.refreshOverviewButton.disabled = false;
+    }
+}
+
+function renderIbgeMonitorBadge() {
+    const el = els.ibgeMonitorBadge;
+    if (!el) return;
+    const m = state.ibgeMonitor;
+    if (!m) {
+        el.textContent = "IBGE: verificando...";
+        el.className = "rounded-lg border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/20";
+        return;
+    }
+    if (m.migrationPending) {
+        el.textContent = "IBGE: migration pendente";
+        el.className = "rounded-lg border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-amber-500/25";
+        return;
+    }
+    if (m.outdatedCount > 0) {
+        el.textContent = `IBGE ${m.latestYear}: ${m.outdatedCount} atualização(ões)`;
+        el.className = "rounded-lg border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-300 hover:bg-rose-500/25";
+        return;
+    }
+    if (!m.ibgeReachable) {
+        el.textContent = "IBGE: sem resposta agora";
+        el.className = "rounded-lg border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-slate-400 hover:bg-white/10";
+        return;
+    }
+    const storedCount = (m.cities || []).filter((c) => c.storedInSupabase).length;
+    el.textContent = `IBGE ${m.latestYear} em dia${storedCount ? ` (${storedCount} no banco)` : ""}`;
+    el.className = "rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25";
+}
+
+async function loadIbgeSyncStatus({ silent = false } = {}) {
+    if (state.ibgeBusy) return;
+    try {
+        const report = await apiGet("/api/admin-ibge-sync");
+        state.ibgeMonitor = report;
+        renderIbgeMonitorBadge();
+        renderOverview(state.overview || {});
+        if (!silent) {
+            if (report.outdatedCount > 0) {
+                notify(`IBGE: ${report.outdatedCount} localidade(s) com atualização oficial disponível!`, true);
+            } else if (report.ibgeReachable) {
+                notify(`IBGE verificado: malha oficial ${report.latestYear} está em dia.`);
+            } else {
+                notify("Não foi possível consultar o GeoServer do IBGE neste momento.", true);
+            }
+        }
+    } catch (err) {
+        if (!silent) notify(err.message || "Falha ao verificar atualização do IBGE.", true);
+    }
+}
+
+async function syncIbgeMeshNow(munKey = null) {
+    if (state.ibgeBusy) return;
+    state.ibgeBusy = true;
+    renderOverview(state.overview || {});
+    try {
+        const payload = munKey ? { munKeys: [munKey] } : {};
+        const res = await apiRequest("/api/admin-ibge-sync", "POST", payload);
+        if (res?.report) {
+            state.ibgeMonitor = res.report;
+        }
+        renderIbgeMonitorBadge();
+        notify(res?.message || "Malha IBGE sincronizada no Supabase!");
+    } catch (err) {
+        notify(err.message || "Falha ao atualizar malha IBGE no Supabase.", true);
+    } finally {
+        state.ibgeBusy = false;
+        renderOverview(state.overview || {});
     }
 }
 
@@ -1874,6 +1980,19 @@ function bindNavigation() {
             return;
         }
 
+        const syncIbgeBtn = e.target.closest("[data-sync-ibge-mun]");
+        if (syncIbgeBtn) {
+            e.preventDefault();
+            await syncIbgeMeshNow(syncIbgeBtn.getAttribute("data-sync-ibge-mun") || null);
+            return;
+        }
+
+        if (e.target.closest("[data-check-ibge-now]")) {
+            e.preventDefault();
+            await loadIbgeSyncStatus({ silent: false });
+            return;
+        }
+
         const selectActivityBtn = e.target.closest("[data-select-activity-cid]");
         if (selectActivityBtn) {
             e.preventDefault();
@@ -2048,6 +2167,13 @@ async function init() {
 
     // Filters and refreshes
     els.refreshOverviewButton?.addEventListener("click", () => loadOverviewData({ showToast: true }));
+    els.ibgeMonitorBadge?.addEventListener("click", async () => {
+        if (state.ibgeMonitor?.outdatedCount > 0) {
+            await syncIbgeMeshNow(null);
+        } else {
+            await loadIbgeSyncStatus({ silent: false });
+        }
+    });
     els.clientSearch?.addEventListener("input", renderClientsTable);
     els.clientStatusFilter?.addEventListener("change", renderClientsTable);
 

@@ -95,6 +95,8 @@ const state = {
   cityBairrosPromises: {},
   officialPerimeterCache: {},
   ibgeMunicipiosCache: {},
+  supabaseMalhasMeta: {},
+  supabaseMalhasLoaded: false,
   initialAutoFitDone: false,
   realtimeChannel: null,
   dbRealtimeChannel: null,
@@ -524,6 +526,27 @@ async function carregarPerimetroOficialCidade(cityObj) {
   return null;
 }
 
+async function loadSupabaseMalhasMeta(force = false) {
+  if (!state.sb || (state.supabaseMalhasLoaded && !force)) return state.supabaseMalhasMeta;
+  try {
+    const { data, error } = await state.sb
+      .from("cobertura_malhas_ibge")
+      .select("mun_key, ibge_ano, ibge_layer_ref, atualizado_em");
+    if (!error && Array.isArray(data)) {
+      const next = {};
+      for (const row of data) {
+        if (row?.mun_key) next[row.mun_key] = row;
+      }
+      state.supabaseMalhasMeta = next;
+    }
+  } catch {
+    // Tabela opcional caso migration ainda não tenha sido aplicada
+  } finally {
+    state.supabaseMalhasLoaded = true;
+  }
+  return state.supabaseMalhasMeta;
+}
+
 async function carregarBairrosOsmCidade(cityObj) {
   if (!cityObj?.munKey) return [];
   const code = cityObj.munKey;
@@ -539,9 +562,16 @@ async function carregarBairrosOsmCidade(cityObj) {
   }
 
   const task = (async () => {
+    await loadSupabaseMalhasMeta();
+    const sbMeta = state.supabaseMalhasMeta?.[code] || null;
+
     const idbKey = `bairros_oficiais_ibge_v1_${code}`;
     const cached = await readGeoIdb(idbKey);
-    if (Array.isArray(cached?.cells) && cached.cells.length > 0) {
+    const idbMatchesSupabase = !sbMeta
+      ? true
+      : (cached?.supabaseUpdatedAt === sbMeta.atualizado_em && Number(cached?.ibgeAno || 0) === Number(sbMeta.ibge_ano || 0));
+
+    if (idbMatchesSupabase && Array.isArray(cached?.cells) && cached.cells.length > 0) {
       state.cityBairrosOsmCache[code] = cached.cells;
       if (cached.contour) {
         state.cityContourCache[code] = cached.contour;
@@ -552,16 +582,55 @@ async function carregarBairrosOsmCidade(cityObj) {
       return cached.cells;
     }
 
-    const officialGeom = await carregarPerimetroOficialCidade(cityObj);
+    let officialGeom = null;
     let bairrosOficiais = [];
+    let cacheMetaExtras = null;
 
-    // 1) Fonte primária local: GeoJSON oficial de bairros (ex.: Cascavel - PR / IBGE Censo 2022)
+    // 0) Fonte primária em nuvem: malha oficial armazenada no Supabase (atualizável pelo Painel Admin sem redeploy)
+    if (sbMeta && state.sb) {
+      try {
+        const { data: row, error } = await state.sb
+          .from("cobertura_malhas_ibge")
+          .select("bairros_geojson, perimetro_geojson, ibge_ano, ibge_layer_ref, atualizado_em")
+          .eq("mun_key", code)
+          .maybeSingle();
+        if (!error && row?.bairros_geojson) {
+          bairrosOficiais = parseOfficialBairrosGeoJson(row.bairros_geojson, "ibge_supabase_cache");
+          if (row.perimetro_geojson) {
+            const pFeats = Array.isArray(row.perimetro_geojson?.features) ? row.perimetro_geojson.features : [];
+            const pPoly = pFeats.find((f) => f?.geometry?.type === "Polygon" || f?.geometry?.type === "MultiPolygon");
+            const pGeom = pPoly?.geometry || row.perimetro_geojson?.geometry || null;
+            if (pGeom && (pGeom.type === "Polygon" || pGeom.type === "MultiPolygon")) {
+              officialGeom = pGeom;
+              state.officialPerimeterCache[code] = pGeom;
+              state.cityContourCache[code] = pGeom;
+              const bb = getGeometryBbox(pGeom);
+              if (bb) state.cityCenterCache[code] = { lat: bb.cy, lng: bb.cx };
+            }
+          }
+          if (bairrosOficiais.length > 0) {
+            cacheMetaExtras = {
+              supabaseUpdatedAt: row.atualizado_em,
+              ibgeAno: Number(row.ibge_ano || 0),
+            };
+          }
+        }
+      } catch {
+        bairrosOficiais = [];
+      }
+    }
+
+    if (!officialGeom) {
+      officialGeom = await carregarPerimetroOficialCidade(cityObj);
+    }
+
+    // 1) Fallback local estático: GeoJSON oficial de bairros (ex.: Cascavel - PR / IBGE Censo 2022)
     const localUrl =
       OFFICIAL_BAIRROS_FILES[code] ||
       (cityObj.munSlug === "cascavel" && (!cityObj.uf || cityObj.uf === "PR")
         ? OFFICIAL_BAIRROS_FILES["cascavel|PR"]
         : null);
-    if (localUrl) {
+    if (!bairrosOficiais.length && localUrl) {
       try {
         const res = await fetch(localUrl, { headers: { Accept: "application/json" } });
         if (res.ok) {
@@ -650,6 +719,7 @@ async function carregarBairrosOsmCidade(cityObj) {
       writeGeoIdb(idbKey, {
         cells: bairrosOficiais,
         contour: officialGeom || null,
+        ...(cacheMetaExtras || {}),
       });
     }
     renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code || state.selectedMunicipio === "TODOS" });
@@ -1763,7 +1833,7 @@ async function carregarResumoCobertura({ skipAutoCnpjSync = false } = {}) {
     state.vendidosMes = Array.isArray(data?.vendidos_mes) ? data.vendidos_mes : [];
     state.vencendoMes = Array.isArray(data?.vencendo_mes) ? data.vencendo_mes : [];
 
-    await carregarRegistrosReaisEmpresa();
+    await Promise.all([carregarRegistrosReaisEmpresa(), loadSupabaseMalhasMeta(true)]);
     renderizarTudo();
     renderizarMapaCalorAutomatico({ fit: !state.initialAutoFitDone });
 
@@ -2340,6 +2410,29 @@ function conectarRealtimeBroadcast() {
           aplicarAtualizacaoIncrementalCnpj(row);
         }
         agendarRefreshCobertura(ehFin);
+      },
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "cobertura_malhas_ibge",
+      },
+      ({ new: row }) => {
+        const key = row?.mun_key;
+        if (!key) return;
+        state.supabaseMalhasMeta[key] = {
+          mun_key: key,
+          ibge_ano: row.ibge_ano,
+          ibge_layer_ref: row.ibge_layer_ref,
+          atualizado_em: row.atualizado_em,
+        };
+        delete state.cityBairrosOsmDone[key];
+        delete state.cityBairrosOsmCache[key];
+        delete state.officialPerimeterCache[key];
+        renderizarMapaCalorAutomatico({ fit: false });
+        mostrarToast(`Malha IBGE atualizada (${row.municipio || key})!`, "info");
       },
     )
     .subscribe();

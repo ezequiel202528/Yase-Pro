@@ -185,17 +185,27 @@
                                     <span class="rounded-lg bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-300">Atenção</span>
                                 </div>
                                 <p id="statAlertCount" class="mt-3 text-3xl font-black text-rose-300">—</p>
-                                <p class="mt-1 text-[11px] text-slate-400">Bloqueadas, sem selos ou inativas</p>
+                                <p class="mt-1 text-[11px] text-slate-400">Bloqueadas, sem selos, inativas ou IBGE</p>
                             </article>
                         </div>
 
                         <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
                             <div class="glass overflow-hidden rounded-2xl">
-                                <div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-4">
                                     <h3 class="text-xs font-black uppercase tracking-wider text-rose-300">
                                         <i class="fa-solid fa-triangle-exclamation mr-2"></i>Alertas e pendências
                                     </h3>
-                                    <button type="button" data-admin-view="clients" class="text-[11px] font-bold text-amber-300 hover:underline">Ver empresas</button>
+                                    <div class="flex items-center gap-2">
+                                        <button
+                                            id="ibgeMonitorBadge"
+                                            type="button"
+                                            title="Clique para verificar ou sincronizar malhas oficiais do IBGE no Supabase"
+                                            class="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/20"
+                                        >
+                                            IBGE: verificando...
+                                        </button>
+                                        <button type="button" data-admin-view="clients" class="text-[11px] font-bold text-amber-300 hover:underline">Ver empresas</button>
+                                    </div>
                                 </div>
                                 <div id="overviewAlertsList" class="divide-y divide-white/5 p-2 text-xs">
                                     <p class="p-4 text-slate-400">Carregando alertas...</p>

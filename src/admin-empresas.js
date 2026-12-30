@@ -789,7 +789,7 @@ function renderIbgeMonitorBadge() {
 async function loadIbgeSyncStatus({ silent = false } = {}) {
     if (state.ibgeBusy) return;
     try {
-        const report = await apiGet("/api/admin-ibge-sync");
+        const report = await apiGet("/api/admin-overview?ibge=1");
         state.ibgeMonitor = report;
         renderIbgeMonitorBadge();
         renderOverview(state.overview || {});
@@ -813,7 +813,7 @@ async function syncIbgeMeshNow(munKey = null) {
     renderOverview(state.overview || {});
     try {
         const payload = munKey ? { munKeys: [munKey] } : {};
-        const res = await apiRequest("/api/admin-ibge-sync", "POST", payload);
+        const res = await apiRequest("/api/admin-overview?ibge=1", "POST", payload);
         if (res?.report) {
             state.ibgeMonitor = res.report;
         }

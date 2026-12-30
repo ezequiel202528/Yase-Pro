@@ -94,6 +94,14 @@ function maxIsoDate(a, b) {
 }
 
 module.exports = async function handler(req, res) {
+    const isIbgeRoute =
+        req.query?.ibge === "1" ||
+        /[?&]ibge=1(?:&|$)/.test(String(req.url || ""));
+    if (isIbgeRoute) {
+        const ibgeHandler = require("../lib/admin-ibge-sync");
+        return ibgeHandler(req, res);
+    }
+
     if (req.method !== "GET") {
         res.setHeader("Allow", "GET");
         return sendError(res, 405, "Método não permitido.");

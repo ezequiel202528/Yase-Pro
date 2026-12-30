@@ -88,6 +88,12 @@ const state = {
   registrosReaisEmpresa: [],
   cidadesAtendidas: [],
   topServedCity: null,
+  vendedoresTerceirizados: [],
+  cargasTerceirizadasBrutas: [],
+  terceirizadasCidades: [],
+  terceirizadaGeoCache: {},
+  terceirizadaGeoDone: {},
+  terceirizadaGeoPromises: {},
   cityBairrosOsmCache: {},
   cityContourCache: {},
   cityCenterCache: {},
@@ -104,8 +110,10 @@ const state = {
   mapLoaded: false,
   mapInitializing: false,
   sectorsLayer: null,
+  terceirizadoLayer: null,
   pinsLayer: null,
   lastSectorsSignature: "",
+  lastTerceirizadoSignature: "",
   ultimaAuditoriaExcecoes: { omittedInvalidCnpj: 0, omittedMissingGeoOrAddr: 0 },
   statesGeoJson: null,
   mapResizeObserver: null,
@@ -793,7 +801,7 @@ async function carregarRegistrosReaisEmpresa() {
   await Promise.all([
     paginarTabela(
       "cargas_demandas",
-      "id, cliente_id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status, data_conclusao_oficina, data_criacao",
+      "id, cliente_id, cliente, cliente_cnpj, endereco_fiscal, bairro, cidade, uf, latitude, longitude, status, vendedor_id, vendedor_nome, itens, data_conclusao_oficina, data_criacao",
       cargasRows,
       true,
     ),
@@ -804,6 +812,46 @@ async function carregarRegistrosReaisEmpresa() {
       false,
     ),
   ]);
+
+  // Carrega vendedores terceirizados cadastrados em usu_arios (com fallback seguro se migration ainda não aplicada)
+  let terceirizadosRows = [];
+  try {
+    const vRes = await state.sb
+      .from("usu_arios")
+      .select("id, nome_completo, status, tipo_vendedor, cidade_atuacao, uf_atuacao")
+      .eq("empresa_id", state.empresaId)
+      .neq("status", "bloqueado");
+    if (!vRes.error && Array.isArray(vRes.data)) {
+      terceirizadosRows = vRes.data;
+    }
+  } catch {
+    terceirizadosRows = [];
+  }
+
+  const tercById = new Map();
+  const tercByNome = new Map();
+  const vendedoresTerc = [];
+  for (const v of terceirizadosRows) {
+    if (String(v?.tipo_vendedor || "").toUpperCase() !== "TERCEIRIZADO") continue;
+    const cidadeBase = String(v?.cidade_atuacao || "").trim();
+    const ufBase = String(v?.uf_atuacao || "").trim().toUpperCase();
+    const munSlug = normalizarSlugBairro(cidadeBase);
+    if (!munSlug || ufBase.length !== 2) continue;
+    const munKey = `${munSlug}|${ufBase}`;
+    const entry = {
+      id: String(v.id),
+      nome: String(v.nome_completo || "Parceiro Terceirizado").trim(),
+      cidade: cidadeBase,
+      uf: ufBase,
+      munSlug,
+      munKey,
+    };
+    vendedoresTerc.push(entry);
+    tercById.set(entry.id, entry);
+    const nSlug = normalizarTextoBasico(entry.nome);
+    if (nSlug && !tercByNome.has(nSlug)) tercByNome.set(nSlug, entry);
+  }
+  state.vendedoresTerceirizados = vendedoresTerc;
 
   // Índices de clientes ativos e inativos para respeitar perda/inativação no mapa
   const clientesById = new Map();
@@ -846,10 +894,41 @@ async function carregarRegistrosReaisEmpresa() {
 
   // O mapa de calor é alimentado exclusivamente por demandas finalizadas (coluna Finalizados de Cargas)
   const registrosBrutos = [];
+  const cargasTerceirizadasBrutas = [];
   const seenCargaIds = new Set();
   for (const r of cargasRows) {
     const stNorm = normalizarTextoBasico(r.status);
     if (!stNorm.startsWith("concluid") && !stNorm.startsWith("finaliz")) continue;
+
+    const tercMatch =
+      (r.vendedor_id && tercById.get(String(r.vendedor_id))) ||
+      (r.vendedor_nome && tercByNome.get(normalizarTextoBasico(r.vendedor_nome))) ||
+      null;
+
+    if (tercMatch) {
+      let qtdExt = 0;
+      if (Array.isArray(r.itens)) {
+        for (const it of r.itens) {
+          const q = Number(it?.qtd ?? it?.quantidade ?? 1);
+          qtdExt += Number.isFinite(q) && q > 0 ? q : 1;
+        }
+      }
+      cargasTerceirizadasBrutas.push({
+        id: r.id,
+        vendedorId: tercMatch.id,
+        vendedorNome: tercMatch.nome,
+        municipio: tercMatch.cidade,
+        uf: tercMatch.uf,
+        munSlug: tercMatch.munSlug,
+        munKey: tercMatch.munKey,
+        qtdExtintores: qtdExt,
+        cliente_ativo: true,
+        data_conclusao: r.data_conclusao_oficina || null,
+        data_criacao: r.data_criacao || null,
+        created_at: r.created_at || null,
+        data_referencia: r.data_conclusao_oficina || r.data_criacao || r.created_at || null,
+      });
+    }
 
     const rawCnpj = sanitizeCnpjDigits(r.cliente_cnpj);
     const nomeSlug = normalizarTextoBasico(r.cliente);
@@ -878,6 +957,8 @@ async function carregarRegistrosReaisEmpresa() {
       cnpj: cnpjFinal,
       cliente: r.cliente || cliMatch?.nome_fantasia || cliMatch?.razao_social || "Cliente",
       cliente_ativo: !ehClienteInativo,
+      isTerceirizado: Boolean(tercMatch),
+      terceirizadoMunKey: tercMatch?.munKey || null,
       endereco: String(r.endereco_fiscal || endCli || "").trim(),
       bairro: r.bairro || cliMatch?.bairro || "",
       cidade: r.cidade || cliMatch?.cidade || "",
@@ -923,19 +1004,119 @@ async function carregarRegistrosReaisEmpresa() {
 
   state.cargasFinalizadasCompletas = registrosBrutos;
   state.registrosReaisEmpresa = registrosBrutos;
+  state.cargasTerceirizadasBrutas = cargasTerceirizadasBrutas;
   atualizarRankingCidadesAutomatico();
   return registrosBrutos;
 }
 
 function atualizarRankingCidadesAutomatico() {
-  // Rankeia cidades estritamente a partir dos CNPJs ativos válidos na janela de vida ativa configurada
-  const activeRecords = filterRecordsForCoverageWindow(state.registrosReaisEmpresa || [], {
+  // Rankeia cidades de venda direta estritamente a partir dos CNPJs ativos válidos na janela configurada
+  const directRaw = (state.registrosReaisEmpresa || []).filter((r) => !r.isTerceirizado);
+  const activeRecords = filterRecordsForCoverageWindow(directRaw, {
     months: state.coverageWindowMonths,
   });
   const { validRecords } = extractUniqueValidRenderableCnpjs(activeRecords);
   const ranked = detectTopServedCitiesFromRecords(validRecords, "");
   state.cidadesAtendidas = ranked;
   state.topServedCity = ranked[0] || null;
+
+  // Agrupa cidades atendidas por vendedores terceirizados com cargas retiradas na janela ativa
+  const activeTerc = filterRecordsForCoverageWindow(state.cargasTerceirizadasBrutas || [], {
+    months: state.coverageWindowMonths,
+  });
+  const tercMap = new Map();
+  for (const c of activeTerc) {
+    if (!c?.munKey) continue;
+    let bucket = tercMap.get(c.munKey);
+    if (!bucket) {
+      bucket = {
+        munKey: c.munKey,
+        munSlug: c.munSlug,
+        municipio: c.municipio,
+        uf: c.uf,
+        parceirosSet: new Set(),
+        totalCargas: 0,
+        totalExtintores: 0,
+        isTerceirizada: true,
+      };
+      tercMap.set(c.munKey, bucket);
+    }
+    if (c.vendedorNome) bucket.parceirosSet.add(c.vendedorNome);
+    bucket.totalCargas += 1;
+    bucket.totalExtintores += Number(c.qtdExtintores || 0);
+  }
+  state.terceirizadasCidades = Array.from(tercMap.values())
+    .map((b) => ({
+      munKey: b.munKey,
+      munSlug: b.munSlug,
+      municipio: b.municipio,
+      uf: b.uf,
+      parceiros: Array.from(b.parceirosSet),
+      totalCargas: b.totalCargas,
+      totalExtintores: b.totalExtintores,
+      isTerceirizada: true,
+    }))
+    .sort((a, b) => b.totalCargas - a.totalCargas);
+}
+
+async function carregarMalhaMunicipioTerceirizado(cityObj) {
+  if (!cityObj?.munKey) return null;
+  const code = cityObj.munKey;
+  if (state.terceirizadaGeoCache[code] || state.terceirizadaGeoDone[code]) {
+    return state.terceirizadaGeoCache[code] || null;
+  }
+  if (state.terceirizadaGeoPromises[code]) {
+    return state.terceirizadaGeoPromises[code];
+  }
+
+  const task = (async () => {
+    const idbKey = `malha_mun_terceirizado_v1_${code}`;
+    const cached = await readGeoIdb(idbKey);
+    if (cached?.geometry) {
+      state.terceirizadaGeoCache[code] = cached.geometry;
+      state.terceirizadaGeoDone[code] = true;
+      return cached.geometry;
+    }
+
+    let geom = null;
+    const cdMun = await resolverCodigoIbgeMunicipio(cityObj);
+    if (cdMun) {
+      const urls = [
+        `https://servicodados.ibge.gov.br/api/v3/malhas/municipios/${cdMun}?formato=application/vnd.geo+json&qualidade=intermediaria`,
+        `https://servicodados.ibge.gov.br/api/v3/malhas/municipios/${cdMun}?formato=application/vnd.geo+json`,
+      ];
+      for (const u of urls) {
+        try {
+          const res = await fetch(u, { headers: { Accept: "application/json, application/vnd.geo+json" } });
+          if (!res.ok) continue;
+          const gj = await res.json();
+          const feat = Array.isArray(gj?.features) ? gj.features[0] : gj;
+          const g = feat?.geometry || (gj?.type === "Polygon" || gj?.type === "MultiPolygon" ? gj : null);
+          if (g && (g.type === "Polygon" || g.type === "MultiPolygon")) {
+            geom = g;
+            break;
+          }
+        } catch {
+          // tenta próximo
+        }
+      }
+    }
+
+    state.terceirizadaGeoDone[code] = true;
+    if (geom) {
+      state.terceirizadaGeoCache[code] = geom;
+      writeGeoIdb(idbKey, { geometry: geom });
+      renderizarMapaCalorAutomatico({ fit: state.selectedMunicipio === code });
+    }
+    return geom;
+  })();
+
+  state.terceirizadaGeoPromises[code] = task;
+  try {
+    return await task;
+  } finally {
+    delete state.terceirizadaGeoPromises[code];
+  }
 }
 
 /* ============================================================================
@@ -956,6 +1137,11 @@ function criarHtmlPinoGoogleMaps() {
 function criarCamadaCoropleticaPersistente() {
   if (!state.map || !window.L) return;
 
+  if (!state.map.getPane("yaseTerceirizadoPane")) {
+    const pTerc = state.map.createPane("yaseTerceirizadoPane");
+    pTerc.style.zIndex = "415";
+    pTerc.style.mixBlendMode = "multiply";
+  }
   if (!state.map.getPane("yaseSectorPane")) {
     const pSector = state.map.createPane("yaseSectorPane");
     pSector.style.zIndex = "420";
@@ -1000,6 +1186,39 @@ function criarCamadaCoropleticaPersistente() {
               <div style="font-size:11px;margin-top:3px;color:${cor};font-weight:700">Atendimentos: ${esc(qtd)}</div>
             </div>`;
           })(),
+          { sticky: true },
+        );
+      },
+    }).addTo(state.map);
+  }
+
+  if (!state.terceirizadoLayer) {
+    state.terceirizadoLayer = window.L.geoJSON(null, {
+      pane: "yaseTerceirizadoPane",
+      style: () => ({
+        color: "#d97706",
+        weight: 2.5,
+        opacity: 0.95,
+        dashArray: "6, 4",
+        fillColor: "#a855f7",
+        fillOpacity: 0.34,
+      }),
+      onEachFeature: (feature, layer) => {
+        const p = feature?.properties || {};
+        layer.on({
+          mouseover: (ev) => {
+            ev.target.setStyle({ weight: 3.5, color: "#b45309", fillOpacity: 0.48 });
+          },
+          mouseout: (ev) => {
+            state.terceirizadoLayer?.resetStyle(ev.target);
+          },
+        });
+        layer.bindTooltip(
+          `<div style="font-family:sans-serif;min-width:190px">
+            <strong>${esc(p.cidadeLabel || "")} — Venda Terceirizada</strong>
+            <div style="font-size:11px;margin-top:3px;color:#475569"><b>Parceiro(s):</b> ${esc(p.parceirosTexto || "Terceirizado")}</div>
+            <div style="font-size:11px;margin-top:2px;color:#7e22ce;font-weight:700">Volume: ${esc(p.totalCargas || 0)} carga(s) • ${esc(p.totalExtintores || 0)} extintor(es)</div>
+          </div>`,
           { sticky: true },
         );
       },
@@ -1139,7 +1358,9 @@ function getTargetCitiesForMap() {
     return merged;
   }
   const hit = merged.find((c) => c.munKey === state.selectedMunicipio);
-  return hit ? [hit] : merged;
+  if (hit) return [hit];
+  const isTercSelected = (state.terceirizadasCidades || []).some((t) => t.munKey === state.selectedMunicipio);
+  return isTercSelected ? [] : merged;
 }
 
 function focarBairrosNoMapa(features, fallbackCenter = null) {
@@ -1223,6 +1444,14 @@ function atualizarLegendaDinamicaMapa(focusCity, resumo) {
   if (fBaixoEl) fBaixoEl.textContent = legend.faixas.baixo;
   if (fMenorEl) fMenorEl.textContent = legend.faixas.menor;
   if (fSemVendaEl) fSemVendaEl.textContent = legend.faixas.semVenda || `0 – ${MIN_ATTENDANCES_FOR_BLUE - 1}`;
+  const tercRowEl = document.getElementById("legendaTerceirizadaRow");
+  const tercTotalEl = document.getElementById("legendaTerceirizadaTotal");
+  const tercs = state.terceirizadasCidades || [];
+  if (tercRowEl) tercRowEl.classList.toggle("hidden", tercs.length === 0);
+  if (tercTotalEl && tercs.length > 0) {
+    const totCargasTerc = tercs.reduce((s, t) => s + Number(t.totalCargas || 0), 0);
+    tercTotalEl.textContent = `${tercs.length} cidade(s) • ${totCargasTerc} carga(s)`;
+  }
   if (resEl) {
     const janelaTxt = state.coverageWindowMonths > 0 ? `${state.coverageWindowMonths}m` : "Histórico";
     resEl.textContent = `${resumo?.totalCnpjs || 0} CNPJ(s) (${janelaTxt}) • ${resumo?.bairrosNaMeta || 0} bairro(s) na meta (≥${MIN_ATTENDANCES_FOR_BLUE})`;
@@ -1234,8 +1463,9 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
   const focusCity = targetCities[0] || state.topServedCity || null;
   const searchFiltro = normalizarNomeBairro(document.getElementById("filtroBuscaBairro")?.value || "");
 
-  // 1) Filtra pela janela móvel (12 meses padrão ou histórico) e exclui clientes inativos, mantendo apenas Cargas válidas
-  const activeRecords = filterRecordsForCoverageWindow(state.registrosReaisEmpresa || [], {
+  // 1) Filtra pela janela móvel (12 meses padrão ou histórico) e exclui clientes inativos e cargas terceirizadas, mantendo apenas venda direta
+  const directRaw = (state.registrosReaisEmpresa || []).filter((r) => !r.isTerceirizado);
+  const activeRecords = filterRecordsForCoverageWindow(directRaw, {
     months: state.coverageWindowMonths,
   });
   const { validRecords, omittedInvalidCnpj, omittedMissingGeoOrAddr } = extractUniqueValidRenderableCnpjs(
@@ -1343,10 +1573,39 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     renderRecords.map((r) => `${normalizarSlugBairro(r.cidade)}|${String(r.uf || "").toUpperCase()}`).filter((k) => !k.startsWith("|")),
   ).size;
 
+  // 2) Prepara polígonos inteiros de cidades com Venda Terceirizada ativa na janela
+  const tercsAll = state.terceirizadasCidades || [];
+  const tercsToRender =
+    state.selectedMunicipio === "TODOS"
+      ? tercsAll
+      : tercsAll.filter((t) => t.munKey === state.selectedMunicipio);
+
+  const terceirizadoFeatures = [];
+  for (const tc of tercsToRender) {
+    if (!state.terceirizadaGeoDone[tc.munKey] && !state.terceirizadaGeoPromises[tc.munKey]) {
+      carregarMalhaMunicipioTerceirizado(tc);
+    }
+    const tGeom = state.terceirizadaGeoCache[tc.munKey];
+    if (!tGeom) continue;
+    terceirizadoFeatures.push({
+      type: "Feature",
+      id: `terc-${tc.munKey}`,
+      geometry: tGeom,
+      properties: {
+        munKey: tc.munKey,
+        cidadeLabel: `${tc.municipio}${tc.uf ? `/${tc.uf}` : ""}`,
+        parceirosTexto: tc.parceiros?.length ? tc.parceiros.join(", ") : "Vendedor terceirizado",
+        totalCargas: tc.totalCargas,
+        totalExtintores: tc.totalExtintores,
+      },
+    });
+  }
+
   state.ultimoResumoHeatmap = {
     totalCnpjs: renderRecords.length,
     renderRecordsCount: renderRecords.length,
     cidadesComVenda: cidadesDistintas,
+    cidadesTerceirizadasCount: tercsAll.length,
     bairrosComVenda: bairrosComVendaAll,
     bairrosNaMeta: bairrosNaMetaAll,
     maxCnpjsBairro: maxCnpjsAll,
@@ -1354,6 +1613,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     bairroLider,
     uniqueRecords: renderRecords,
     features: allFeatures,
+    terceirizadoFeatures,
     focusFeatures,
     focusContours,
     focusCity,
@@ -1363,7 +1623,7 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
     const secSig = allFeatures
       .map((f) => `${f.id}:${f.properties?.bairroNome}:${f.properties?.cnpjsCount}:${f.properties?.fillColor}:${f.properties?.fillOpacity}`)
       .join("|");
-    if (state.sectorsLayer && secSig !== state.lastSectorsSignature && (allFeatures.length > 0 || !state.lastSectorsSignature)) {
+    if (state.sectorsLayer && secSig !== state.lastSectorsSignature) {
       state.lastSectorsSignature = secSig;
       state.sectorsLayer.clearLayers();
       if (allFeatures.length > 0) {
@@ -1371,14 +1631,29 @@ function renderizarMapaCalorAutomatico({ fit = false } = {}) {
       }
     }
 
+    const tercSig = terceirizadoFeatures
+      .map((f) => `${f.id}:${f.properties?.totalCargas}:${f.properties?.totalExtintores}:${f.properties?.parceirosTexto}`)
+      .join("|");
+    if (state.terceirizadoLayer && tercSig !== state.lastTerceirizadoSignature) {
+      state.lastTerceirizadoSignature = tercSig;
+      state.terceirizadoLayer.clearLayers();
+      if (terceirizadoFeatures.length > 0) {
+        state.terceirizadoLayer.addData({ type: "FeatureCollection", features: terceirizadoFeatures });
+      }
+    }
+
     const cachedFocusCenter = focusCity ? (focusCity.center || state.cityCenterCache[focusCity.munKey] || null) : null;
     if (fit || !state.initialAutoFitDone) {
-      const targetViewFeatures =
-        focusFeatures.length > 0
+      const selectedIsTerc = tercsToRender.length > 0 && state.selectedMunicipio !== "TODOS" && focusFeatures.length === 0;
+      const targetViewFeatures = selectedIsTerc
+        ? terceirizadoFeatures
+        : focusFeatures.length > 0
           ? focusFeatures
           : focusContours.length > 0
             ? focusContours
-            : contourFeatures;
+            : contourFeatures.length > 0
+              ? contourFeatures
+              : terceirizadoFeatures;
       if (targetViewFeatures.length > 0) {
         state.initialAutoFitDone = true;
         focarBairrosNoMapa(targetViewFeatures, cachedFocusCenter);
@@ -1923,17 +2198,24 @@ function renderizarKpis() {
 
 function renderizarPillsMunicipios() {
   const muns = (state.cidadesAtendidas || []).slice(0, 20);
+  const directKeys = new Set(muns.map((m) => m.munKey));
+  const tercs = (state.terceirizadasCidades || []).filter((t) => !directKeys.has(t.munKey)).slice(0, 20);
+  const allKeys = new Set([...directKeys, ...tercs.map((t) => t.munKey)]);
   const selCidade = document.getElementById("selectFiltroCidadeMapa");
   if (selCidade) {
     const opts = [
-      `<option value="TODOS">Todas as cidades (${muns.length})</option>`,
+      `<option value="TODOS">Todas as cidades (${muns.length + tercs.length})</option>`,
       ...muns.map(
         (m) =>
           `<option value="${esc(m.munKey)}">${esc(m.municipio)}${m.uf ? `/${esc(m.uf)}` : ""} (${m.cnpjCount} CNPJs)</option>`,
       ),
+      ...tercs.map(
+        (t) =>
+          `<option value="${esc(t.munKey)}">${esc(t.municipio)}${t.uf ? `/${esc(t.uf)}` : ""} (Terceirizada • ${t.totalCargas} cargas)</option>`,
+      ),
     ];
     selCidade.innerHTML = opts.join("");
-    selCidade.value = muns.some((m) => m.munKey === state.selectedMunicipio) ? state.selectedMunicipio : "TODOS";
+    selCidade.value = allKeys.has(state.selectedMunicipio) ? state.selectedMunicipio : "TODOS";
   }
 
   const container = document.getElementById("pillsMunicipios");
@@ -2410,6 +2692,18 @@ function conectarRealtimeBroadcast() {
           aplicarAtualizacaoIncrementalCnpj(row);
         }
         agendarRefreshCobertura(ehFin);
+      },
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "usu_arios",
+        filter: `empresa_id=eq.${state.empresaId}`,
+      },
+      () => {
+        agendarRefreshCobertura(false);
       },
     )
     .on(

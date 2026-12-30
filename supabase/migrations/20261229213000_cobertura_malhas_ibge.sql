@@ -1,5 +1,3 @@
--- Cache centralizado de malhas oficiais do IBGE no Supabase
--- Permite atualizar bairros e perímetros pelo Painel Admin sem novo deploy e propagar em tempo real para Cobertura de Vendas.
 
 BEGIN;
 

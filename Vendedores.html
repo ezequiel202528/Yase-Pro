@@ -336,7 +336,7 @@
                     class="border-b border-white/10 text-[10px] text-slate-400 uppercase tracking-widest bg-slate-900/50"
                   >
                     <th class="py-4 px-6">Colaborador / Vendedor</th>
-                    <th class="py-4 px-6">Cargo / Nível</th>
+                    <th class="py-4 px-6">Tipo / Cidade Atuação</th>
                     <th class="py-4 px-6">Número do WhatsApp</th>
                     <th class="py-4 px-6 text-right">Ações</th>
                   </tr>
@@ -397,6 +397,52 @@
               placeholder="Ex: 45999887766"
               class="login-input w-full h-12 px-4 rounded-xl text-sm"
             />
+          </div>
+          <div>
+            <label
+              class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+              >Tipo de Vendedor</label
+            >
+            <select
+              id="edit_tipo_vendedor"
+              class="login-input w-full h-12 px-4 rounded-xl text-sm font-bold"
+            >
+              <option value="INTERNO">Interno (Equipe Própria)</option>
+              <option value="TERCEIRIZADO">Terceirizado (Parceiro Regional)</option>
+            </select>
+          </div>
+          <div id="edit_atuacao_wrap" class="hidden grid grid-cols-3 gap-3">
+            <div class="col-span-2">
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                >Cidade Base de Atuação</label
+              >
+              <input
+                type="text"
+                id="edit_cidade_atuacao"
+                placeholder="Ex: Toledo"
+                class="login-input w-full h-12 px-4 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label
+                class="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1 mb-1 block"
+                >UF</label
+              >
+              <select
+                id="edit_uf_atuacao"
+                class="login-input w-full h-12 px-3 rounded-xl text-sm font-bold"
+              >
+                <option value="">UF</option>
+                <option value="AC">AC</option><option value="AL">AL</option><option value="AP">AP</option><option value="AM">AM</option>
+                <option value="BA">BA</option><option value="CE">CE</option><option value="DF">DF</option><option value="ES">ES</option>
+                <option value="GO">GO</option><option value="MA">MA</option><option value="MT">MT</option><option value="MS">MS</option>
+                <option value="MG">MG</option><option value="PA">PA</option><option value="PB">PB</option><option value="PR">PR</option>
+                <option value="PE">PE</option><option value="PI">PI</option><option value="RJ">RJ</option><option value="RN">RN</option>
+                <option value="RS">RS</option><option value="RO">RO</option><option value="RR">RR</option><option value="SC">SC</option>
+                <option value="SP">SP</option><option value="SE">SE</option><option value="TO">TO</option>
+              </select>
+            </div>
           </div>
           <div class="flex gap-4 pt-2">
             <button
@@ -549,12 +595,21 @@
           '<tr><td colspan="4" class="text-center py-8 text-slate-500 text-sm italic">A carregar vendedores cadastrados...</td></tr>';
 
         try {
-          const { data, error } = await sb
+          let res = await sb
             .from("usu_arios")
-            .select("id, empresa_id, nome_completo, nivel_permissao, status, telefone")
+            .select("id, empresa_id, nome_completo, nivel_permissao, status, telefone, tipo_vendedor, cidade_atuacao, uf_atuacao")
             .eq("empresa_id", empresaId)
             .neq("status", "bloqueado");
 
+          if (res.error) {
+            res = await sb
+              .from("usu_arios")
+              .select("id, empresa_id, nome_completo, nivel_permissao, status, telefone")
+              .eq("empresa_id", empresaId)
+              .neq("status", "bloqueado");
+          }
+
+          const { data, error } = res;
           if (error) throw error;
 
           todosVendedores = (data || [])
@@ -570,6 +625,11 @@
                 : "V",
               cargo: u.nivel_permissao || "Vendedor",
               whatsapp: u.telefone || "",
+              tipo_vendedor: String(u.tipo_vendedor || "INTERNO").toUpperCase() === "TERCEIRIZADO"
+                ? "TERCEIRIZADO"
+                : "INTERNO",
+              cidade_atuacao: u.cidade_atuacao || "",
+              uf_atuacao: (u.uf_atuacao || "").toUpperCase(),
             }));
 
           renderizarLista();
@@ -603,17 +663,27 @@
           const tr = document.createElement("tr");
           tr.className = "hover:bg-white/5 transition-colors";
 
+          const ehTerc = vendedor.tipo_vendedor === "TERCEIRIZADO";
+          const localAtuacao = vendedor.cidade_atuacao
+            ? `${vendedor.cidade_atuacao}${vendedor.uf_atuacao ? `/${vendedor.uf_atuacao}` : ""}`
+            : "";
+          const badgeTipo = ehTerc
+            ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-purple-500/15 text-purple-300 border border-purple-400/30">
+                 Terceirizado${localAtuacao ? ` • ${localAtuacao}` : ""}
+               </span>`
+            : `<span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                 ${vendedor.cargo} • Interno
+               </span>`;
+
           tr.innerHTML = `
             <td class="py-4 px-6 flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs">
+              <div class="w-9 h-9 rounded-xl ${ehTerc ? "bg-purple-500/15 border-purple-400/30 text-purple-300" : "bg-amber-500/10 border-amber-500/20 text-amber-400"} border flex items-center justify-center font-bold text-xs">
                 ${vendedor.iniciais}
               </div>
               <span class="font-bold text-white">${vendedor.nome}</span>
             </td>
             <td class="py-4 px-6">
-              <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                ${vendedor.cargo}
-              </span>
+              ${badgeTipo}
             </td>
             <td class="py-4 px-6">
               <input 
@@ -667,6 +737,17 @@
         }
       };
 
+      // Toggle campos de cidade base conforme tipo do vendedor
+      function alternarCamposTerceirizado() {
+        const tipo = document.getElementById("edit_tipo_vendedor")?.value || "INTERNO";
+        const wrap = document.getElementById("edit_atuacao_wrap");
+        if (!wrap) return;
+        wrap.classList.toggle("hidden", tipo !== "TERCEIRIZADO");
+      }
+      document
+        .getElementById("edit_tipo_vendedor")
+        ?.addEventListener("change", alternarCamposTerceirizado);
+
       // Abrir Modal de Edição
       window.abrirEdicao = function (id) {
         const vendedor = todosVendedores.find((u) => u.id === id);
@@ -675,6 +756,10 @@
         document.getElementById("edit_id").value = vendedor.id;
         document.getElementById("edit_nome").value = vendedor.nome;
         document.getElementById("edit_whatsapp").value = vendedor.whatsapp;
+        document.getElementById("edit_tipo_vendedor").value = vendedor.tipo_vendedor || "INTERNO";
+        document.getElementById("edit_cidade_atuacao").value = vendedor.cidade_atuacao || "";
+        document.getElementById("edit_uf_atuacao").value = vendedor.uf_atuacao || "";
+        alternarCamposTerceirizado();
         document.getElementById("modalEdicao").classList.remove("hidden");
       };
 
@@ -692,14 +777,26 @@
           const novoZap = document
             .getElementById("edit_whatsapp")
             .value.replace(/\D/g, "");
+          const novoTipo = document.getElementById("edit_tipo_vendedor")?.value || "INTERNO";
+          const novaCidade = (document.getElementById("edit_cidade_atuacao")?.value || "").trim();
+          const novaUf = (document.getElementById("edit_uf_atuacao")?.value || "").trim().toUpperCase();
+
+          if (novoTipo === "TERCEIRIZADO" && (!novaCidade || novaUf.length !== 2)) {
+            mostrarToast("⚠️ Informe a Cidade Base e a UF de atuação do vendedor terceirizado.", "erro");
+            return;
+          }
 
           try {
+            const payload = {
+              nome_completo: novoNome,
+              telefone: novoZap,
+              tipo_vendedor: novoTipo,
+              cidade_atuacao: novoTipo === "TERCEIRIZADO" ? novaCidade : null,
+              uf_atuacao: novoTipo === "TERCEIRIZADO" ? novaUf : null,
+            };
             const { error } = await sb
               .from("usu_arios")
-              .update({
-                nome_completo: novoNome,
-                telefone: novoZap,
-              })
+              .update(payload)
               .eq("id", id);
 
             if (error) throw error;
@@ -709,7 +806,10 @@
             carregarVendedoresDoBanco();
           } catch (err) {
             console.error(err);
-            mostrarToast("❌ Erro ao atualizar vendedor.", "erro");
+            const msg = String(err?.message || "").includes("tipo_vendedor")
+              ? "❌ Execute a migration 20261229220000_vendedores_terceirizados_cobertura.sql no Supabase."
+              : "❌ Erro ao atualizar vendedor.";
+            mostrarToast(msg, "erro");
           }
         });
 
